@@ -3073,6 +3073,8 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
     #endregion
 }
 
+#endregion
+
 internal sealed class CueEditorLevelRow
 {
     public CueEditorLevelRow(string header, IReadOnlyList<CueEditorLevelCell> cells)
