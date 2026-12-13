@@ -1,6 +1,11 @@
+![banner](https://i.postimg.cc/43xBCJzy/shot-1x-(1).png)
+
 # fineQ
 
 fineQ is a native macOS show-control application inspired by QLab. It has a Rust core for cue modeling, transport, persistence, audio, OSC, and MIDI, with a native SwiftUI interface generated through UniFFI bindings.
+
+> [!IMPORTANT]
+> If you are using a Mac, please use [Qlab](https://qlab.app/), it is more stable and reliable on Macs.
 
 ## Current status
 
