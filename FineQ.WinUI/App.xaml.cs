@@ -707,7 +707,7 @@ public partial class App : Application
         Environment.Exit(1);
     }
 
-    private static void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
+    private static void OnDomainUnhandledException(object sender, System.UnhandledExceptionEventArgs e)
     {
         try
         {

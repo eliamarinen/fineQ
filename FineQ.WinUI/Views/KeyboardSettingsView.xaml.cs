@@ -77,7 +77,7 @@ public sealed class ShortcutGroup
 /// reserved-shortcut rules stay in one place.
 ///
 /// App hosts this view in the Settings page, which may inject the shared bindings store via
-/// <see cref="Bindings"/>. Without an injected store, the view creates one and still reads
+/// <see cref="KeyBindings"/>. Without an injected store, the view creates one and still reads
 /// and writes the same persisted set.
 /// </summary>
 public sealed partial class KeyboardSettingsView : UserControl
@@ -99,7 +99,7 @@ public sealed partial class KeyboardSettingsView : UserControl
         {
             if (DataContext is KeyboardBindings store)
             {
-                Bindings = store;
+                KeyBindings = store;
             }
         };
 
@@ -111,7 +111,7 @@ public sealed partial class KeyboardSettingsView : UserControl
     /// The shared bindings store. The settings page injects the application's instance when
     /// it can find one; a standalone instance still reads and writes the same persisted set.
     /// </summary>
-    internal KeyboardBindings? Bindings
+    internal KeyboardBindings? KeyBindings
     {
         get => _bindings;
         set
@@ -130,9 +130,9 @@ public sealed partial class KeyboardSettingsView : UserControl
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (Bindings == null)
+        if (KeyBindings == null)
         {
-            Bindings = DataContext as KeyboardBindings ?? new KeyboardBindings();
+            KeyBindings = DataContext as KeyboardBindings ?? new KeyboardBindings();
         }
         else
         {
