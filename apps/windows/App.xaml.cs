@@ -62,11 +62,37 @@ public partial class App : Application
     [STAThread]
     private static void Main(string[] args)
     {
-        VelopackApp.Build().Run();
+        App? app = null;
+        try
+        {
+            // Velopack still runs before any WPF type is touched. It may exit the process
+            // for its own install/update/uninstall arguments rather than throwing.
+            VelopackApp.Build().Run();
 
-        var app = new App();
-        app.InitializeComponent();
-        app.Run();
+            app = new App();
+
+            // Install the process-wide guards before any XAML is parsed. A failure in
+            // InitializeComponent() (or any merged dictionary) is thrown from Main,
+            // before OnStartup and before WPF's dispatcher exists, so handlers first
+            // registered in OnStartup cannot see it.
+            app.DispatcherUnhandledException += app.OnDispatcherUnhandledException;
+            AppDomain.CurrentDomain.UnhandledException += app.OnDomainUnhandledException;
+            TaskScheduler.UnobservedTaskException += app.OnUnobservedTaskException;
+
+            app.InitializeComponent();
+            app.Run();
+        }
+        catch (Exception error)
+        {
+            if (app is null)
+            {
+                ReportPreAppStartupFailure(error);
+            }
+            else
+            {
+                app.ReportStartupFailure(error);
+            }
+        }
     }
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -78,9 +104,8 @@ public partial class App : Application
         // visible.
         ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown;
 
-        DispatcherUnhandledException += OnDispatcherUnhandledException;
-        AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
-        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+        // The process-wide handlers are installed in Main before InitializeComponent().
+        // Registering them here again would double every notification.
 
         Stopwatch? launchStarted = null;
         try
@@ -387,6 +412,49 @@ public partial class App : Application
         CrashReporter.Current.CaptureException(error, "crash", "STARTUP_FAILED", "other");
         AppLog.Error("STARTUP_FAILED");
         ShowFatalError(ErrorNotice.For("STARTUP_FAILED", fatal: true));
+    }
+
+    /// <summary>
+    /// Last-resort path for a failure before the App instance exists. Once App exists,
+    /// Main uses ReportStartupFailure, which can also present the native ErrorWindow.
+    /// Nothing here may throw: the process is already terminating and there is no
+    /// dispatcher or main window left to report to.
+    /// </summary>
+    private static void ReportPreAppStartupFailure(Exception error)
+    {
+        try
+        {
+            CrashReporter.Current.CaptureException(error, "crash", "STARTUP_FAILED", "other");
+            AppLog.Error("STARTUP_FAILED");
+        }
+        catch (Exception)
+        {
+            // Diagnostics must never hide the failure they were meant to record.
+        }
+
+        try
+        {
+            MessageBox.Show(
+                "fineQ could not start.\n\nPress OK to quit.",
+                "fineQ",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+        catch (Exception)
+        {
+            // No window can be presented; the shutdown below still runs.
+        }
+        finally
+        {
+            try
+            {
+                Shutdown(1);
+            }
+            catch (Exception)
+            {
+                // Shutdown may already be in progress.
+            }
+        }
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

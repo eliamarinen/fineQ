@@ -53,6 +53,11 @@ create a second entry point (`FineQ.Windows.Smoke.Program`).
 7. `FineQ.Windows.Services.FileImportService`:
    - `IsAudioFile`/`IsShowPackage` classify extensions case-insensitively;
    - `Classify` splits show/audio/unsupported inputs without touching a core.
+8. Cue list selection/move surface and `CueListView.xaml` wiring (text assertions only).
+9. Every `SystemColors.*` name in the Windows XAML exists on .NET 8
+   `System.Windows.SystemColors`. An `x:Key="{x:Static ...}"` is resolved at load
+   time, so a nonexistent member builds cleanly and then aborts
+   `App.InitializeComponent()` before any window opens.
 
 ## Expected helper surface
 
@@ -77,6 +82,8 @@ weaken the assertions to make a missing feature green.
 
 ## Limits
 
-This is a smoke test, not a WPF test: it never creates a window, loads XAML, opens an
-audio device or sends MIDI. UI binding errors, device failures and keyboard focus
-behavior must be verified interactively on Windows.
+This is a smoke test, not a WPF test: it never creates a window, instantiates a XAML
+object tree, opens an audio device or sends MIDI. It scans XAML files as text, so the
+SystemColors check catches nonexistent static keys but not every resource-loading
+error. UI binding errors, device failures and keyboard focus behavior must be verified
+interactively on Windows.
