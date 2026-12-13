@@ -218,6 +218,15 @@
          use DynamicResource {x:Static SystemColors.*} (WelcomeView, TransportBar)
          pick up the dark palette through these overrides without being edited.
          Remove this block once every view uses the semantic brushes directly.
+
+         Only members that actually exist on System.Windows.SystemColors may be
+         listed here. An x:Static used as x:Key is resolved at load time, not by
+         the markup compiler, so a nonexistent member builds cleanly and then
+         aborts App.InitializeComponent before any window opens. WinForms-style
+         names (ButtonFace, ButtonHighlight, ButtonShadow, ToolTip*) and the
+         nonexistent MenuBarText* have no WPF equivalent; the button keys are
+         already covered by ControlBrushKey, ControlLightBrushKey and
+         ControlDarkBrushKey, and tooltips use the semantic FineQToolTipStyle.
          ===================================================================== -->
     <SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="{StaticResource WindowBackgroundColor}" />
     <SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="{StaticResource TextPrimaryColor}" />
@@ -232,9 +241,6 @@
     <SolidColorBrush x:Key="{x:Static SystemColors.MenuBrushKey}" Color="{StaticResource MenuPopupBackgroundColor}" />
     <SolidColorBrush x:Key="{x:Static SystemColors.MenuTextBrushKey}" Color="{StaticResource TextPrimaryColor}" />
     <SolidColorBrush x:Key="{x:Static SystemColors.MenuBarBrushKey}" Color="{StaticResource MenuBarBackgroundColor}" />
-    <SolidColorBrush x:Key="{x:Static SystemColors.MenuBarTextBrushKey}" Color="{StaticResource TextPrimaryColor}" />
-    <SolidColorBrush x:Key="{x:Static SystemColors.ToolTipBrushKey}" Color="{StaticResource MenuPopupBackgroundColor}" />
-    <SolidColorBrush x:Key="{x:Static SystemColors.ToolTipTextBrushKey}" Color="{StaticResource TextPrimaryColor}" />
     <SolidColorBrush x:Key="{x:Static SystemColors.HotTrackBrushKey}" Color="{StaticResource AccentHoverColor}" />
     <SolidColorBrush x:Key="{x:Static SystemColors.ScrollBarBrushKey}" Color="{StaticResource SurfaceRaisedColor}" />
     <SolidColorBrush x:Key="{x:Static SystemColors.ControlDarkBrushKey}" Color="{StaticResource DividerStrongColor}" />
@@ -242,8 +248,5 @@
     <SolidColorBrush x:Key="{x:Static SystemColors.ControlLightBrushKey}" Color="{StaticResource DividerColor}" />
     <SolidColorBrush x:Key="{x:Static SystemColors.ControlLightLightBrushKey}" Color="{StaticResource TextPrimaryColor}" />
     <SolidColorBrush x:Key="{x:Static SystemColors.AppWorkspaceBrushKey}" Color="{StaticResource PageBackgroundColor}" />
-    <SolidColorBrush x:Key="{x:Static SystemColors.ButtonFaceBrushKey}" Color="{StaticResource SurfaceRaisedColor}" />
-    <SolidColorBrush x:Key="{x:Static SystemColors.ButtonHighlightBrushKey}" Color="{StaticResource SurfaceHoverColor}" />
-    <SolidColorBrush x:Key="{x:Static SystemColors.ButtonShadowBrushKey}" Color="{StaticResource DividerStrongColor}" />
 
 </ResourceDictionary>

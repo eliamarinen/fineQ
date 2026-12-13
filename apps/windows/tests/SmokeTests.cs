@@ -17,6 +17,8 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text.RegularExpressions;
+using System.Windows;
 using System.Windows.Input;
 using uniffi.fineq_ffi;
 
@@ -47,6 +49,7 @@ internal static class Program
             ("KeyboardBindings defaults, conflicts and persistence", KeyboardBindingsBehavior),
             ("File classification helpers", FileClassificationBehavior),
             ("Cue list multi-select and drag wiring", CueListWiring),
+            ("SystemColors XAML references are valid", SystemColorsReferencesAreValid),
         };
 
         var failed = 0;
@@ -465,6 +468,55 @@ internal static class Program
         AssertEx.False(
             text.Contains("<DataGridTextColumn Header=\"Duration\"", StringComparison.Ordinal),
             "the Duration column must use the progress template, not a text column");
+    }
+
+    /// <summary>
+    /// Guards the "System colour bridge" in Brushes.xaml. A member used inside
+    /// x:Key="{x:Static SystemColors.*}" is resolved when the resource dictionary
+    /// loads, not by the markup compiler, so a name that does not exist builds
+    /// cleanly and then aborts App.InitializeComponent before any window opens.
+    /// This checks the XAML text without creating a WPF window; when the checkout
+    /// is not reachable it is skipped, like the XAML assertions in CueListWiring.
+    /// </summary>
+    private static void SystemColorsReferencesAreValid()
+    {
+        var cueList = FindCueListXaml();
+        if (cueList is null)
+        {
+            return;
+        }
+
+        var windowsDirectory = Directory.GetParent(cueList)?.Parent
+            ?? throw new SmokeFailure("Could not locate apps/windows from CueListView.xaml");
+
+        var valid = new HashSet<string>(
+            typeof(SystemColors).GetProperties(StaticFlags).Select(property => property.Name),
+            StringComparer.Ordinal);
+
+        var invalid = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(
+                     windowsDirectory.FullName, "*.xaml", SearchOption.AllDirectories)
+                     .Where(path => path.Split(Path.DirectorySeparatorChar)
+                         .All(part => part is not ("bin" or "obj"))))
+        {
+            var lineNumber = 0;
+            foreach (var line in File.ReadLines(file))
+            {
+                lineNumber++;
+                foreach (Match match in Regex.Matches(line, @"SystemColors\.([A-Za-z0-9_]+)"))
+                {
+                    var name = match.Groups[1].Value;
+                    if (!valid.Contains(name))
+                    {
+                        invalid.Add($"{file}:{lineNumber}  SystemColors.{name}");
+                    }
+                }
+            }
+        }
+
+        AssertEx.True(
+            invalid.Count == 0,
+            "XAML references SystemColors members that do not exist: " + string.Join(", ", invalid));
     }
 
     private static void AssertMethod(Type type, string methodName)
