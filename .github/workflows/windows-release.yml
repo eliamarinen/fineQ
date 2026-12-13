@@ -23,6 +23,11 @@ on:
         required: false
         default: ''
         type: string
+      build_only:
+        description: 'Compile and publish artifacts only. Skip Velopack pack and upload.'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -169,6 +174,7 @@ jobs:
           test -f "$PUBLISH_DIR/fineq_ffi.dll"
 
       - name: Install Velopack CLI
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_only != true }}
         shell: bash
         run: |
           set -euo pipefail
@@ -177,6 +183,7 @@ jobs:
       # Deltas are built against the previous published release. The first release has no
       # feed yet, so a failure here is expected and must not stop the pipeline.
       - name: Download the previous release for delta generation
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_only != true }}
         continue-on-error: true
         shell: bash
         env:
@@ -191,6 +198,7 @@ jobs:
       # fineq_ffi.dll is an MSVC cdylib and needs VCRUNTIME140.dll. Bootstrap the VC++
       # runtime so a clean install does not depend on the operator already having it.
       - name: Pack the Velopack release
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_only != true }}
         shell: bash
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
@@ -206,6 +214,7 @@ jobs:
             --outputDir "$RELEASES_DIR"
 
       - name: Upload to the release for the tag
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_only != true }}
         shell: bash
         env:
           # vpk reads the token from VPK_TOKEN so it never appears on the command line.
