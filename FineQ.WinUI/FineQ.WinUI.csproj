@@ -28,6 +28,8 @@
     <!-- Spike: compile the existing generated bindings against the native DLL from the
          current WPF install until the Rust build output is wired into this project. -->
     <Compile Include="..\apps\windows\bindings\fineq_ffi.cs" Link="bindings\fineq_ffi.cs" />
+    <!-- Platform layer has zero WPF dependencies, so it ports unchanged. -->
+    <Compile Include="..\apps\windows\Platform\*.cs" Link="Platform\%(Filename)%(Extension)" />
     <None Include="fineq_ffi.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="VCRUNTIME140.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
@@ -69,6 +71,7 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinApp" Version="0.8.0" />
   </ItemGroup>
 
