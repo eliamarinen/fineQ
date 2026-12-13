@@ -64,14 +64,13 @@ public partial class CueListView : UserControl
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+        DataContextChanged += OnDataContextChanged;
     }
 
     private WorkspaceViewModel? Workspace => DataContext as WorkspaceViewModel;
 
-    protected override void OnDataContextChanged(DependencyPropertyChangedEventArgs e)
+    private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        base.OnDataContextChanged(e);
-
         if (_loaded)
         {
             SubscribeWorkspace(e.NewValue as WorkspaceViewModel);
