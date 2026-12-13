@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "FineQ.WinUI (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "FineQ.WinUI (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
