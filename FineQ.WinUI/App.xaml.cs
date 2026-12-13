@@ -186,6 +186,11 @@ public partial class App : Application
 
     private async Task ComposeAsync(MainWindow window, Stopwatch launchStarted)
     {
+        if (_shutdownStarted)
+        {
+            return;
+        }
+
         // Starts the local heartbeat and detects a previous run that never shut
         // down. Nothing is uploaded unless the operator has already opted in.
         CrashReporter.Current.Initialize();
