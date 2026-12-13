@@ -448,11 +448,21 @@ public partial class App : Application
         {
             try
             {
-                Shutdown(1);
+                Application.Current?.Shutdown(1);
             }
             catch (Exception)
             {
                 // Shutdown may already be in progress.
+            }
+
+            try
+            {
+                // There may be no Application at all when App construction failed.
+                Environment.Exit(1);
+            }
+            catch (Exception)
+            {
+                // Nothing else can be done while the process is terminating.
             }
         }
     }
