@@ -1,7 +1,8 @@
 name: Windows release
 
-# Builds the WPF app, packs a Velopack release with channel "win" and attaches it to the
-# GitHub release for the pushed tag (or a version supplied by workflow_dispatch).
+# Builds the WinUI 3 app (FineQ.WinUI, unpackaged, Windows App SDK shipped app-local),
+# packs a Velopack release with channel "win" and attaches it to the GitHub release for
+# the pushed tag (or a version supplied by workflow_dispatch).
 #
 # Tags: v0.1 and v0.1.0 both release version 0.1.0. The tag is kept verbatim so the
 # upload lands on the existing release for that tag.
@@ -31,12 +32,15 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Keep these in step with apps/windows/FineQ.csproj (Velopack package reference) and
-  # apps/windows/scripts/build-windows.ps1.
+  # Keep these in step with FineQ.WinUI/FineQ.WinUI.csproj (Velopack package reference)
+  # and docs/windows-release.md.
   VPK_VERSION: '1.2.161'
   RUST_TARGET: 'x86_64-pc-windows-msvc'
   CHANNEL: 'win'
   PACK_ID: 'FineQ'
+  APP_PROJECT: 'FineQ.WinUI/FineQ.WinUI.csproj'
+  PUBLISH_DIR: 'FineQ.WinUI/publish'
+  RELEASES_DIR: 'FineQ.WinUI/Releases'
 
 jobs:
   release:
@@ -48,10 +52,11 @@ jobs:
       - name: Check out the release commit
         uses: actions/checkout@v4
 
-      - name: Set up .NET 8
+      # The WinUI project targets net10.0-windows10.0.26100.0.
+      - name: Set up .NET 10
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Set up Rust with the MSVC target
         uses: dtolnay/rust-toolchain@stable
@@ -124,25 +129,44 @@ jobs:
             -o apps/windows/bindings \
             "target/$RUST_TARGET/release/fineq_ffi.dll"
 
-      - name: Publish the WPF app
+      - name: Publish the WinUI 3 app
         shell: bash
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          dotnet publish apps/windows/FineQ.csproj \
+
+          native_dll="target/$RUST_TARGET/release/fineq_ffi.dll"
+          test -f "$native_dll"
+
+          # FineqNativeLibrary is read by the project to place the Rust DLL beside
+          # FineQ.exe; pass an absolute Windows path so MSBuild does not resolve it
+          # relative to the project directory.
+          native_path="$PWD/$native_dll"
+          if command -v cygpath >/dev/null 2>&1; then
+            native_path="$(cygpath -w "$native_path")"
+          fi
+
+          # Unpackaged (WindowsPackageType=None) with the Windows App SDK runtime
+          # shipped app-local, so an installed copy needs no separate runtime install
+          # and no MSIX identity. --self-contained bundles the .NET runtime too, which
+          # an unpackaged app cannot get from a framework package. PublishSingleFile
+          # stays off: Velopack and the native DLL need loose files.
+          dotnet publish "$APP_PROJECT" \
             -c Release \
-            -r win-x64 \
+            -p:Platform=x64 \
             --self-contained true \
+            -p:WindowsAppSDKSelfContained=true \
+            -p:FineqNativeLibrary="$native_path" \
             -p:Version="$APP_VERSION" \
-            -o apps/windows/publish
+            -o "$PUBLISH_DIR"
 
           # The FFI bridge is loaded by name beside FineQ.exe; a missing DLL produces an
-          # app that installs but cannot start. The csproj copies it to the publish
-          # output; the explicit copy keeps the release independent of item evaluation.
-          cp "target/$RUST_TARGET/release/fineq_ffi.dll" apps/windows/publish/fineq_ffi.dll
-          test -f apps/windows/publish/FineQ.exe
-          test -f apps/windows/publish/fineq_ffi.dll
+          # app that installs but cannot start. The explicit copy also replaces the
+          # spike DLL kept in the project folder with the binary built above.
+          cp "$native_dll" "$PUBLISH_DIR/fineq_ffi.dll"
+          test -f "$PUBLISH_DIR/FineQ.exe"
+          test -f "$PUBLISH_DIR/fineq_ffi.dll"
 
       - name: Install Velopack CLI
         shell: bash
@@ -162,7 +186,7 @@ jobs:
           vpk download github \
             --repoUrl "https://github.com/${{ github.repository }}" \
             --channel "$CHANNEL" \
-            --outputDir apps/windows/Releases
+            --outputDir "$RELEASES_DIR"
 
       # fineq_ffi.dll is an MSVC cdylib and needs VCRUNTIME140.dll. Bootstrap the VC++
       # runtime so a clean install does not depend on the operator already having it.
@@ -175,13 +199,11 @@ jobs:
           vpk pack \
             --packId "$PACK_ID" \
             --packVersion "$APP_VERSION" \
-            --packDir apps/windows/publish \
+            --packDir "$PUBLISH_DIR" \
             --mainExe FineQ.exe \
-            --icon apps/windows/Assets/fineq.ico \
-            --packTitle fineQ \
-            --channel "$CHANNEL" \
             --framework vcredist143-x64 \
-            --outputDir apps/windows/Releases
+            --channel "$CHANNEL" \
+            --outputDir "$RELEASES_DIR"
 
       - name: Upload to the release for the tag
         shell: bash
@@ -195,7 +217,7 @@ jobs:
           vpk upload github \
             --repoUrl "https://github.com/${{ github.repository }}" \
             --channel "$CHANNEL" \
-            --outputDir apps/windows/Releases \
+            --outputDir "$RELEASES_DIR" \
             --tag "$RELEASE_TAG" \
             --releaseName "fineQ $APP_VERSION" \
             --merge \

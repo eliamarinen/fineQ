@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+    Privacy settings for the anonymous crash reporter: the opt-in switch, a local-only
+    preview of the newest redacted report, local deletion and install-ID reset.
+-->
+<UserControl
+    x:Class="FineQ.Windows.Views.ReportConsentView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    AutomationProperties.Name="Privacy and anonymous error reporting"
+    mc:Ignorable="d">
+
+    <ScrollViewer Padding="4,10,10,4" VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="640" HorizontalAlignment="Left" Spacing="12">
+
+            <Expander
+                Header="Anonymous error reporting"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Stretch"
+                IsExpanded="True">
+                <StackPanel Margin="0,8,0,4">
+                    <TextBlock
+                        Style="{StaticResource BodyTextStyle}"
+                        Text="fineQ can send anonymous crash and error reports to help fix problems."
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        Margin="0,4,0,8"
+                        Style="{StaticResource HintTextStyle}"
+                        Text="Reporting is off by default. Local reports are always written to this PC. Nothing is uploaded until you turn this on."
+                        TextWrapping="Wrap" />
+
+                    <CheckBox
+                        x:Name="ConsentCheck"
+                        Margin="0,4,0,0"
+                        AutomationProperties.Name="Send anonymous crash and error reports"
+                        Click="OnConsentClick"
+                        Content="Send anonymous crash and error reports" />
+
+                    <TextBlock
+                        x:Name="StatusText"
+                        Margin="0,8,0,4"
+                        FontWeight="SemiBold"
+                        TextWrapping="Wrap" />
+
+                    <Grid Margin="0,2,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            Grid.Column="0"
+                            Foreground="{ThemeResource TextSecondaryBrush}"
+                            Style="{StaticResource BodyTextStyle}"
+                            Text="Install ID" />
+                        <TextBlock
+                            x:Name="EnrollmentText"
+                            Grid.Column="1"
+                            FontFamily="Consolas"
+                            FontSize="12"
+                            Foreground="{ThemeResource TextPrimaryBrush}"
+                            TextTrimming="CharacterEllipsis" />
+                    </Grid>
+
+                    <TextBlock
+                        x:Name="LocalCountText"
+                        Style="{StaticResource HintTextStyle}"
+                        TextWrapping="Wrap" />
+
+                    <StackPanel
+                        Margin="0,8,0,8"
+                        Orientation="Horizontal"
+                        Spacing="8">
+                        <Button
+                            x:Name="PreviewButton"
+                            AutomationProperties.Name="Preview latest local report"
+                            Click="OnPreviewClick"
+                            Content="Preview latest report"
+                            Style="{StaticResource FineQButtonStyle}" />
+                        <Button
+                            x:Name="DeleteButton"
+                            AutomationProperties.Name="Delete local reports"
+                            Click="OnDeleteClick"
+                            Content="Delete local reports"
+                            Style="{StaticResource FineQButtonStyle}" />
+                        <Button
+                            x:Name="ResetButton"
+                            AutomationProperties.Name="Reset install ID"
+                            Click="OnResetClick"
+                            Content="Reset install ID"
+                            Style="{StaticResource FineQButtonStyle}" />
+                    </StackPanel>
+
+                    <TextBlock
+                        x:Name="ActionText"
+                        Margin="0,0,0,8"
+                        Foreground="{ThemeResource SuccessBrush}"
+                        Style="{StaticResource BodyTextStyle}"
+                        TextWrapping="Wrap"
+                        Visibility="Collapsed" />
+
+                    <TextBox
+                        x:Name="PreviewBox"
+                        MinHeight="120"
+                        MaxHeight="280"
+                        Padding="8,6"
+                        AcceptsReturn="True"
+                        AutomationProperties.Name="Latest local report"
+                        Background="{ThemeResource SurfaceBrush}"
+                        BorderBrush="{ThemeResource DividerStrongBrush}"
+                        BorderThickness="1"
+                        FontFamily="Consolas"
+                        FontSize="12"
+                        Foreground="{ThemeResource TextPrimaryBrush}"
+                        IsReadOnly="True"
+                        ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                        ScrollViewer.VerticalScrollBarVisibility="Auto"
+                        TextWrapping="NoWrap"
+                        Visibility="Collapsed" />
+                </StackPanel>
+            </Expander>
+
+            <Expander
+                Header="What a report contains"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Stretch"
+                IsExpanded="True">
+                <StackPanel Margin="0,8,0,4">
+                    <TextBlock
+                        Style="{StaticResource BodyTextStyle}"
+                        Text="App version, Windows version, CPU architecture, locale, the cue kind that was active, an error code, and up to 40 stack frames with type and method names. A report never includes the error message, cue or show names, file paths, usernames, URLs, or file contents."
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        Margin="0,8,0,0"
+                        Style="{StaticResource HintTextStyle}"
+                        Text="The install ID is a random public lookup key, not a hardware ID. The device key is P-256; when Windows CNG can hold a non-exportable key, the private key never leaves the CNG key store. Otherwise it is encrypted for your Windows user with DPAPI."
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        Margin="0,8,0,0"
+                        Style="{StaticResource HintTextStyle}"
+                        Text="Reports are kept locally for 7 days, at most 10. Server-side retention is controlled by the reporting service."
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Expander>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

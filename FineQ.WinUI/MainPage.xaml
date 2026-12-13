@@ -1,32 +1,136 @@
-<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    fineQ shell page.
+
+    Layout:
+      * TransportBar                  top, hidden while the welcome surface is up
+      * WelcomeView                   pre-show surface when Workspace.ShowsWelcome
+      * CueListView + InspectorView   show surface, cue list above the inspector
+      * status strip                  output error, unsaved marker, running count
+      * LaunchScreen overlay          last child, covers the shell during launch
+
+    The shell views are created in code by PrepareShell() rather than declared
+    here. App composes the core and the workspace after the launch surface is
+    already on screen, so the views are built only once App.Workspace exists.
+    The launch surface itself is safe to construct immediately: it is branding,
+    not workspace content.
+-->
 <Page
     x:Class="FineQ_WinUI.MainPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:local="using:FineQ_WinUI"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:views="using:FineQ.Windows.Views"
+    Background="{ThemeResource WindowBackgroundBrush}"
     mc:Ignorable="d">
 
-    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">
-        <TextBlock
-            Text="{x:Bind ViewModel.Greeting, Mode=OneWay}"
-            Style="{StaticResource TitleTextBlockStyle}" />
-        <TextBlock x:Name="FfiStatusText" Text="FFI: not started" Style="{StaticResource BodyTextBlockStyle}" />
-        <TextBlock x:Name="SnapshotText" Text="" Style="{StaticResource CaptionTextBlockStyle}" />
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
-            <Button Command="{x:Bind ViewModel.IncrementCommand}">
-                <FontIcon Glyph="&#xE710;" FontSize="14" />
-            </Button>
-            <TextBlock
-                Text="{x:Bind ViewModel.Counter, Mode=OneWay}"
-                VerticalAlignment="Center"
-                MinWidth="40"
-                TextAlignment="Center"
-                Style="{StaticResource BodyStrongTextBlockStyle}" />
-            <Button Command="{x:Bind ViewModel.DecrementCommand}">
-                <FontIcon Glyph="&#xE738;" FontSize="14" />
-            </Button>
-        </StackPanel>
-    </StackPanel>
+    <Grid x:Name="RootLayout" Background="{ThemeResource WindowBackgroundBrush}">
+
+        <Grid x:Name="ShellRoot" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <ContentControl
+                x:Name="TransportHost"
+                Grid.Row="0"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch"
+                IsTabStop="False" />
+
+            <Grid Grid.Row="1">
+                <ContentControl
+                    x:Name="WelcomeHost"
+                    HorizontalContentAlignment="Stretch"
+                    VerticalContentAlignment="Stretch"
+                    IsTabStop="False"
+                    Visibility="{x:Bind Workspace.ShowsWelcome, Mode=OneWay}" />
+
+                <Grid x:Name="ShowRoot" Visibility="{x:Bind IsShowVisible, Mode=OneWay}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="2*" MinHeight="160" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" MinHeight="180" />
+                    </Grid.RowDefinitions>
+
+                    <ContentControl
+                        x:Name="CueListHost"
+                        Grid.Row="0"
+                        HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch"
+                        IsTabStop="False" />
+
+                    <!-- A fixed divider stands in for the WPF GridSplitter. -->
+                    <Border
+                        Grid.Row="1"
+                        Height="1"
+                        Margin="12,4"
+                        Background="{ThemeResource DividerBrush}" />
+
+                    <ContentControl
+                        x:Name="InspectorHost"
+                        Grid.Row="2"
+                        HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch"
+                        IsTabStop="False" />
+                </Grid>
+            </Grid>
+
+            <!-- Status strip: the inline surface for output faults and show state. -->
+            <Border
+                Grid.Row="2"
+                Height="26"
+                Background="{ThemeResource SurfaceBrush}"
+                BorderBrush="{ThemeResource DividerBrush}"
+                BorderThickness="0,1,0,0">
+                <Grid Margin="10,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock
+                        Grid.Column="0"
+                        Text="{x:Bind Workspace.OutputError, Mode=OneWay}"
+                        Foreground="{ThemeResource ErrorBrush}"
+                        FontSize="11"
+                        TextTrimming="CharacterEllipsis"
+                        VerticalAlignment="Center" />
+
+                    <StackPanel
+                        Grid.Column="1"
+                        Orientation="Horizontal"
+                        Spacing="14"
+                        VerticalAlignment="Center">
+                        <TextBlock
+                            Text="Unsaved changes"
+                            Foreground="{ThemeResource WarningBrush}"
+                            FontSize="11"
+                            VerticalAlignment="Center"
+                            Visibility="{x:Bind IsDirty, Mode=OneWay}" />
+                        <TextBlock
+                            Text="{x:Bind RunningText, Mode=OneWay}"
+                            Foreground="{ThemeResource TextSecondaryBrush}"
+                            FontSize="11"
+                            VerticalAlignment="Center"
+                            Visibility="{x:Bind HasRunning, Mode=OneWay}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!--
+            Launch surface. It is real product UI: the first surface of a launch,
+            with the fineQ mark, version and build, and its own decorative bar.
+            It is dismissed by App after the minimum 1.3 second dwell.
+        -->
+        <Grid x:Name="LaunchLayer" Background="{ThemeResource WindowBackgroundBrush}">
+            <!-- The launch screen fills the window and blocks input to the shell
+                 behind it until App dismisses it. -->
+            <views:LaunchScreen x:Name="LaunchContent" />
+        </Grid>
+    </Grid>
 </Page>

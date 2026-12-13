@@ -1,0 +1,274 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+    Cue list for the WinUI port.
+
+    WinUI 3 has no DataGrid, and the WinUI.TableView package could not be restored or
+    verified for this spike, so the table is a ListView (virtualizing ItemsStackPanel)
+    with a fixed header Grid and identical column widths. Selection, drag reorder and
+    the row menu are implemented in the code-behind.
+
+    Columns keep the frozen WPF order and headings:
+    status glyph, Number, Name (with colour, indent and flag), Target, Pre-Wait,
+    Duration (progress bar), Continue, Post-Wait.
+-->
+<UserControl
+    x:Class="FineQ.Windows.Views.CueListView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:FineQ.Windows.Controls"
+    xmlns:views="using:FineQ.Windows.Views">
+
+    <UserControl.Resources>
+        <views:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+        <views:DepthToThicknessConverter x:Key="DepthToMargin" />
+        <views:StatusGlyphBrushConverter x:Key="StatusGlyphBrush" />
+        <views:StatusTooltipConverter x:Key="StatusTooltip" />
+        <views:GroupFontWeightConverter x:Key="GroupFontWeight" />
+
+        <Style x:Key="CueColumnHeaderText" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
+            <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="8,0" />
+        </Style>
+
+        <!--
+            The built-in ListViewItem theme keys are overridden locally with the
+            WPF cue-table palette. Selection and hover therefore read like the
+            DataGrid row style instead of the system accent.
+        -->
+        <SolidColorBrush x:Key="ListViewItemBackground" Color="{StaticResource CueRowBackgroundColor}" />
+        <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="{StaticResource CueRowHoverColor}" />
+        <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="{StaticResource SurfacePressedColor}" />
+        <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="{StaticResource CueRowSelectedColor}" />
+        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#590A84FF" />
+        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#660A84FF" />
+        <SolidColorBrush x:Key="ListViewItemForeground" Color="{StaticResource TextPrimaryColor}" />
+        <SolidColorBrush x:Key="ListViewItemForegroundSelected" Color="{StaticResource TextPrimaryColor}" />
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Column header. The same widths are used by every row template. -->
+        <Border
+            Grid.Row="0"
+            Height="28"
+            Background="{ThemeResource SurfaceBrush}"
+            BorderBrush="{ThemeResource DividerBrush}"
+            BorderThickness="0,0,0,1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="38" />
+                    <ColumnDefinition Width="72" />
+                    <ColumnDefinition Width="*" MinWidth="180" />
+                    <ColumnDefinition Width="170" />
+                    <ColumnDefinition Width="80" />
+                    <ColumnDefinition Width="80" />
+                    <ColumnDefinition Width="68" />
+                    <ColumnDefinition Width="80" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock
+                    Grid.Column="1"
+                    Style="{StaticResource CueColumnHeaderText}"
+                    Text="Number" />
+                <TextBlock
+                    Grid.Column="2"
+                    Style="{StaticResource CueColumnHeaderText}"
+                    Text="Name" />
+                <TextBlock
+                    Grid.Column="3"
+                    Style="{StaticResource CueColumnHeaderText}"
+                    Text="Target" />
+                <TextBlock
+                    Grid.Column="4"
+                    Style="{StaticResource CueColumnHeaderText}"
+                    Text="Pre-Wait" />
+                <TextBlock
+                    Grid.Column="5"
+                    Style="{StaticResource CueColumnHeaderText}"
+                    Text="Duration" />
+                <TextBlock
+                    Grid.Column="6"
+                    Style="{StaticResource CueColumnHeaderText}"
+                    Text="Continue" />
+                <TextBlock
+                    Grid.Column="7"
+                    Style="{StaticResource CueColumnHeaderText}"
+                    Text="Post-Wait" />
+            </Grid>
+        </Border>
+
+        <ListView
+            x:Name="CueGrid"
+            Grid.Row="1"
+            AllowDrop="True"
+            AutomationProperties.HelpText="Multi-select with Ctrl or Shift. Drag a row onto a Group to nest it, before another row to reorder it, or into empty space to return it to the top level. Accepts audio files and fineQ shows. Audio becomes new Audio cues after the selected cue, or inside the Group row it is dropped on."
+            AutomationProperties.Name="Cue list"
+            Background="{ThemeResource CueRowBackgroundBrush}"
+            CanDragItems="True"
+            CanReorderItems="False"
+            ContainerContentChanging="OnContainerContentChanging"
+            ContextRequested="OnContextRequested"
+            DoubleTapped="OnRowDoubleClick"
+            DragItemsStarting="OnDragItemsStarting"
+            DragOver="OnDragOver"
+            Drop="OnDrop"
+            Foreground="{ThemeResource TextPrimaryBrush}"
+            IsSwipeEnabled="False"
+            KeyDown="OnCueGridKeyDown"
+            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+            ScrollViewer.VerticalScrollBarVisibility="Auto"
+            SelectionChanged="OnSelectionChanged"
+            SelectionMode="Extended">
+
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                    <Setter Property="MinHeight" Value="26" />
+                    <Setter Property="Padding" Value="0" />
+                    <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="VerticalContentAlignment" Value="Center" />
+                </Style>
+            </ListView.ItemContainerStyle>
+
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <Grid Height="26">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="38" />
+                            <ColumnDefinition Width="72" />
+                            <ColumnDefinition Width="*" MinWidth="180" />
+                            <ColumnDefinition Width="170" />
+                            <ColumnDefinition Width="80" />
+                            <ColumnDefinition Width="80" />
+                            <ColumnDefinition Width="68" />
+                            <ColumnDefinition Width="80" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Status glyph: standby, running, paused or broken. -->
+                        <TextBlock
+                            Grid.Column="0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            FontFamily="Segoe UI Symbol"
+                            FontSize="{StaticResource CueRowFontSize}"
+                            Foreground="{Binding Converter={StaticResource StatusGlyphBrush}}"
+                            Text="{Binding StatusGlyph}"
+                            ToolTipService.ToolTip="{Binding Converter={StaticResource StatusTooltip}}" />
+
+                        <TextBlock
+                            Grid.Column="1"
+                            Margin="8,0"
+                            VerticalAlignment="Center"
+                            FontFamily="{StaticResource MonoFontFamily}"
+                            FontSize="{StaticResource CueRowFontSize}"
+                            Foreground="{ThemeResource TextPrimaryBrush}"
+                            Text="{Binding Number}" />
+
+                        <!-- Name: colour bar, depth indent, group weight and flag. -->
+                        <Grid Grid.Column="2" Margin="8,0">
+                            <Grid Margin="{Binding Cue.Depth, Converter={StaticResource DepthToMargin}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <Border
+                                    Grid.Column="0"
+                                    Width="3"
+                                    Height="16"
+                                    Margin="0,0,7,0"
+                                    VerticalAlignment="Center"
+                                    Background="{Binding ColorBrush}"
+                                    CornerRadius="1.5" />
+
+                                <TextBlock
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    FontFamily="{StaticResource UiFontFamily}"
+                                    FontSize="{StaticResource CueRowFontSize}"
+                                    FontWeight="{Binding IsGroup, Converter={StaticResource GroupFontWeight}}"
+                                    Foreground="{ThemeResource TextPrimaryBrush}"
+                                    Text="{Binding Name}"
+                                    TextTrimming="CharacterEllipsis" />
+
+                                <TextBlock
+                                    Grid.Column="2"
+                                    Margin="6,0,4,0"
+                                    VerticalAlignment="Center"
+                                    FontFamily="Segoe UI Symbol"
+                                    Foreground="{ThemeResource WarningBrush}"
+                                    Text="&#x2691;"
+                                    ToolTipService.ToolTip="Flagged"
+                                    Visibility="{Binding Cue.Flagged, Converter={StaticResource BoolToVisibility}}" />
+                            </Grid>
+                        </Grid>
+
+                        <TextBlock
+                            Grid.Column="3"
+                            Margin="8,0"
+                            VerticalAlignment="Center"
+                            FontFamily="{StaticResource UiFontFamily}"
+                            FontSize="{StaticResource CueRowFontSize}"
+                            Foreground="{ThemeResource TextPrimaryBrush}"
+                            Text="{Binding Target}"
+                            TextTrimming="CharacterEllipsis" />
+
+                        <TextBlock
+                            Grid.Column="4"
+                            Margin="8,0"
+                            VerticalAlignment="Center"
+                            FontFamily="{StaticResource MonoFontFamily}"
+                            FontSize="{StaticResource CueRowFontSize}"
+                            Foreground="{ThemeResource TextPrimaryBrush}"
+                            Text="{Binding PreWaitText}"
+                            TextAlignment="Right" />
+
+                        <!-- Duration text is drawn by the bar so the filled slice can use a contrasting foreground. -->
+                        <controls:CueDurationBar
+                            Grid.Column="5"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Stretch" />
+
+                        <TextBlock
+                            Grid.Column="6"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            FontFamily="{StaticResource UiFontFamily}"
+                            FontSize="{StaticResource CueRowFontSize}"
+                            Foreground="{ThemeResource TextPrimaryBrush}"
+                            Text="{Binding ContinueGlyph}"
+                            ToolTipService.ToolTip="{Binding Cue.ContinueMode}" />
+
+                        <TextBlock
+                            Grid.Column="7"
+                            Margin="8,0"
+                            VerticalAlignment="Center"
+                            FontFamily="{StaticResource MonoFontFamily}"
+                            FontSize="{StaticResource CueRowFontSize}"
+                            Foreground="{ThemeResource TextPrimaryBrush}"
+                            Text="{Binding PostWaitText}"
+                            TextAlignment="Right" />
+
+                        <!-- Horizontal grid line, as in the WPF DataGrid. -->
+                        <Border
+                            Grid.Column="0"
+                            Grid.ColumnSpan="8"
+                            Height="1"
+                            VerticalAlignment="Bottom"
+                            Background="{ThemeResource RowSeparatorBrush}"
+                            IsHitTestVisible="False" />
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+    </Grid>
+</UserControl>

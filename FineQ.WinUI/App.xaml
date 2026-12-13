@@ -1,16 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    fineQ WinUI application resources.
+
+    fineQ is a dark-only surface: the operator works in a darkened booth, so the
+    app requests the Dark theme explicitly and the stylesheet carries the fixed
+    palette rather than switching on the OS theme.
+
+    Merge order matters. Brushes and Icons have no dependencies; Styles builds
+    its text and control styles on both of them.
+-->
 <Application
     x:Class="FineQ_WinUI.App"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:FineQ_WinUI">
+    RequestedTheme="Dark">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
-                <!-- Other merged dictionaries here -->
+                <ResourceDictionary Source="ms-appx:///Resources/Brushes.xaml" />
+                <ResourceDictionary Source="ms-appx:///Resources/Icons.xaml" />
+                <ResourceDictionary Source="ms-appx:///Resources/Styles.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <!-- Other app resources here -->
         </ResourceDictionary>
     </Application.Resources>
 </Application>

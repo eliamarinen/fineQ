@@ -1,0 +1,1526 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="FineQ.Windows.Views.CueEditorView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:FineQ.Windows.Controls"
+    xmlns:local="using:FineQ.Windows.Views"
+    x:Name="Root"
+    FontSize="12">
+
+    <UserControl.Resources>
+        <local:CueEditorBooleanToVisibilityConverter x:Key="BoolToVis" />
+        <local:CueEditorInverseBooleanToVisibilityConverter x:Key="InverseBoolToVis" />
+        <local:CueEditorStringToVisibilityConverter x:Key="StringToVis" />
+        <local:CueEditorEnumDisplayConverter x:Key="EnumDisplay" />
+        <local:CueEditorColorBrushConverter x:Key="ColorBrush" />
+        <local:CueEditorGroupModeToBooleanConverter x:Key="GroupModeBool" />
+        <local:CueEditorNumberConverter x:Key="NumberText" />
+
+        <DataTemplate x:Key="EnumItem">
+            <TextBlock Text="{Binding Converter={StaticResource EnumDisplay}}" />
+        </DataTemplate>
+
+        <DataTemplate x:Key="ColorItem">
+            <StackPanel Orientation="Horizontal">
+                <Ellipse
+                    Width="12"
+                    Height="12"
+                    Fill="{Binding Converter={StaticResource ColorBrush}}"
+                    Stroke="#55000000"
+                    StrokeThickness="1" />
+                <TextBlock Text="{Binding Converter={StaticResource EnumDisplay}}" Margin="6,0,0,0" />
+            </StackPanel>
+        </DataTemplate>
+
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+
+        <Style x:Key="EditorTextBox" TargetType="TextBox">
+            <Setter Property="Padding" Value="4,3" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="MinHeight" Value="24" />
+        </Style>
+
+        <Style x:Key="EditorCombo" TargetType="ComboBox">
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="SectionHeader" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,6,0,6" />
+        </Style>
+
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,3,0,0" />
+        </Style>
+
+        <Style x:Key="SmallButton" TargetType="Button">
+            <Setter Property="Padding" Value="7,2" />
+            <Setter Property="MinHeight" Value="23" />
+        </Style>
+
+        <DataTemplate x:Key="GroupChildrenTemplate">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,4,0,2">
+                    <ComboBox
+                        ItemsSource="{Binding KindChoices}"
+                        SelectedItem="{Binding AddChildKind, Mode=TwoWay}"
+                        DisplayMemberPath="Label"
+                        Width="150"
+                        Style="{StaticResource EditorCombo}" />
+                    <Button
+                        Content="Add Child"
+                        Command="{Binding AddChildCommand}"
+                        Margin="6,0,0,0"
+                        Style="{StaticResource SmallButton}" />
+                </StackPanel>
+                <TextBlock Text="{Binding GroupChildrenHelp}" Style="{StaticResource Hint}" />
+                <ItemsControl ItemsSource="{Binding GroupChildren}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="24" />
+                                    <ColumnDefinition Width="188" />
+                                    <ColumnDefinition Width="54" />
+                                    <ColumnDefinition Width="92" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="28" />
+                                    <ColumnDefinition Width="28" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    Grid.Column="0"
+                                    Text="{Binding Index}"
+                                    Foreground="{ThemeResource TextSecondaryBrush}"
+                                    VerticalAlignment="Center" />
+                                <Button
+                                    Grid.Column="1"
+                                    Content="{Binding DisplayName}"
+                                    Command="{Binding SelectCommand}"
+                                    HorizontalContentAlignment="Left"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Padding="2,1"
+                                    ToolTipService.ToolTip="{Binding Summary}" />
+                                <TextBlock
+                                    Grid.Column="2"
+                                    Text="Pre-Wait:"
+                                    Style="{StaticResource FieldLabel}" />
+                                <TextBox
+                                    Grid.Column="3"
+                                    Text="{Binding PreWaitText, Mode=TwoWay}"
+                                    IsEnabled="{Binding CanEdit}"
+                                    Style="{StaticResource EditorTextBox}"
+                                    ToolTipService.ToolTip="Seconds or minutes:seconds.milliseconds" />
+                                <TextBlock
+                                    Grid.Column="4"
+                                    Text="{Binding Summary}"
+                                    Foreground="{ThemeResource TextSecondaryBrush}"
+                                    VerticalAlignment="Center"
+                                    TextTrimming="CharacterEllipsis"
+                                    Margin="8,0" />
+                                <Button
+                                    Grid.Column="5"
+                                    Content="&#x25B2;"
+                                    Command="{Binding MoveUpCommand}"
+                                    IsEnabled="{Binding CanMoveUp}"
+                                    ToolTipService.ToolTip="Move child up"
+                                    Padding="2,1" />
+                                <Button
+                                    Grid.Column="6"
+                                    Content="&#x25BC;"
+                                    Command="{Binding MoveDownCommand}"
+                                    IsEnabled="{Binding CanMoveDown}"
+                                    ToolTipService.ToolTip="Move child down"
+                                    Padding="2,1" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid x:Name="ContentRoot" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Border
+            Grid.Row="0"
+            Background="{ThemeResource MenuBackgroundBrush}"
+            BorderBrush="{ThemeResource DividerStrongBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="10,6">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock
+                        Text="{Binding KindTitle}"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{Binding BrokenMessage}"
+                        Foreground="{ThemeResource WarningBrush}"
+                        Margin="12,0,0,0"
+                        VerticalAlignment="Center"
+                        Visibility="{Binding BrokenMessage, Converter={StaticResource StringToVis}}" />
+                    <TextBlock
+                        Text="{Binding WarningsText}"
+                        Foreground="{ThemeResource TextSecondaryBrush}"
+                        Margin="12,0,0,0"
+                        VerticalAlignment="Center"
+                        TextTrimming="CharacterEllipsis"
+                        MaxWidth="380" />
+                    <TextBlock
+                        Text="{Binding ArmOverrideText}"
+                        Foreground="{ThemeResource TextSecondaryBrush}"
+                        Margin="12,0,0,0"
+                        VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{Binding LastError}"
+                        Foreground="{ThemeResource ErrorBrush}"
+                        Margin="12,0,0,0"
+                        VerticalAlignment="Center"
+                        Visibility="{Binding LastError, Converter={StaticResource StringToVis}}" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock
+                        Text="Read-only in Show Mode"
+                        Foreground="{ThemeResource TextSecondaryBrush}"
+                        VerticalAlignment="Center"
+                        Margin="0,0,10,0"
+                        Visibility="{Binding IsReadOnly, Converter={StaticResource BoolToVis}}" />
+                    <Button
+                        Content="{Binding PreviewLabel}"
+                        Command="{Binding PreviewCommand}"
+                        IsEnabled="{Binding CanPreview}"
+                        MinWidth="108"
+                        Padding="8,3"
+                        Visibility="{Binding ShowsPreviewButton, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <TabView
+            x:Name="Tabs"
+            Grid.Row="1"
+            Margin="0"
+            Padding="0"
+            IsAddTabButtonVisible="False"
+            CanDragTabs="False"
+            CanReorderTabs="False"
+            TabWidthMode="SizeToContent"
+            HorizontalContentAlignment="Stretch"
+            VerticalContentAlignment="Stretch"
+            SelectionChanged="Tabs_SelectionChanged">
+            <!-- Basics -->
+            <TabViewItem
+                x:Name="BasicsTab"
+                Header="Basics"
+                IsClosable="False"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <Grid Margin="14" IsEnabled="{Binding CanEdit}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="176" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="146" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Margin="0,0,18,0">
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="58" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Number:" Style="{StaticResource FieldLabel}" />
+                                <TextBox
+                                    Grid.Column="1"
+                                    Text="{Binding Number, Mode=TwoWay}"
+                                    Style="{StaticResource EditorTextBox}" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="58" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Duration:" Style="{StaticResource FieldLabel}" />
+                                <TextBox
+                                    Grid.Column="1"
+                                    Text="{Binding DurationText, Mode=TwoWay}"
+                                    Style="{StaticResource EditorTextBox}"
+                                    ToolTipService.ToolTip="Seconds or minutes:seconds.milliseconds"
+                                    Visibility="{Binding EditableDuration, Converter={StaticResource BoolToVis}}" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    Text="{Binding DurationDisplay}"
+                                    Foreground="{ThemeResource TextSecondaryBrush}"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding EditableDuration, Converter={StaticResource InverseBoolToVis}}" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="58" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Pre-Wait:" Style="{StaticResource FieldLabel}" />
+                                <TextBox
+                                    Grid.Column="1"
+                                    Text="{Binding PreWaitText, Mode=TwoWay}"
+                                    Style="{StaticResource EditorTextBox}"
+                                    ToolTipService.ToolTip="Seconds or minutes:seconds.milliseconds" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="58" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Post-Wait:" Style="{StaticResource FieldLabel}" />
+                                <TextBox
+                                    Grid.Column="1"
+                                    Text="{Binding PostWaitText, Mode=TwoWay}"
+                                    IsEnabled="{Binding CanEditPostWait}"
+                                    Style="{StaticResource EditorTextBox}"
+                                    ToolTipService.ToolTip="Used when Continue is Auto-continue. Timeline and Playlist children ignore Post-Wait." />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="58" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Continue:" Style="{StaticResource FieldLabel}" />
+                                <ComboBox
+                                    Grid.Column="1"
+                                    ItemsSource="{Binding ContinueChoices}"
+                                    SelectedItem="{Binding ContinueMode, Mode=TwoWay}"
+                                    ItemTemplate="{StaticResource EnumItem}"
+                                    IsEnabled="{Binding CanEditContinue}"
+                                    Style="{StaticResource EditorCombo}"
+                                    ToolTipService.ToolTip="Controls whether GO moves on after this cue finishes." />
+                            </Grid>
+
+                            <TextBlock
+                                Text="Timeline and Playlist groups sequence their children; Continue is ignored."
+                                Style="{StaticResource Hint}"
+                                Visibility="{Binding SequenceLocked, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Margin="0,0,18,0">
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="44" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Name:" Style="{StaticResource FieldLabel}" />
+                                <TextBox
+                                    Grid.Column="1"
+                                    x:Name="NameBox"
+                                    Text="{Binding Name, Mode=TwoWay}"
+                                    Style="{StaticResource EditorTextBox}" />
+                            </Grid>
+
+                            <Grid
+                                Margin="0,0,0,8"
+                                Visibility="{Binding UsesTarget, Converter={StaticResource BoolToVis}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="44" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Target:" Style="{StaticResource FieldLabel}" />
+                                <ComboBox
+                                    Grid.Column="1"
+                                    ItemsSource="{Binding TargetChoices}"
+                                    SelectedItem="{Binding SelectedTarget, Mode=TwoWay}"
+                                    DisplayMemberPath="Label"
+                                    Style="{StaticResource EditorCombo}" />
+                            </Grid>
+
+                            <TextBlock Text="Notes:" Style="{StaticResource FieldLabel}" Margin="0,0,0,4" />
+                            <TextBox
+                                Text="{Binding Notes, Mode=TwoWay}"
+                                Height="86"
+                                AcceptsReturn="True"
+                                TextWrapping="Wrap"
+                                ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                Style="{StaticResource EditorTextBox}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,7">
+                                <TextBlock
+                                    Text="Color:"
+                                    Style="{StaticResource FieldLabel}"
+                                    Margin="0,0,6,0" />
+                                <ComboBox
+                                    ItemsSource="{Binding ColorChoices}"
+                                    SelectedItem="{Binding Color, Mode=TwoWay}"
+                                    ItemTemplate="{StaticResource ColorItem}"
+                                    Width="104"
+                                    Style="{StaticResource EditorCombo}" />
+                            </StackPanel>
+                            <CheckBox
+                                Content="Flagged"
+                                IsChecked="{Binding Flagged, Mode=TwoWay}"
+                                Margin="0,2" />
+                            <CheckBox
+                                Content="Armed"
+                                IsChecked="{Binding Armed, Mode=TwoWay}"
+                                Margin="0,2" />
+                            <CheckBox
+                                Content="Auto-load"
+                                IsChecked="{Binding AutoLoad, Mode=TwoWay}"
+                                Margin="0,2"
+                                ToolTipService.ToolTip="Load this cue whenever it becomes the standby cue." />
+                            <CheckBox
+                                Content="Skip if disarmed"
+                                IsChecked="{Binding SkipIfDisarmed, Mode=TwoWay}"
+                                Margin="0,2"
+                                ToolTipService.ToolTip="When disarmed, remove this cue from the sequence instead of only muting its action." />
+                            <TextBlock
+                                Text="{Binding ArmOverrideText}"
+                                Foreground="{ThemeResource TextSecondaryBrush}"
+                                Margin="0,4,0,0"
+                                Visibility="{Binding ArmOverrideText, Converter={StaticResource StringToVis}}" />
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+            </TabViewItem>
+
+            <!-- Triggers -->
+            <TabViewItem
+                x:Name="TriggersTab"
+                Header="Triggers"
+                IsClosable="False"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                        <TextBlock Text="When starting the action of this cue" Style="{StaticResource SectionHeader}" />
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                            <TextBlock
+                                Text="Keyboard trigger:"
+                                Style="{StaticResource FieldLabel}"
+                                Width="118" />
+                            <TextBox
+                                x:Name="HotkeyBox"
+                                Width="220"
+                                IsReadOnly="True"
+                                Text="{Binding HotkeyDisplay, Mode=OneWay}"
+                                PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                                GotFocus="HotkeyBox_GotFocus"
+                                LostFocus="HotkeyBox_LostFocus"
+                                Style="{StaticResource EditorTextBox}" />
+                            <Button
+                                Content="Clear"
+                                Click="ClearHotkey_Click"
+                                Margin="6,0,0,0"
+                                Style="{StaticResource SmallButton}" />
+                        </StackPanel>
+                        <TextBlock
+                            Text="{Binding HotkeyError}"
+                            Foreground="{ThemeResource WarningBrush}"
+                            Margin="118,0,0,4"
+                            TextWrapping="Wrap"
+                            Visibility="{Binding HotkeyError, Converter={StaticResource StringToVis}}" />
+                        <TextBlock
+                            Text="Click the field and press the key to use. Escape cancels, Delete clears."
+                            Style="{StaticResource Hint}"
+                            Margin="118,0,0,0" />
+
+                        <Border Height="1" Background="{ThemeResource DividerBrush}" Margin="0,10" />
+                        <TextBlock Text="Input (this session)" Style="{StaticResource SectionHeader}" />
+                        <CheckBox
+                            Content="{Binding OscListenLabel}"
+                            IsChecked="{Binding OscListenEnabled, Mode=TwoWay}"
+                            Margin="0,0,0,4" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                            <TextBlock
+                                Text="OSC trigger address:"
+                                Style="{StaticResource FieldLabel}"
+                                Width="150" />
+                            <TextBox
+                                Text="{Binding OscTriggerText, Mode=TwoWay}"
+                                Width="230"
+                                Style="{StaticResource EditorTextBox}" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <CheckBox
+                                Content="MIDI trigger"
+                                IsChecked="{Binding HasMidiTrigger, Mode=TwoWay}"
+                                VerticalAlignment="Center"
+                                Margin="0,0,12,0" />
+                            <StackPanel Orientation="Horizontal" IsEnabled="{Binding HasMidiTrigger}">
+                                <ComboBox
+                                    ItemsSource="{Binding TriggerMessageChoices}"
+                                    SelectedItem="{Binding TriggerMessage, Mode=TwoWay}"
+                                    DisplayMemberPath="Label"
+                                    Width="132"
+                                    Style="{StaticResource EditorCombo}" />
+                                <TextBlock
+                                    Text="Channel"
+                                    Style="{StaticResource FieldLabel}"
+                                    Margin="10,0,5,0" />
+                                <TextBox
+                                    Text="{Binding TriggerChannel, Mode=TwoWay, Converter={StaticResource NumberText}, ConverterParameter=int}"
+                                    Width="44"
+                                    Style="{StaticResource EditorTextBox}" />
+                                <TextBlock
+                                    Text="Number"
+                                    Style="{StaticResource FieldLabel}"
+                                    Margin="10,0,5,0" />
+                                <TextBox
+                                    Text="{Binding MidiTriggerNumber, Mode=TwoWay, Converter={StaticResource NumberText}, ConverterParameter=int}"
+                                    Width="52"
+                                    Style="{StaticResource EditorTextBox}" />
+                            </StackPanel>
+                        </StackPanel>
+                        <TextBlock
+                            Text="OSC and MIDI listeners apply to this session; the port and trigger assignments are saved with the show. MIDI input routing lives in Settings."
+                            Style="{StaticResource Hint}" />
+
+                        <Border Height="1" Background="{ThemeResource DividerBrush}" Margin="0,10" />
+                        <TextBlock Text="If already running, a second trigger" Style="{StaticResource SectionHeader}" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                            <TextBlock
+                                Text="Second trigger:"
+                                Style="{StaticResource FieldLabel}"
+                                Width="118" />
+                            <ComboBox
+                                ItemsSource="{Binding SecondTriggerChoices}"
+                                SelectedItem="{Binding SecondTriggerAction, Mode=TwoWay}"
+                                ItemTemplate="{StaticResource EnumItem}"
+                                Width="242"
+                                Style="{StaticResource EditorCombo}" />
+                        </StackPanel>
+                        <CheckBox
+                            Content="Second trigger on release (hotkey or MIDI Note On)"
+                            IsChecked="{Binding SecondTriggerOnRelease, Mode=TwoWay}"
+                            Margin="0,4,0,0" />
+                        <TextBlock
+                            Text="Applies when a start signal arrives while this cue is already running."
+                            Style="{StaticResource Hint}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabViewItem>
+
+            <!-- Audio I/O -->
+            <TabViewItem
+                x:Name="AudioIoTab"
+                Header="I/O"
+                IsClosable="False"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                        <TextBlock Text="Audio file" Style="{StaticResource SectionHeader}" />
+                        <Grid Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                Grid.Column="0"
+                                Text="{Binding FilePathDisplay, Mode=OneWay}"
+                                IsReadOnly="True"
+                                Style="{StaticResource EditorTextBox}"
+                                ToolTipService.ToolTip="{Binding FilePath}" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0">
+                                <Button
+                                    Content="Choose&#x2026;"
+                                    Command="{Binding ChooseAudioCommand}"
+                                    Style="{StaticResource SmallButton}" />
+                                <Button
+                                    Content="Clear"
+                                    Command="{Binding ClearAudioCommand}"
+                                    Margin="4,0,0,0"
+                                    Style="{StaticResource SmallButton}" />
+                                <Button
+                                    Content="Show in Explorer"
+                                    Command="{Binding RevealAudioCommand}"
+                                    Margin="4,0,0,0"
+                                    Style="{StaticResource SmallButton}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock Text="Audio output patch" Style="{StaticResource SectionHeader}" />
+                        <ComboBox
+                            ItemsSource="{Binding AudioPatchChoices}"
+                            SelectedItem="{Binding SelectedAudioPatch, Mode=TwoWay}"
+                            DisplayMemberPath="Label"
+                            Margin="0,0,0,4"
+                            Style="{StaticResource EditorCombo}" />
+                        <TextBlock
+                            Text="{Binding AudioPatchDetail}"
+                            Style="{StaticResource Hint}"
+                            Visibility="{Binding AudioPatchDetail, Converter={StaticResource StringToVis}}" />
+
+                        <TextBlock Text="Output device override" Style="{StaticResource SectionHeader}" />
+                        <StackPanel Orientation="Horizontal">
+                            <ComboBox
+                                ItemsSource="{Binding DeviceChoices}"
+                                SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
+                                DisplayMemberPath="Label"
+                                Width="330"
+                                Style="{StaticResource EditorCombo}" />
+                            <Button
+                                Content="Refresh"
+                                Command="{Binding RefreshDevicesCommand}"
+                                Margin="6,0,0,0"
+                                Style="{StaticResource SmallButton}" />
+                        </StackPanel>
+                        <TextBlock
+                            Text="Device enumeration is owned by the output/settings layer; this list shows the patch default and the cue's current device."
+                            Style="{StaticResource Hint}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabViewItem>
+
+            <!-- Audio time and loops -->
+            <TabViewItem
+                x:Name="AudioTimeTab"
+                Header="Time &amp; Loops"
+                IsClosable="False"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                        <controls:WaveformControl
+                            FilePath="{Binding FilePath}"
+                            StartSeconds="{Binding WaveformStart, Mode=TwoWay}"
+                            EndSeconds="{Binding WaveformEnd, Mode=TwoWay}"
+                            IsReadOnly="{Binding IsReadOnly}"
+                            Height="112"
+                            Margin="0,0,0,10" />
+                        <TextBlock
+                            Text="Drag the waveform handles to trim; the end handle writes an explicit end time."
+                            Style="{StaticResource Hint}"
+                            Margin="0,0,0,10" />
+
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="70" />
+                                <ColumnDefinition Width="130" />
+                                <ColumnDefinition Width="90" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Start:" Style="{StaticResource FieldLabel}" />
+                            <TextBox
+                                Grid.Column="1"
+                                Text="{Binding StartText, Mode=TwoWay}"
+                                Style="{StaticResource EditorTextBox}" />
+                            <CheckBox
+                                Grid.Column="2"
+                                Content="End"
+                                IsChecked="{Binding HasEnd, Mode=TwoWay}"
+                                VerticalAlignment="Center"
+                                Margin="12,0,8,0" />
+                            <TextBox
+                                Grid.Column="3"
+                                Text="{Binding EndText, Mode=TwoWay}"
+                                IsEnabled="{Binding HasEnd}"
+                                Width="130"
+                                HorizontalAlignment="Left"
+                                Style="{StaticResource EditorTextBox}" />
+                        </Grid>
+                        <TextBlock
+                            Text="No explicit end: playback runs to the end of the file."
+                            Style="{StaticResource Hint}"
+                            Visibility="{Binding HasEnd, Converter={StaticResource InverseBoolToVis}}" />
+
+                        <CheckBox
+                            Content="Loop until stopped"
+                            IsChecked="{Binding Looping, Mode=TwoWay}"
+                            Margin="0,10,0,4" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <TextBlock
+                                Text="Play count:"
+                                Style="{StaticResource FieldLabel}"
+                                Width="70" />
+                            <TextBox
+                                Text="{Binding PlayCount, Mode=TwoWay, Converter={StaticResource NumberText}, ConverterParameter=int}"
+                                IsEnabled="{Binding CanEditPlayCount}"
+                                Width="70"
+                                Style="{StaticResource EditorTextBox}" />
+                            <TextBlock
+                                Text="(1 = once; extra repeats while looping are ignored)"
+                                Style="{StaticResource Hint}"
+                                Margin="8,0,0,0" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,2">
+                            <TextBlock
+                                Text="Rate:"
+                                Style="{StaticResource FieldLabel}"
+                                Width="70" />
+                            <Slider
+                                Value="{Binding Rate, Mode=TwoWay}"
+                                Minimum="0.5"
+                                Maximum="2"
+                                TickFrequency="0.05"
+                                StepFrequency="0.05"
+                                SnapsTo="Ticks"
+                                Width="240"
+                                VerticalAlignment="Center" />
+                            <TextBlock
+                                Text="{Binding RateDisplay}"
+                                Foreground="{ThemeResource TextSecondaryBrush}"
+                                VerticalAlignment="Center"
+                                Margin="8,0,0,0"
+                                FontFamily="{StaticResource MonoFontFamily}" />
+                        </StackPanel>
+                        <TextBlock Text="Playback rates from 0.5&#xD7; to 2.0&#xD7;." Style="{StaticResource Hint}" />
+
+                        <CheckBox
+                            Content="Preserve pitch"
+                            IsChecked="{Binding PreservePitch, Mode=TwoWay}"
+                            Margin="0,8,0,2" />
+                        <CheckBox
+                            Content="Integrated fade"
+                            IsChecked="{Binding IntegratedFade, Mode=TwoWay}"
+                            Margin="0,6,0,2" />
+                        <StackPanel
+                            Margin="20,2,0,0"
+                            Visibility="{Binding IntegratedFade, Converter={StaticResource BoolToVis}}">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <TextBlock
+                                    Text="Curve:"
+                                    Style="{StaticResource FieldLabel}"
+                                    Width="64" />
+                                <ComboBox
+                                    ItemsSource="{Binding CurveChoices}"
+                                    SelectedItem="{Binding IntegratedFadeCurve, Mode=TwoWay}"
+                                    ItemTemplate="{StaticResource EnumItem}"
+                                    Width="180"
+                                    Style="{StaticResource EditorCombo}" />
+                            </StackPanel>
+                            <CheckBox
+                                Content="Lock fade to start/end"
+                                IsChecked="{Binding IntegratedFadeLocked, Mode=TwoWay}" />
+                            <TextBlock
+                                Text="Envelope points are not editable yet; these settings are saved with the cue."
+                                Style="{StaticResource Hint}" />
+                        </StackPanel>
+
+                        <Button
+                            Content="Reset timing"
+                            Command="{Binding ResetTimingCommand}"
+                            HorizontalAlignment="Left"
+                            Margin="0,12,0,0"
+                            Style="{StaticResource SmallButton}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabViewItem>
+
+            <!-- Audio levels -->
+            <TabViewItem
+                x:Name="AudioLevelsTab"
+                Header="Levels"
+                IsClosable="False"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <TextBlock
+                                Text="Level:"
+                                Style="{StaticResource FieldLabel}"
+                                Width="60" />
+                            <Slider
+                                Value="{Binding MasterLevel, Mode=TwoWay}"
+                                Minimum="-60"
+                                Maximum="0"
+                                Width="270"
+                                VerticalAlignment="Center" />
+                            <TextBlock
+                                Text="{Binding MasterLevelText}"
+                                Foreground="{ThemeResource TextSecondaryBrush}"
+                                VerticalAlignment="Center"
+                                Margin="8,0,0,0"
+                                FontFamily="{StaticResource MonoFontFamily}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <TextBlock
+                                Text="Pan:"
+                                Style="{StaticResource FieldLabel}"
+                                Width="60" />
+                            <Slider
+                                Value="{Binding Pan, Mode=TwoWay}"
+                                Minimum="-1"
+                                Maximum="1"
+                                Width="270"
+                                VerticalAlignment="Center" />
+                            <TextBlock
+                                Text="{Binding PanText}"
+                                Foreground="{ThemeResource TextSecondaryBrush}"
+                                VerticalAlignment="Center"
+                                Width="60"
+                                Margin="8,0,0,0" />
+                            <Button
+                                Content="Center"
+                                Command="{Binding CenterPanCommand}"
+                                Style="{StaticResource SmallButton}" />
+                        </StackPanel>
+
+                        <Border Height="1" Background="{ThemeResource DividerBrush}" Margin="0,10" />
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                Grid.Column="0"
+                                Text="Level matrix (dB)"
+                                Foreground="{ThemeResource TextSecondaryBrush}"
+                                VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <TextBlock
+                                    Text="{Binding ActiveRouteCount}"
+                                    Foreground="{ThemeResource TextSecondaryBrush}"
+                                    VerticalAlignment="Center" />
+                                <TextBlock
+                                    Text=" of"
+                                    Foreground="{ThemeResource TextSecondaryBrush}"
+                                    VerticalAlignment="Center" />
+                                <TextBlock
+                                    Text="{Binding TotalRouteCount}"
+                                    Foreground="{ThemeResource TextSecondaryBrush}"
+                                    VerticalAlignment="Center"
+                                    Margin="4,0,0,0" />
+                                <TextBlock
+                                    Text=" routes active"
+                                    Foreground="{ThemeResource TextSecondaryBrush}"
+                                    VerticalAlignment="Center"
+                                    Margin="4,0,10,0" />
+                                <Button
+                                    Content="All silent"
+                                    Command="{Binding MatrixSilentCommand}"
+                                    Style="{StaticResource SmallButton}" />
+                                <Button
+                                    Content="Reset diagonal"
+                                    Command="{Binding MatrixDiagonalCommand}"
+                                    Margin="4,0,0,0"
+                                    Style="{StaticResource SmallButton}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <StackPanel
+                            Orientation="Horizontal"
+                            Margin="0,0,0,3"
+                            Visibility="{Binding HasLevelMatrix, Converter={StaticResource BoolToVis}}">
+                            <TextBlock
+                                Text="Output"
+                                Foreground="{ThemeResource TextSecondaryBrush}"
+                                Width="48" />
+                            <ItemsControl ItemsSource="{Binding OutputHeaders}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock
+                                            Text="{Binding}"
+                                            Foreground="{ThemeResource TextSecondaryBrush}"
+                                            Width="64"
+                                            TextAlignment="Center" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding LevelRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" Margin="0,1">
+                                        <TextBlock
+                                            Text="{Binding Header}"
+                                            Foreground="{ThemeResource TextSecondaryBrush}"
+                                            Width="48"
+                                            VerticalAlignment="Center" />
+                                        <ItemsControl ItemsSource="{Binding Cells}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBox
+                                                        Text="{Binding Value, Mode=TwoWay, Converter={StaticResource NumberText}, ConverterParameter=double}"
+                                                        Width="60"
+                                                        Margin="2,0"
+                                                        TextAlignment="Center"
+                                                        ToolTipService.ToolTip="{Binding ToolTip}"
+                                                        Style="{StaticResource EditorTextBox}" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock
+                            Text="No patch channels; using the cue's master level."
+                            Style="{StaticResource Hint}"
+                            Visibility="{Binding HasLevelMatrix, Converter={StaticResource InverseBoolToVis}}" />
+
+                        <Border Height="1" Background="{ThemeResource DividerBrush}" Margin="0,10" />
+                        <TextBlock Text="Output meters" Style="{StaticResource SectionHeader}" />
+                        <ItemsControl ItemsSource="{Binding Meters}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" Margin="0,1">
+                                        <TextBlock
+                                            Text="{Binding ChannelLabel}"
+                                            Foreground="{ThemeResource TextSecondaryBrush}"
+                                            Width="48"
+                                            VerticalAlignment="Center" />
+                                        <ProgressBar
+                                            Value="{Binding Level, Mode=OneWay}"
+                                            Minimum="0"
+                                            Maximum="1"
+                                            Width="270"
+                                            Height="6"
+                                            VerticalAlignment="Center" />
+                                        <TextBlock
+                                            Text="{Binding LevelText}"
+                                            Foreground="{ThemeResource TextSecondaryBrush}"
+                                            Width="42"
+                                            TextAlignment="Right"
+                                            Margin="8,0,0,0" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock
+                            Text="Peak meters appear while audio plays. Levels are measured after the cue's level and pan; silence clears the meters."
+                            Style="{StaticResource Hint}"
+                            Visibility="{Binding HasMeters, Converter={StaticResource InverseBoolToVis}}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabViewItem>
+
+            <!-- Fade curve -->
+            <TabViewItem
+                x:Name="FadeCurveTab"
+                Header="Curve"
+                IsClosable="False"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <TextBlock
+                                Text="Duration:"
+                                Style="{StaticResource FieldLabel}"
+                                Width="80" />
+                            <TextBox
+                                Text="{Binding DurationText, Mode=TwoWay}"
+                                Width="130"
+                                Style="{StaticResource EditorTextBox}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <TextBlock
+                                Text="Curve:"
+                                Style="{StaticResource FieldLabel}"
+                                Width="80" />
+                            <ComboBox
+                                ItemsSource="{Binding CurveChoices}"
+                                SelectedItem="{Binding Curve, Mode=TwoWay}"
+                                ItemTemplate="{StaticResource EnumItem}"
+                                Width="190"
+                                Style="{StaticResource EditorCombo}" />
+                        </StackPanel>
+                        <CheckBox
+                            Content="Stop target when done"
+                            IsChecked="{Binding StopTargetWhenDone, Mode=TwoWay}"
+                            Margin="0,4,0,0" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabViewItem>
+
+            <!-- Fade levels -->
+            <TabViewItem
+                x:Name="FadeLevelsTab"
+                Header="Levels"
+                IsClosable="False"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                        <CheckBox
+                            Content="Relative to current level"
+                            IsChecked="{Binding Relative, Mode=TwoWay}"
+                            Margin="0,0,0,6" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <TextBlock
+                                Text="Level:"
+                                Style="{StaticResource FieldLabel}"
+                                Width="60" />
+                            <Slider
+                                Value="{Binding FadeToDb, Mode=TwoWay}"
+                                Minimum="-60"
+                                Maximum="{Binding FadeCeiling}"
+                                Width="270"
+                                VerticalAlignment="Center" />
+                            <TextBlock
+                                Text="{Binding FadeLevelText}"
+                                Foreground="{ThemeResource TextSecondaryBrush}"
+                                VerticalAlignment="Center"
+                                Margin="8,0,0,0"
+                                FontFamily="{StaticResource MonoFontFamily}" />
+                        </StackPanel>
+                        <CheckBox
+                            Content="Stop target when done"
+                            IsChecked="{Binding StopTargetWhenDone, Mode=TwoWay}"
+                            Margin="0,6,0,0" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabViewItem>
+
+            <!-- Group mode -->
+            <TabViewItem
+                x:Name="GroupModeTab"
+                Header="Mode"
+                IsClosable="False"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                        <TextBlock Text="Expansion mode" Style="{StaticResource SectionHeader}" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <RadioButton
+                                Grid.Row="0"
+                                Grid.Column="0"
+                                GroupName="CueGroupMode"
+                                Margin="0,0,8,8"
+                                IsChecked="{Binding GroupMode, Converter={StaticResource GroupModeBool}, ConverterParameter=Timeline, Mode=TwoWay}">
+                                <StackPanel>
+                                    <TextBlock Text="Timeline" FontWeight="SemiBold" />
+                                    <TextBlock Text="Runs every child together, each after its own pre-wait." Style="{StaticResource Hint}" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton
+                                Grid.Row="0"
+                                Grid.Column="1"
+                                GroupName="CueGroupMode"
+                                Margin="0,0,0,8"
+                                IsChecked="{Binding GroupMode, Converter={StaticResource GroupModeBool}, ConverterParameter=StartFirstAndEnter, Mode=TwoWay}">
+                                <StackPanel>
+                                    <TextBlock Text="Start first &amp; enter" FontWeight="SemiBold" />
+                                    <TextBlock Text="Starts the first child, then enters the group for manual GO." Style="{StaticResource Hint}" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton
+                                Grid.Row="1"
+                                Grid.Column="0"
+                                GroupName="CueGroupMode"
+                                Margin="0,0,8,8"
+                                IsChecked="{Binding GroupMode, Converter={StaticResource GroupModeBool}, ConverterParameter=StartFirstAndGoToNext, Mode=TwoWay}">
+                                <StackPanel>
+                                    <TextBlock Text="Start first &amp; next" FontWeight="SemiBold" />
+                                    <TextBlock Text="Starts the first child, then moves the playhead to the next cue." Style="{StaticResource Hint}" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton
+                                Grid.Row="1"
+                                Grid.Column="1"
+                                GroupName="CueGroupMode"
+                                Margin="0,0,0,8"
+                                IsChecked="{Binding GroupMode, Converter={StaticResource GroupModeBool}, ConverterParameter=Playlist, Mode=TwoWay}">
+                                <StackPanel>
+                                    <TextBlock Text="Playlist" FontWeight="SemiBold" />
+                                    <TextBlock Text="Plays children one after another in list order." Style="{StaticResource Hint}" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton
+                                Grid.Row="2"
+                                Grid.Column="0"
+                                GroupName="CueGroupMode"
+                                Margin="0,0,8,8"
+                                IsChecked="{Binding GroupMode, Converter={StaticResource GroupModeBool}, ConverterParameter=Random, Mode=TwoWay}">
+                                <StackPanel>
+                                    <TextBlock Text="Random" FontWeight="SemiBold" />
+                                    <TextBlock Text="Starts each armed child once in random order before repeating." Style="{StaticResource Hint}" />
+                                </StackPanel>
+                            </RadioButton>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabViewItem>
+
+            <!-- Group playlist -->
+            <TabViewItem
+                x:Name="GroupPlaylistTab"
+                Header="Playlist"
+                IsClosable="False"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                        <CheckBox
+                            Content="Auto-shuffle on load or start"
+                            IsChecked="{Binding Shuffle, Mode=TwoWay}"
+                            Margin="0,0,0,4" />
+                        <CheckBox
+                            Content="Loop until stopped"
+                            IsChecked="{Binding LoopPlaylist, Mode=TwoWay}"
+                            Margin="0,0,0,4" />
+                        <CheckBox
+                            Content="Crossfade between children"
+                            IsChecked="{Binding Crossfade, Mode=TwoWay}"
+                            Margin="0,0,0,4" />
+
+                        <StackPanel
+                            Margin="20,0,0,0"
+                            Visibility="{Binding Crossfade, Converter={StaticResource BoolToVis}}">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <TextBlock
+                                    Text="Crossfade time:"
+                                    Style="{StaticResource FieldLabel}"
+                                    Width="110" />
+                                <TextBox
+                                    Text="{Binding CrossfadeText, Mode=TwoWay}"
+                                    Width="110"
+                                    Style="{StaticResource EditorTextBox}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <TextBlock
+                                    Text="Fade out curve:"
+                                    Style="{StaticResource FieldLabel}"
+                                    Width="110" />
+                                <ComboBox
+                                    ItemsSource="{Binding CurveChoices}"
+                                    SelectedItem="{Binding CrossfadeFadeOutCurve, Mode=TwoWay}"
+                                    ItemTemplate="{StaticResource EnumItem}"
+                                    Width="190"
+                                    Style="{StaticResource EditorCombo}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <TextBlock
+                                    Text="Fade in curve:"
+                                    Style="{StaticResource FieldLabel}"
+                                    Width="110" />
+                                <ComboBox
+                                    ItemsSource="{Binding CurveChoices}"
+                                    SelectedItem="{Binding CrossfadeFadeInCurve, Mode=TwoWay}"
+                                    ItemTemplate="{StaticResource EnumItem}"
+                                    Width="190"
+                                    Style="{StaticResource EditorCombo}" />
+                            </StackPanel>
+                            <TextBlock
+                                Text="{Binding CrossfadeWarning}"
+                                Foreground="{ThemeResource WarningBrush}"
+                                TextWrapping="Wrap"
+                                Margin="0,2,0,0"
+                                Visibility="{Binding HasCrossfadeWarning, Converter={StaticResource BoolToVis}}" />
+                            <TextBlock
+                                Text="Crossfade starts the incoming child early and fades the outgoing child out over the crossfade time. Both voices stay audible during the overlap."
+                                Style="{StaticResource Hint}" />
+                        </StackPanel>
+
+                        <Border Height="1" Background="{ThemeResource DividerBrush}" Margin="0,10" />
+                        <TextBlock Text="Playlist order" Style="{StaticResource SectionHeader}" />
+                        <ItemsControl ItemsSource="{Binding PlaylistOrder}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" Margin="0,1">
+                                        <TextBlock
+                                            Text="{Binding IndexText}"
+                                            Foreground="{ThemeResource TextSecondaryBrush}"
+                                            Width="24" />
+                                        <TextBlock Text="{Binding Text}" Width="230" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock
+                                            Text="{Binding Status}"
+                                            Foreground="{ThemeResource AccentBrush}"
+                                            Visibility="{Binding HasStatus, Converter={StaticResource BoolToVis}}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock
+                            Text="A new shuffled order is chosen when the playlist starts (or children play in list order when shuffle is off)."
+                            Style="{StaticResource Hint}"
+                            Visibility="{Binding HasPlaylistOrder, Converter={StaticResource InverseBoolToVis}}" />
+
+                        <Button
+                            Content="Reset to QLab defaults"
+                            Command="{Binding ResetPlaylistCommand}"
+                            HorizontalAlignment="Left"
+                            Margin="0,10,0,4"
+                            Style="{StaticResource SmallButton}"
+                            ToolTipService.ToolTip="Shuffle off, loop off, crossfade off, 3 s S-curves" />
+
+                        <Border Height="1" Background="{ThemeResource DividerBrush}" Margin="0,8" />
+                        <ContentControl
+                            Content="{Binding}"
+                            ContentTemplate="{StaticResource GroupChildrenTemplate}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabViewItem>
+
+            <!-- Group timeline / children -->
+            <TabViewItem
+                x:Name="GroupTimelineTab"
+                Header="Timeline"
+                IsClosable="False"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                        <StackPanel Visibility="{Binding IsTimelineGroup, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Timeline preview" Style="{StaticResource SectionHeader}" />
+                            <ScrollViewer
+                                HorizontalScrollBarVisibility="Auto"
+                                VerticalScrollBarVisibility="Hidden"
+                                Margin="0,0,0,6">
+                                <ItemsControl
+                                    ItemsSource="{Binding GroupChildren}"
+                                    Width="{Binding TimelineWidth}"
+                                    Height="{Binding TimelineHeight}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <!-- WinUI cannot bind an ItemContainerStyle setter, so each child
+                                                 is one timeline row: an offset spacer followed by its bar. -->
+                                            <StackPanel Orientation="Horizontal" Height="22" Margin="0,4,0,0">
+                                                <Border
+                                                    Width="{Binding BarLeft}"
+                                                    Height="22"
+                                                    Background="Transparent" />
+                                                <Button
+                                                    Command="{Binding SelectCommand}"
+                                                    Width="{Binding BarWidth}"
+                                                    Height="22"
+                                                    HorizontalContentAlignment="Left"
+                                                    Padding="4,0"
+                                                    ToolTipService.ToolTip="{Binding BarToolTip}">
+                                                    <TextBlock Text="{Binding BarText}" TextTrimming="CharacterEllipsis" />
+                                                </Button>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <TextBlock
+                                Text="Bars start at each child's Pre-Wait. Change Pre-Wait in the child list below."
+                                Style="{StaticResource Hint}" />
+                            <Border Height="1" Background="{ThemeResource DividerBrush}" Margin="0,10" />
+                        </StackPanel>
+                        <ContentControl
+                            Content="{Binding}"
+                            ContentTemplate="{StaticResource GroupChildrenTemplate}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabViewItem>
+
+            <!-- Control / Network / MIDI settings -->
+            <TabViewItem
+                x:Name="SettingsTab"
+                Header="Settings"
+                IsClosable="False"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                        <StackPanel Visibility="{Binding IsControlPanel, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Control action" Style="{StaticResource SectionHeader}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock
+                                    Text="Action:"
+                                    Style="{StaticResource FieldLabel}"
+                                    Width="90" />
+                                <ComboBox
+                                    ItemsSource="{Binding ControlActionChoices}"
+                                    SelectedItem="{Binding ControlAction, Mode=TwoWay}"
+                                    ItemTemplate="{StaticResource EnumItem}"
+                                    Width="190"
+                                    Style="{StaticResource EditorCombo}" />
+                            </StackPanel>
+                            <StackPanel
+                                Orientation="Horizontal"
+                                Margin="0,0,0,6"
+                                Visibility="{Binding IsLoadAction, Converter={StaticResource BoolToVis}}">
+                                <TextBlock
+                                    Text="Load audio to time:"
+                                    Style="{StaticResource FieldLabel}"
+                                    Width="130" />
+                                <TextBox
+                                    Text="{Binding LoadTimeText, Mode=TwoWay}"
+                                    Width="120"
+                                    Style="{StaticResource EditorTextBox}" />
+                            </StackPanel>
+                            <StackPanel
+                                Orientation="Horizontal"
+                                Margin="0,0,0,6"
+                                Visibility="{Binding IsTargetAction, Converter={StaticResource BoolToVis}}">
+                                <TextBlock
+                                    Text="Assign cue number:"
+                                    Style="{StaticResource FieldLabel}"
+                                    Width="130" />
+                                <TextBox
+                                    Text="{Binding AssignedNumber, Mode=TwoWay}"
+                                    Width="120"
+                                    Style="{StaticResource EditorTextBox}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Visibility="{Binding IsNetworkPanel, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="OSC message" Style="{StaticResource SectionHeader}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock
+                                    Text="Host:"
+                                    Style="{StaticResource FieldLabel}"
+                                    Width="60" />
+                                <TextBox
+                                    Text="{Binding OscHost, Mode=TwoWay}"
+                                    Width="150"
+                                    Style="{StaticResource EditorTextBox}" />
+                                <TextBlock
+                                    Text="Port:"
+                                    Style="{StaticResource FieldLabel}"
+                                    Width="44"
+                                    Margin="10,0,4,0" />
+                                <TextBox
+                                    Text="{Binding OscPort, Mode=TwoWay, Converter={StaticResource NumberText}, ConverterParameter=int}"
+                                    Width="70"
+                                    Style="{StaticResource EditorTextBox}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock
+                                    Text="OSC address:"
+                                    Style="{StaticResource FieldLabel}"
+                                    Width="90" />
+                                <TextBox
+                                    Text="{Binding OscAddress, Mode=TwoWay}"
+                                    Width="250"
+                                    Style="{StaticResource EditorTextBox}" />
+                            </StackPanel>
+                            <TextBlock Text="Arguments" Style="{StaticResource SectionHeader}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <Button
+                                    Content="+ Integer"
+                                    Command="{Binding AddIntegerArgumentCommand}"
+                                    Style="{StaticResource SmallButton}" />
+                                <Button
+                                    Content="+ Float"
+                                    Command="{Binding AddFloatArgumentCommand}"
+                                    Margin="4,0,0,0"
+                                    Style="{StaticResource SmallButton}" />
+                                <Button
+                                    Content="+ String"
+                                    Command="{Binding AddTextArgumentCommand}"
+                                    Margin="4,0,0,0"
+                                    Style="{StaticResource SmallButton}" />
+                                <Button
+                                    Content="+ Boolean"
+                                    Command="{Binding AddBooleanArgumentCommand}"
+                                    Margin="4,0,0,0"
+                                    Style="{StaticResource SmallButton}" />
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding OscArguments}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,2">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock
+                                                Grid.Column="0"
+                                                Text="{Binding TypeLabel}"
+                                                Foreground="{ThemeResource TextSecondaryBrush}"
+                                                VerticalAlignment="Center" />
+                                            <TextBox
+                                                Grid.Column="1"
+                                                Text="{Binding IntegerValue, Mode=TwoWay, Converter={StaticResource NumberText}, ConverterParameter=int}"
+                                                Width="150"
+                                                HorizontalAlignment="Left"
+                                                Visibility="{Binding IsInteger, Converter={StaticResource BoolToVis}}"
+                                                Style="{StaticResource EditorTextBox}" />
+                                            <TextBox
+                                                Grid.Column="1"
+                                                Text="{Binding FloatValue, Mode=TwoWay, Converter={StaticResource NumberText}, ConverterParameter=double}"
+                                                Width="150"
+                                                HorizontalAlignment="Left"
+                                                Visibility="{Binding IsFloat, Converter={StaticResource BoolToVis}}"
+                                                Style="{StaticResource EditorTextBox}" />
+                                            <TextBox
+                                                Grid.Column="1"
+                                                Text="{Binding TextValue, Mode=TwoWay}"
+                                                Width="250"
+                                                HorizontalAlignment="Left"
+                                                Visibility="{Binding IsText, Converter={StaticResource BoolToVis}}"
+                                                Style="{StaticResource EditorTextBox}" />
+                                            <CheckBox
+                                                Grid.Column="1"
+                                                Content="Value"
+                                                IsChecked="{Binding BooleanValue, Mode=TwoWay}"
+                                                Visibility="{Binding IsBoolean, Converter={StaticResource BoolToVis}}" />
+                                            <Button
+                                                Grid.Column="2"
+                                                Content="Remove"
+                                                Command="{Binding RemoveCommand}"
+                                                Style="{StaticResource SmallButton}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <StackPanel Visibility="{Binding IsMidiPanel, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="MIDI message" Style="{StaticResource SectionHeader}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock
+                                    Text="Destination:"
+                                    Style="{StaticResource FieldLabel}"
+                                    Width="90" />
+                                <ComboBox
+                                    ItemsSource="{Binding MidiDestinationChoices}"
+                                    SelectedItem="{Binding SelectedMidiDestination, Mode=TwoWay}"
+                                    DisplayMemberPath="Label"
+                                    Width="280"
+                                    Style="{StaticResource EditorCombo}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock
+                                    Text="Command:"
+                                    Style="{StaticResource FieldLabel}"
+                                    Width="90" />
+                                <ComboBox
+                                    ItemsSource="{Binding MidiCommandChoices}"
+                                    SelectedItem="{Binding MidiCommandKind, Mode=TwoWay}"
+                                    ItemTemplate="{StaticResource EnumItem}"
+                                    Width="190"
+                                    Style="{StaticResource EditorCombo}" />
+                            </StackPanel>
+                            <StackPanel
+                                Orientation="Horizontal"
+                                Margin="0,0,0,6"
+                                Visibility="{Binding ShowsChannel, Converter={StaticResource BoolToVis}}">
+                                <TextBlock
+                                    Text="Channel:"
+                                    Style="{StaticResource FieldLabel}"
+                                    Width="90" />
+                                <TextBox
+                                    Text="{Binding MidiChannel, Mode=TwoWay, Converter={StaticResource NumberText}, ConverterParameter=int}"
+                                    Width="60"
+                                    Style="{StaticResource EditorTextBox}" />
+                            </StackPanel>
+                            <StackPanel
+                                Orientation="Horizontal"
+                                Margin="0,0,0,6"
+                                Visibility="{Binding ShowsDataBytes, Converter={StaticResource BoolToVis}}">
+                                <StackPanel Orientation="Horizontal" Width="90">
+                                    <TextBlock Text="{Binding ByteOneLabel}" Style="{StaticResource FieldLabel}" />
+                                    <TextBlock Text=":" Style="{StaticResource FieldLabel}" />
+                                </StackPanel>
+                                <TextBox
+                                    Text="{Binding MidiByteOne, Mode=TwoWay, Converter={StaticResource NumberText}, ConverterParameter=int}"
+                                    Width="60"
+                                    Style="{StaticResource EditorTextBox}" />
+                                <StackPanel Orientation="Horizontal" Width="90" Margin="16,0,0,0">
+                                    <TextBlock Text="{Binding ByteTwoLabel}" Style="{StaticResource FieldLabel}" />
+                                    <TextBlock Text=":" Style="{StaticResource FieldLabel}" />
+                                </StackPanel>
+                                <TextBox
+                                    Text="{Binding MidiByteTwo, Mode=TwoWay, Converter={StaticResource NumberText}, ConverterParameter=int}"
+                                    Width="60"
+                                    Style="{StaticResource EditorTextBox}" />
+                            </StackPanel>
+                            <StackPanel
+                                Orientation="Horizontal"
+                                Margin="0,0,0,6"
+                                Visibility="{Binding IsProgramChange, Converter={StaticResource BoolToVis}}">
+                                <TextBlock
+                                    Text="Program:"
+                                    Style="{StaticResource FieldLabel}"
+                                    Width="90" />
+                                <TextBox
+                                    Text="{Binding MidiByteOne, Mode=TwoWay, Converter={StaticResource NumberText}, ConverterParameter=int}"
+                                    Width="60"
+                                    Style="{StaticResource EditorTextBox}" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding IsShowControl, Converter={StaticResource BoolToVis}}">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <TextBlock
+                                        Text="Device ID:"
+                                        Style="{StaticResource FieldLabel}"
+                                        Width="110" />
+                                    <TextBox
+                                        Text="{Binding MidiDeviceId, Mode=TwoWay, Converter={StaticResource NumberText}, ConverterParameter=int}"
+                                        Width="60"
+                                        Style="{StaticResource EditorTextBox}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <TextBlock
+                                        Text="Command format:"
+                                        Style="{StaticResource FieldLabel}"
+                                        Width="110" />
+                                    <TextBox
+                                        Text="{Binding MidiByteOne, Mode=TwoWay, Converter={StaticResource NumberText}, ConverterParameter=int}"
+                                        Width="60"
+                                        Style="{StaticResource EditorTextBox}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <TextBlock
+                                        Text="Command:"
+                                        Style="{StaticResource FieldLabel}"
+                                        Width="110" />
+                                    <TextBox
+                                        Text="{Binding MidiByteTwo, Mode=TwoWay, Converter={StaticResource NumberText}, ConverterParameter=int}"
+                                        Width="60"
+                                        Style="{StaticResource EditorTextBox}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <TextBlock
+                                        Text="Cue number:"
+                                        Style="{StaticResource FieldLabel}"
+                                        Width="110" />
+                                    <TextBox
+                                        Text="{Binding MscNumber, Mode=TwoWay}"
+                                        Width="160"
+                                        Style="{StaticResource EditorTextBox}" />
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock
+                                Text="MIDI port enumeration and input routing are owned by the output/settings layer."
+                                Style="{StaticResource Hint}" />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabViewItem>
+        </TabView>
+    </Grid>
+</UserControl>

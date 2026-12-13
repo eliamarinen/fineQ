@@ -29,7 +29,8 @@ artifacts/
 *.nuget.targets
 project.lock.json
 
-# MSIX packaging output
+# Velopack and MSIX packaging output
+Releases/
 AppPackages/
 BundleArtifacts/
 *.msix

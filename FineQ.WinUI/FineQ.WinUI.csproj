@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <AssemblyName>FineQ</AssemblyName>
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>FineQ_WinUI</RootNamespace>
@@ -22,6 +23,8 @@
     <!-- Generated UniFFI bindings use unsafe blocks and LibraryImport source generators. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Platforms>x64</Platforms>
+    <!-- Velopack requires a custom Main before any WinUI type is touched. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -30,6 +33,11 @@
     <Compile Include="..\apps\windows\bindings\fineq_ffi.cs" Link="bindings\fineq_ffi.cs" />
     <!-- Platform layer has zero WPF dependencies, so it ports unchanged. -->
     <Compile Include="..\apps\windows\Platform\*.cs" Link="Platform\%(Filename)%(Extension)" />
+    <!-- UI-agnostic services are shared unchanged with the WPF reference app. -->
+    <Compile Include="..\apps\windows\Services\AppLog.cs" Link="Services\AppLog.cs" />
+    <Compile Include="..\apps\windows\Services\CrashReporter.cs" Link="Services\CrashReporter.cs" />
+    <Compile Include="..\apps\windows\Services\RecentShows.cs" Link="Services\RecentShows.cs" />
+    <Compile Include="..\apps\windows\Services\FineQCoreService.cs" Link="Services\FineQCoreService.cs" />
     <None Include="fineq_ffi.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="VCRUNTIME140.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
@@ -72,6 +80,7 @@
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinApp" Version="0.8.0" />
   </ItemGroup>
 
