@@ -7,6 +7,7 @@ using FineQ.Windows.ViewModels;
 using FineQ.Windows.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Windows.Graphics;
 
@@ -220,10 +221,19 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
         if (_settingsWindow is null)
         {
             var view = new SettingsView { DataContext = workspace };
+
+            // SettingsView is a bare panel. Give the secondary window the same
+            // window background the shell uses.
+            var host = new Grid
+            {
+                Background = Application.Current.Resources["WindowBackgroundBrush"] as Brush,
+            };
+            host.Children.Add(view);
+
             _settingsWindow = new Window
             {
                 Title = "fineQ Settings",
-                Content = view,
+                Content = host,
             };
 
             try
