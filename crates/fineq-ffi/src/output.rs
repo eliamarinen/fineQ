@@ -32,7 +32,8 @@ pub enum OutputEvent {
         duration: f64,
         curve: CurveDto,
         relative: bool,
-        stop: bool,
+        /// Stop the target when the fade completes.
+        stop_at_end: bool,
         /// When set, the fade starts from this gain instead of the voice's current level.
         from_db: Option<f32>,
     },
@@ -163,7 +164,7 @@ impl AudioBackend for Audio {
                 duration: duration_secs,
                 curve: curve.into(),
                 relative,
-                stop: stop_on_complete,
+                stop_at_end: stop_on_complete,
                 from_db: from_master_db,
             },
             AudioCommand::PanicFadeAll { duration_secs } => OutputEvent::Panic {

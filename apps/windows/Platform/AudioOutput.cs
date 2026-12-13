@@ -250,7 +250,7 @@ namespace FineQ.Windows.Platform
                 To = to,
                 Duration = Math.Max(0, e.Duration),
                 Curve = e.Curve,
-                Stop = e.Stop,
+                Stop = e.StopAtEnd,
                 Paused = voice.Paused
             };
         }

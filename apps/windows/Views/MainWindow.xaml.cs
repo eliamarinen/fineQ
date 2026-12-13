@@ -35,13 +35,11 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        DataContextChanged += OnDataContextChanged;
     }
 
-    protected override void OnDataContextChanged(DependencyPropertyChangedEventArgs e)
-    {
-        base.OnDataContextChanged(e);
-        AttachWorkspace(e.NewValue as WorkspaceViewModel);
-    }
+    private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+        => AttachWorkspace(e.NewValue as WorkspaceViewModel);
 
     private void AttachWorkspace(WorkspaceViewModel? workspace)
     {
