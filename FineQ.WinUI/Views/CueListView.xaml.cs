@@ -202,7 +202,7 @@ public sealed partial class CueListView : UserControl
 
         _selectionSyncQueued = true;
         var queued = DispatcherQueue.TryEnqueue(
-            DispatcherQueuePriority.Low,
+            global::Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
             () =>
             {
                 _selectionSyncQueued = false;
@@ -678,7 +678,7 @@ public sealed partial class CueListView : UserControl
         // anything else inserts after the drop target / selection.
         var targetId = (RowAt(position) ?? workspace.SelectedCue)?.Cue.Id;
 
-        IReadOnlyList<Windows.Storage.IStorageItem> items;
+        IReadOnlyList<global::Windows.Storage.IStorageItem> items;
         try
         {
             items = await e.DataView.GetStorageItemsAsync();
@@ -696,6 +696,7 @@ public sealed partial class CueListView : UserControl
         var paths = items
             .Select(item => item.Path)
             .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Select(path => path!)
             .ToArray();
         if (paths.Length == 0)
         {
@@ -810,6 +811,8 @@ public sealed partial class CueListView : UserControl
         item.Background = args.ItemIndex % 2 == 1 ? RowAlternateBrush : RowBackgroundBrush;
     }
 
+    private CueRowViewModel? RowAt(DependencyObject? element) => FindRow(element);
+
     private CueRowViewModel? RowAt(Point point)
     {
         foreach (var element in VisualTreeHelper.FindElementsInHostCoordinates(point, CueGrid))
@@ -855,7 +858,7 @@ internal static class CueListTheme
             return brush;
         }
 
-        return new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, red, green, blue));
+        return new SolidColorBrush(global::Windows.UI.Color.FromArgb(0xFF, red, green, blue));
     }
 }
 

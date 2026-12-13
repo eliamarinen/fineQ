@@ -164,11 +164,11 @@ public sealed partial class ErrorWindow : Window
         try
         {
             var appWindow = AppWindow;
-            appWindow.ResizeClient(new Windows.Graphics.SizeInt32(ClientWidth, ClientHeight));
+            appWindow.ResizeClient(new global::Windows.Graphics.SizeInt32(ClientWidth, ClientHeight));
 
             var area = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Primary);
             var work = area.WorkArea;
-            appWindow.MoveAndResize(new Windows.Graphics.RectInt32(
+            appWindow.MoveAndResize(new global::Windows.Graphics.RectInt32(
                 work.X + Math.Max(0, (work.Width - ClientWidth) / 2),
                 work.Y + Math.Max(0, (work.Height - ClientHeight) / 2),
                 ClientWidth,
