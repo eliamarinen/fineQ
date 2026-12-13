@@ -48,7 +48,7 @@ public sealed partial class CueEditorView : UserControl
         new PropertyMetadata(null, OnCueChanged));
 
     /// <summary>The cue the editor is bound to. Set by the inspector host.</summary>
-    public CueDto? Cue
+    internal CueDto? Cue
     {
         get => (CueDto?)GetValue(CueProperty);
         set => SetValue(CueProperty, value);

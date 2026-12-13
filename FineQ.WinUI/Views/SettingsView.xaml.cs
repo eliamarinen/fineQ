@@ -107,16 +107,16 @@ public sealed partial class SettingsView : UserControl
         KeyboardBindings? found = FindBindingsStore(DataContext);
         if (found != null)
         {
-            KeyboardSettings.Bindings = found;
+            KeyboardSettings.KeyBindings = found;
             return;
         }
 
-        if (KeyboardSettings.Bindings != null)
+        if (KeyboardSettings.KeyBindings != null)
         {
             return;
         }
 
-        KeyboardSettings.Bindings = new KeyboardBindings();
+        KeyboardSettings.KeyBindings = new KeyboardBindings();
     }
 
     private static KeyboardBindings? FindBindingsStore(object? dataContext)
