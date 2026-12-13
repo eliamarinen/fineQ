@@ -964,6 +964,8 @@ static class _UniFFILib {
 
 
 
+
+
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
         _UniFFILib.uniffiCheckApiChecksums();
@@ -1233,6 +1235,17 @@ static class _UniFFILib {
     public static extern
 #endif
      void uniffi_fineq_ffi_fn_method_core_move_cue(ulong @ptr,RustBuffer @cueId,int @delta,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("fineq_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("fineq_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_fineq_ffi_fn_method_core_move_cues(ulong @ptr,RustBuffer @cueIds,RustBuffer @parentId,RustBuffer @beforeId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -2497,6 +2510,17 @@ static class _UniFFILib {
     [DllImport("fineq_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_fineq_ffi_checksum_method_core_move_cues(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("fineq_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("fineq_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_fineq_ffi_checksum_method_core_new_show(
     );
 
@@ -3111,6 +3135,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_fineq_ffi_checksum_method_core_move_cue();
             if (checksum != 9546) {
                 throw new UniffiContractChecksumException($"uniffi.fineq_ffi: uniffi bindings expected function `uniffi_fineq_ffi_checksum_method_core_move_cue` checksum `9546`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_fineq_ffi_checksum_method_core_move_cues();
+            if (checksum != 24199) {
+                throw new UniffiContractChecksumException($"uniffi.fineq_ffi: uniffi bindings expected function `uniffi_fineq_ffi_checksum_method_core_move_cues` checksum `24199`, library returned `{checksum}`");
             }
         }
         {
@@ -3746,6 +3776,18 @@ internal interface ICore {
     /// Moves a cue up (`-1`) or down (`+1`) within its parent.
     /// </summary>
     void MoveCue(string @cueId, int @delta);
+    /// <summary>
+    /// Moves a batch of cues to a new position in one undo step (cue drag and multi-select).
+    ///
+    /// `parent_id = None` means the root list. `before_id` is a sibling cue in that parent: the
+    /// block is inserted immediately before it, or appended when `None` (a drop on a Group row
+    /// sends the group as `parent_id` and no `before_id`). An invalid request, or one that asks
+    /// for a position the cues already occupy, changes nothing and adds no undo step.
+    /// Returns the number of cues whose parent or index actually changed.
+    ///
+    /// UniFFI has no `usize` type, so the count crosses the bridge as `u64`.
+    /// </summary>
+    ulong MoveCues(string[] @cueIds, string? @parentId, string? @beforeId);
     void NewShow();
     /// <exception cref="CoreException"></exception>
     void Open(string @path);
@@ -4146,6 +4188,25 @@ internal class Core : ICore, IDisposable {
 ));
     }
 
+
+
+    /// <summary>
+    /// Moves a batch of cues to a new position in one undo step (cue drag and multi-select).
+    ///
+    /// `parent_id = None` means the root list. `before_id` is a sibling cue in that parent: the
+    /// block is inserted immediately before it, or appended when `None` (a drop on a Group row
+    /// sends the group as `parent_id` and no `before_id`). An invalid request, or one that asks
+    /// for a position the cues already occupy, changes nothing and adds no undo step.
+    /// Returns the number of cues whose parent or index actually changed.
+    ///
+    /// UniFFI has no `usize` type, so the count crosses the bridge as `u64`.
+    /// </summary>
+    public ulong MoveCues(string[] @cueIds, string? @parentId, string? @beforeId) {
+        return CallWithPointer(thisPtr => FfiConverterUInt64.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_fineq_ffi_fn_method_core_move_cues(thisPtr, FfiConverterSequenceString.INSTANCE.Lower(@cueIds), FfiConverterOptionalString.INSTANCE.Lower(@parentId), FfiConverterOptionalString.INSTANCE.Lower(@beforeId), ref _status)
+)));
+    }
 
 
     public void NewShow() {
@@ -6197,7 +6258,7 @@ class UniffiCallbackInterfaceOutputSink {
             @uniffiClone = Marshal.GetFunctionPointerForDelegate(_callback_interface_clone),
         };
 
-        // Pin the vtable so the GC never moves it. The GCHandle is intentionally never freed —
+        // Pin the vtable so the GC never moves it. The GCHandle is intentionally never freed;
         // this pin must remain valid for the process lifetime.
         _vtablePin = GCHandle.Alloc(_vtable, GCHandleType.Pinned);
         _UniFFILib.uniffi_fineq_ffi_fn_init_callback_vtable_outputsink(_vtablePin.Value.AddrOfPinnedObject());
@@ -6209,7 +6270,7 @@ class UniffiCallbackInterfaceOutputSink {
 class ConcurrentHandleMap<T> where T: notnull {
     readonly ConcurrentDictionary<ulong, T> _map = new();
 
-    // Handles are odd numbers (1, 3, 5, ...) — the lowest bit must always be set.
+    // Handles are odd numbers (1, 3, 5, ...); the lowest bit must always be set.
     // Rust uses (handle & 1) to distinguish foreign-language handles from Rust Arc
     // pointers, which are always even due to memory alignment. See uniffi_core/src/ffi/handle.rs.
     const long HANDLE_INITIAL = 1;

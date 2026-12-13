@@ -24,12 +24,21 @@
             <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
+
+        <!--
+            Duration progress fill: a QLab-style bar behind the duration text. The running
+            colour is an operator green; paused uses a dimmed variant so a held cue still
+            reads as active without competing with running cues.
+        -->
+        <SolidColorBrush x:Key="DurationProgressFillBrush" Color="#FF2F9E6B" />
+        <SolidColorBrush x:Key="DurationProgressPausedFillBrush" Color="#FF41594C" />
+        <SolidColorBrush x:Key="DurationProgressCoveredTextBrush" Color="#FF07170F" />
     </UserControl.Resources>
 
     <DataGrid x:Name="CueGrid"
               ItemsSource="{Binding Cues}"
-              SelectedItem="{Binding SelectedCue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
               Style="{StaticResource CueDataGridStyle}"
+              SelectionMode="Extended"
               IsReadOnly="True"
               CanUserReorderColumns="True"
               CanUserSortColumns="False"
@@ -38,18 +47,25 @@
               AllowDrop="True"
               DragOver="OnDragOver"
               Drop="OnDrop"
+              SelectionChanged="OnSelectionChanged"
+              PreviewMouseLeftButtonDown="OnPreviewMouseLeftButtonDown"
+              PreviewMouseLeftButtonUp="OnPreviewMouseLeftButtonUp"
+              PreviewMouseMove="OnPreviewMouseMove"
               PreviewMouseRightButtonDown="OnPreviewMouseRightButtonDown"
               ContextMenuOpening="OnContextMenuOpening"
               MouseDoubleClick="OnRowDoubleClick"
               AutomationProperties.Name="Cue list"
-              AutomationProperties.HelpText="Accepts audio files and fineQ shows. Audio becomes new Audio cues after the selected cue, or inside the Group row it is dropped on.">
+              AutomationProperties.HelpText="Multi-select with Ctrl or Shift. Drag a row onto a Group to nest it, before another row to reorder it, or into empty space to return it to the top level. Accepts audio files and fineQ shows. Audio becomes new Audio cues after the selected cue, or inside the Group row it is dropped on.">
 
         <DataGrid.ContextMenu>
             <!-- ContextMenu is outside the visual tree, so take the DataContext from
-                 the grid it is attached to. Commands act on SelectedCue; the right-click
-                 handler below preselects the clicked row, so Pause/Stop target that row.
-                 Duplicate/Load/Reset call view-model methods because the contract exposes
-                 no matching commands yet (see the view's code-behind note). -->
+                 the grid it is attached to. The right-click handler below makes the
+                 clicked row primary (an unselected row replaces the selection), so
+                 Pause/Stop target that row. Delete, Move Up/Down and drag act on the
+                 whole selection; Standby, Load, Reset, Duplicate and Edit act on the
+                 primary row because they are defined for one cue. Duplicate/Load/Reset
+                 call view-model methods because the contract exposes no matching
+                 commands yet (see the view's code-behind note). -->
             <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
                 <MenuItem Header="Edit Cue Name" Command="{Binding EditSelectedCommand}" />
                 <MenuItem Header="Duplicate Cue" Click="OnDuplicateCue" />
@@ -207,10 +223,31 @@
                                 Binding="{Binding PreWaitText}"
                                 ElementStyle="{StaticResource NumericCell}" />
 
-            <DataGridTextColumn Header="Duration"
-                                Width="80"
-                                Binding="{Binding DurationText}"
-                                ElementStyle="{StaticResource NumericCell}" />
+            <DataGridTemplateColumn Header="Duration" Width="80">
+                <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                        <!--
+                            The bar spans the full row height (the cell template content
+                            starts inside the cell's 8 px padding, hence the negative
+                            margins) and draws the duration text itself so the covered
+                            slice can switch to the contrasting foreground.
+                        -->
+                        <views:CueDurationBar CueId="{Binding Cue.Id}"
+                                              Text="{Binding DurationText}"
+                                              AutomationProperties.Name="{Binding DurationText}"
+                                              Fill="{DynamicResource DurationProgressFillBrush}"
+                                              PausedFill="{DynamicResource DurationProgressPausedFillBrush}"
+                                              TextBrush="{DynamicResource TextPrimaryBrush}"
+                                              CoveredTextBrush="{DynamicResource DurationProgressCoveredTextBrush}"
+                                              FontFamily="{DynamicResource MonoFontFamily}"
+                                              FontSize="{DynamicResource CueRowFontSize}"
+                                              Margin="-8,0"
+                                              Height="{Binding ActualHeight, RelativeSource={RelativeSource AncestorType=DataGridCell}}"
+                                              VerticalAlignment="Center"
+                                              SnapsToDevicePixels="True" />
+                    </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
 
             <DataGridTemplateColumn Header="Continue" Width="68">
                 <DataGridTemplateColumn.CellTemplate>

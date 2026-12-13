@@ -67,7 +67,7 @@ struct ActiveCuesView: View {
         return HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
-                    Text(number.isEmpty ? "—" : number)
+                    Text(number.isEmpty ? "-" : number)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .frame(minWidth: 28, alignment: .trailing)

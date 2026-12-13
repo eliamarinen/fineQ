@@ -1,0 +1,138 @@
+name: macOS Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (for example v0.2.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    env:
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$GITHUB_REF_NAME"
+          fi
+          case "$TAG" in
+            v*) ;;
+            *) TAG="v$TAG" ;;
+          esac
+          VERSION="${TAG#v}"
+          BUILD="$(git rev-list --count HEAD)"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          echo "Releasing $TAG (version $VERSION, build $BUILD)"
+
+      - name: Stamp Info.plist
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" apps/macos/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" apps/macos/Info.plist
+
+      - name: Build app
+        shell: bash
+        run: sh apps/macos/build.sh
+
+      - name: Package app
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="target/macos/fineQ.app"
+          ZIP="fineQ-${VERSION}-macos-arm64.zip"
+          DMG="fineQ-${VERSION}-macos-arm64.dmg"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
+          hdiutil create -volname "fineQ" -srcfolder "$APP" -ov -format UDZO "$DMG"
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+          echo "DMG=$DMG" >> "$GITHUB_ENV"
+
+      - name: Install Sparkle tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL -o sparkle.tar.xz \
+            https://github.com/sparkle-project/Sparkle/releases/download/2.10.1/Sparkle-2.10.1.tar.xz
+          tar -xf sparkle.tar.xz
+          echo "SPARKLE_BIN=$PWD/bin" >> "$GITHUB_ENV"
+
+      - name: Generate appcast
+        shell: bash
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp "$ZIP" dist/
+          printf '%s\n' "$SPARKLE_PRIVATE_KEY" | \
+            "$SPARKLE_BIN/generate_appcast" \
+              --ed-key-file - \
+              --download-url-prefix "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/" \
+              -o dist/appcast.xml \
+              dist
+
+      - name: Generate updates.json
+        shell: bash
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${ZIP}"
+          LENGTH="$(stat -f%z "$ZIP")"
+          SHA256="$(shasum -a 256 "$ZIP" | awk '{print $1}')"
+          SIGNATURE="$(printf '%s\n' "$SPARKLE_PRIVATE_KEY" | \
+            "$SPARKLE_BIN/sign_update" --ed-key-file - -p "$ZIP")"
+          MIN_OS="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' apps/macos/Info.plist)"
+          NOTES="fineQ ${VERSION} for macOS ${MIN_OS} or later."
+          jq -n \
+            --arg version "$VERSION" \
+            --argjson build "$BUILD" \
+            --arg minOS "$MIN_OS" \
+            --arg url "$URL" \
+            --argjson length "$LENGTH" \
+            --arg sha256 "$SHA256" \
+            --arg edSignature "$SIGNATURE" \
+            --arg notes "$NOTES" \
+            '{version: $version, build: $build, minOS: $minOS, url: $url, length: $length, sha256: $sha256, edSignature: $edSignature, notes: $notes}' \
+            > dist/updates.json
+          cat dist/updates.json
+
+      - name: Publish release
+        shell: bash
+        run: |
+          set -euo pipefail
+          NOTES="fineQ ${VERSION} for macOS 13 or later."
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "fineQ ${VERSION}" --notes "$NOTES"
+          fi
+          gh release upload "$TAG" \
+            "$ZIP" \
+            "$DMG" \
+            dist/appcast.xml \
+            dist/updates.json \
+            --clobber

@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import SwiftUI
 import UniformTypeIdentifiers
@@ -19,6 +20,63 @@ extension ColorDto {
         case .blue: .blue
         case .purple: .purple
         case .pink: .pink
+        }
+    }
+}
+
+@MainActor
+struct TargetCueChoice: Identifiable, Equatable {
+    let id: String?
+    let title: String
+}
+
+/// A native pop-up button that fills the inspector's content column. SwiftUI's menu Picker
+/// collapses to its intrinsic width on macOS; NSPopUpButton stretches and keeps the full
+/// cue number and name readable.
+struct TargetCuePicker: NSViewRepresentable {
+    @Binding var selection: String?
+    let choices: [TargetCueChoice]
+    let help: String
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: false)
+        button.target = context.coordinator
+        button.action = #selector(Coordinator.selectionChanged(_:))
+        button.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return button
+    }
+
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
+        context.coordinator.parent = self
+        let titles = choices.map(\.title)
+        if button.itemTitles != titles {
+            button.removeAllItems()
+            button.addItems(withTitles: titles)
+        }
+        if let index = choices.firstIndex(where: { $0.id == selection }) {
+            button.selectItem(at: index)
+        } else if !choices.isEmpty {
+            button.selectItem(at: 0)
+        }
+        button.toolTip = help
+        button.setAccessibilityLabel("Target")
+        button.setAccessibilityValue(button.titleOfSelectedItem ?? "")
+    }
+
+    final class Coordinator: NSObject {
+        var parent: TargetCuePicker
+
+        init(_ parent: TargetCuePicker) {
+            self.parent = parent
+        }
+
+        @objc func selectionChanged(_ sender: NSPopUpButton) {
+            let index = sender.indexOfSelectedItem
+            guard parent.choices.indices.contains(index) else { return }
+            parent.selection = parent.choices[index].id
         }
     }
 }
@@ -206,7 +264,7 @@ struct CueEditor: View {
                     TimeField(label: "Duration", seconds: field(\.durationSecs))
                 } else {
                     let length = workspace.duration(cue)
-                    Text(cue.looping ? "∞" : length > 0 ? TimeField.format(length) : "—")
+                    Text(cue.looping ? "∞" : length > 0 ? TimeField.format(length) : "-")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -240,16 +298,16 @@ struct CueEditor: View {
 
     private var content: some View {
         VStack(spacing: 14) {
-            row("Name", width: 38) {
+            row("Name", width: 56) {
                 TextField(cue.kind.icon.title, text: field(\.name))
                     .focused($nameFocused)
                     .accessibilityLabel("Name")
             }
             if [.audio, .control, .fade, .network].contains(cue.kind) {
-                row(cue.kind == .network ? "OSC" : "Target", width: 38) { target }
+                targetRow(cue.kind == .network ? "OSC" : "Target")
             }
             HStack(alignment: .top, spacing: 6) {
-                Text("Notes:").foregroundStyle(.secondary).frame(width: 38, alignment: .leading)
+                Text("Notes:").foregroundStyle(.secondary).frame(width: 56, alignment: .leading)
                 TextEditor(text: field(\.notes))
                     .accessibilityLabel("Notes")
                     .padding(3)
@@ -258,6 +316,19 @@ struct CueEditor: View {
                     .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(.secondary.opacity(0.4)) }
             }
         }
+    }
+
+    /// The target row gets a wider label column so "Target:" is never truncated, and the
+    /// picker stretches across the inspector instead of collapsing to its intrinsic width.
+    private func targetRow(_ label: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(label + ":").foregroundStyle(.secondary).frame(width: 56, alignment: .leading)
+            target
+                .labelsHidden()
+                .font(.system(size: 13))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(minHeight: 22)
     }
 
     @ViewBuilder private var target: some View {
@@ -290,18 +361,13 @@ struct CueEditor: View {
             TextField("OSC address", text: field(\.oscAddress))
         default:
             VStack(alignment: .leading, spacing: 2) {
-                Picker("Target", selection: field(\.targetCueId)) {
-                    Text("None").tag(String?.none)
-                    if let id = cue.targetCueId, !workspace.snapshot.cues.contains(where: { $0.id == id }) {
-                        Text("Missing cue").tag(Optional(id))
-                    }
-                    ForEach(workspace.targetCandidates(for: cue)) { item in
-                        Text("\(item.number)  \(item.displayName)").tag(Optional(item.id))
-                    }
-                }
-                .help(cue.kind == .fade
-                      ? "Fades can target audio cues and groups."
-                      : "Choose the cue this control operates on.")
+                TargetCuePicker(
+                    selection: field(\.targetCueId),
+                    choices: targetChoices,
+                    help: cue.kind == .fade
+                        ? "Fades can target audio cues and groups."
+                        : "Choose the cue this control operates on."
+                )
                 if cue.kind == .fade {
                     Text("Audio and group cues only")
                         .font(.caption2)
@@ -309,6 +375,17 @@ struct CueEditor: View {
                 }
             }
         }
+    }
+
+    private var targetChoices: [TargetCueChoice] {
+        var choices = [TargetCueChoice(id: nil, title: "None")]
+        if let id = cue.targetCueId, !workspace.snapshot.cues.contains(where: { $0.id == id }) {
+            choices.append(TargetCueChoice(id: id, title: "Missing cue"))
+        }
+        choices += workspace.targetCandidates(for: cue).map { item in
+            TargetCueChoice(id: item.id, title: "\(item.number)  \(item.displayName)")
+        }
+        return choices
     }
 
     private var options: some View {
@@ -1146,7 +1223,7 @@ private struct GroupTimelineStrip: View {
                         workspace.updateEditable(child.id) { $0.preWaitSecs = updated }
                     }
             )
-            .help("\(child.number) \(child.displayName) — starts at \(startText) s, lasts \(durationText) s. Drag to change Pre-Wait.")
+            .help("\(child.number) \(child.displayName) - starts at \(startText) s, lasts \(durationText) s. Drag to change Pre-Wait.")
             .accessibilityLabel("\(child.number) \(child.displayName)")
             .accessibilityValue("Starts at \(startText) seconds, lasts \(durationText) seconds")
             .accessibilityHint(workspace.showMode ? "Selects this cue" : "Selects this cue; drag to change its Pre-Wait")

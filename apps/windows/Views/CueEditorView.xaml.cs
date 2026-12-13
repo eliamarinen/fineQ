@@ -997,7 +997,7 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
             var cue = Current;
             if (cue is null)
             {
-                return "—";
+                return "-";
             }
 
             if (cue.Looping)
@@ -1011,7 +1011,7 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
             }
 
             var seconds = _workspace.Duration(cue);
-            return seconds > 0 ? FormatTime(seconds) : "—";
+            return seconds > 0 ? FormatTime(seconds) : "-";
         }
     }
 
@@ -3027,7 +3027,7 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
     {
         if (!double.IsFinite(seconds))
         {
-            return "—";
+            return "-";
         }
 
         var milliseconds = (long)Math.Round(Math.Max(0, seconds) * 1000);
@@ -3251,7 +3251,7 @@ internal sealed class CueEditorGroupChild : INotifyPropertyChanged
 
     public string BarText => DisplayName;
 
-    public string BarToolTip => $"{DisplayName} — starts at {CueEditorViewModel.FormatTime(_preWaitSecs)}. Drag Pre-Wait in the list below.";
+    public string BarToolTip => $"{DisplayName} - starts at {CueEditorViewModel.FormatTime(_preWaitSecs)}. Drag Pre-Wait in the list below.";
 
     public bool IsRunning => _showRunning;
 

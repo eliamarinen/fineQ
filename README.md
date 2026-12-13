@@ -17,12 +17,12 @@ fineQ is a native macOS show-control application inspired by QLab. It has a Rust
 
 ## Repository layout
 
-- `crates/fineq-model` — cue model, show structure, bundle serialization.
-- `crates/fineq-engine` — transport, playhead, timing, history, groups, panic.
-- `crates/fineq-audio` — audio backend interfaces and DSP helpers.
-- `crates/fineq-io` — OSC/MIDI codecs and transports.
-- `crates/fineq-ffi` — UniFFI surface consumed by native frontends.
-- `apps/macos` — SwiftUI app, native output/input, build and verification scripts.
+- `crates/fineq-model`: cue model, show structure, bundle serialization.
+- `crates/fineq-engine`: transport, playhead, timing, history, groups, panic.
+- `crates/fineq-audio`: audio backend interfaces and DSP helpers.
+- `crates/fineq-io`: OSC/MIDI codecs and transports.
+- `crates/fineq-ffi`: UniFFI surface consumed by native frontends.
+- `apps/macos`: SwiftUI app, native output/input, build and verification scripts.
 
 ## Build and verify (macOS)
 

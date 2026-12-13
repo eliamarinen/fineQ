@@ -336,7 +336,7 @@ struct AudioWaveform: View {
     }
 
     private static func time(_ seconds: Double) -> String {
-        guard seconds.isFinite else { return "—" }
+        guard seconds.isFinite else { return "-" }
         let milliseconds = Int((max(0, seconds) * 1000).rounded())
         let minutes = milliseconds / 60_000
         let remainder = Double(milliseconds % 60_000) / 1000

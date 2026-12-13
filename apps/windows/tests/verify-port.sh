@@ -446,6 +446,154 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+section "Packaging and auto-update"
+
+release_project="$APP/FineQ.csproj"
+if [ ! -f "$release_project" ]; then
+    fail "apps/windows/FineQ.csproj is missing"
+else
+    if grep -Eq '<Version>[0-9]+\.[0-9]+\.[0-9]+</Version>' "$release_project"; then
+        pass "csproj declares a three-part <Version>"
+    else
+        fail "csproj has no semver <Version>; vpk needs one and rejects four-part versions"
+    fi
+
+    if grep -Eq '<PackageReference[^>]*Include="Velopack"[^>]*Version="1\.2\.161"' "$release_project"; then
+        pass "Velopack 1.2.161 is referenced"
+    else
+        fail "Velopack PackageReference 1.2.161 is missing; updates cannot bootstrap"
+    fi
+
+    if grep -Fq '<StartupObject>FineQ.Windows.App</StartupObject>' "$release_project"; then
+        pass "StartupObject selects the custom App.Main"
+    else
+        fail "StartupObject is not FineQ.Windows.App; WPF's generated Main skips Velopack"
+    fi
+
+    # The custom Main only wins if the SDK stops generating one from App.xaml.
+    if grep -Eq '<ApplicationDefinition[[:space:]]+Remove="App.xaml"' "$release_project" &&
+        grep -Eq '<Page[[:space:]]+Include="App.xaml"' "$release_project"; then
+        pass "App.xaml is compiled as Page (no generated Main)"
+    else
+        fail "App.xaml must be removed from ApplicationDefinition and included as Page"
+    fi
+
+    if grep -Eq '<None[^>]*Include="\$\(FineqNativeLibrary\)"[^>]*CopyToPublishDirectory="PreserveNewest"' "$release_project"; then
+        pass "fineq_ffi.dll is copied into the publish output"
+    else
+        fail "csproj does not copy fineq_ffi.dll to the publish output"
+    fi
+
+    if grep -Eiq '<PublishSingleFile>[[:space:]]*true' "$release_project"; then
+        fail "PublishSingleFile is enabled; Velopack and the native FFI DLL need loose files"
+    else
+        pass "PublishSingleFile is not enabled"
+    fi
+fi
+
+if [ -z "$app_code" ]; then
+    fail "App.xaml.cs is missing; cannot verify the Velopack bootstrap"
+else
+    main_line=$(grep -nE 'static[[:space:]]+void[[:space:]]+Main[[:space:]]*\(' "$app_code" | head -1 | cut -d: -f1)
+    boot_line=$(grep -nF 'VelopackApp.Build().Run()' "$app_code" | head -1 | cut -d: -f1)
+    app_line=$(grep -nE 'new[[:space:]]+App\(\)' "$app_code" | head -1 | cut -d: -f1)
+    if [ -n "$main_line" ] && [ -n "$boot_line" ] && [ -n "$app_line" ] &&
+        [ "$main_line" -lt "$boot_line" ] && [ "$boot_line" -lt "$app_line" ]; then
+        pass "custom Main runs VelopackApp.Build().Run() before WPF"
+    else
+        fail "custom Main is missing or does not call VelopackApp.Build().Run() before new App()"
+    fi
+
+    if grep -Fq 'CheckForUpdatesAsync()' "$app_code" &&
+        grep -Fq 'GithubSource(' "$app_code" &&
+        grep -Fq 'https://github.com/eliamarinen/fineQ' "$app_code"; then
+        pass "App checks GitHub releases for updates"
+    else
+        fail "App does not check the fineQ GitHub release feed"
+    fi
+
+    if grep -Fq 'IsInstalled' "$app_code" && grep -Fq 'catch (Exception error)' "$app_code"; then
+        pass "update checks are guarded outside a Velopack install and by catch"
+    else
+        fail "update check is not guarded with IsInstalled/catch; startup could break"
+    fi
+
+    if grep -Fq 'MessageBoxButton.YesNo' "$app_code"; then
+        pass "operator is prompted before an update is downloaded"
+    else
+        fail "no update prompt; updates must not apply silently"
+    fi
+
+    if grep -Fq 'RunningCount' "$app_code" &&
+        grep -Fq 'ApplyUpdatesAndRestart' "$app_code" &&
+        grep -Fq 'WaitExitThenApplyUpdates' "$app_code"; then
+        pass "running cues defer the update to exit (WaitExitThenApplyUpdates)"
+    else
+        fail "no running-cue guard or exit-time apply; update can restart live audio"
+    fi
+fi
+
+release_workflow="$ROOT/.github/workflows/windows-release.yml"
+if [ ! -f "$release_workflow" ]; then
+    fail ".github/workflows/windows-release.yml is missing"
+else
+    pass "release workflow exists"
+    for expected in \
+        "tags:" \
+        "windows-latest" \
+        "contents: write" \
+        "x86_64-pc-windows-msvc" \
+        "v0.12.1+v0.32.2" \
+        "cargo build --locked --release -p fineq-ffi" \
+        "dotnet publish apps/windows/FineQ.csproj" \
+        "--self-contained true" \
+        "-p:Version=" \
+        "vpk pack" \
+        "vpk download github" \
+        "vpk upload github" \
+        '--channel "$CHANNEL"' \
+        '--tag "$RELEASE_TAG"' \
+        "--merge" \
+        "--publish" \
+        "VPK_TOKEN" \
+        "continue-on-error: true" \
+        'dotnet tool install --global vpk --version "$VPK_VERSION"'; do
+        if grep -Fq -- "$expected" "$release_workflow"; then
+            pass "workflow contains '$expected'"
+        else
+            fail "workflow is missing '$expected'"
+        fi
+    done
+fi
+
+build_script="$APP/scripts/build-windows.ps1"
+if [ ! -f "$build_script" ]; then
+    fail "apps/windows/scripts/build-windows.ps1 is missing"
+else
+    for expected in \
+        "[switch]\$Publish" \
+        "[string]\$Version" \
+        "dotnet publish" \
+        "--self-contained true" \
+        "vpk pack" \
+        "--packId 'FineQ'" \
+        "--mainExe 'FineQ.exe'" \
+        "--channel 'win'"; do
+        if grep -Fq -- "$expected" "$build_script"; then
+            pass "build script contains '$expected'"
+        else
+            fail "build script is missing '$expected'"
+        fi
+    done
+fi
+
+if [ -f "$ROOT/docs/windows-release.md" ]; then
+    pass "docs/windows-release.md exists"
+else
+    fail "docs/windows-release.md is missing"
+fi
+
+# ---------------------------------------------------------------------------
 section "macOS-only API leakage"
 leak_pattern='(^|[^A-Za-z0-9_])(AppKit|SwiftUI|AVFoundation|AVAudio[A-Za-z]*|CoreMIDI|CoreAudio|AudioToolbox|UniformTypeIdentifiers|UTType|CFString|NS[A-Z][A-Za-z]*|UserDefaults|MIDIPacketList|MIDIClientRef|MIDIEndpointRef|MIDIPortRef|Darwin\.[A-Za-z]+|Xcode|xcrun|@MainActor|@Published|\.swift)([^A-Za-z0-9_]|$)'
 leak_count=0

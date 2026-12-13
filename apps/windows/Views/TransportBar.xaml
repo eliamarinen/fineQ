@@ -179,7 +179,7 @@
                     Command="{Binding GoCommand}"
                     Content="GO"
                     Margin="0,0,10,0"
-                    ToolTip="GO — start the cue on standby"
+                    ToolTip="GO: start the cue on standby"
                     AutomationProperties.Name="GO"
                     AutomationProperties.HelpText="Starts the cue shown on standby." />
 
@@ -305,7 +305,7 @@
             <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
                 <Button Style="{StaticResource BarButton}"
                         Command="{Binding StopAllCommand}"
-                        ToolTip="Stop All — immediate stop of every running cue"
+                        ToolTip="Stop All: immediate stop of every running cue"
                         AutomationProperties.Name="Stop All">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconTransportStop}" Margin="0,0,6,0" />
@@ -315,7 +315,7 @@
                 <Button Style="{StaticResource BarButton}"
                         Command="{Binding PanicCommand}"
                         Foreground="#C42B1C"
-                        ToolTip="Panic — fade everything out, then hard stop on a second press"
+                        ToolTip="Panic: fade everything out, then hard stop on a second press"
                         AutomationProperties.Name="Panic">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconWarning}" Foreground="#C42B1C" Margin="0,0,6,0" />
@@ -354,7 +354,7 @@
                 <ToggleButton Style="{StaticResource ShowModeToggle}"
                               IsChecked="{Binding ShowMode, Mode=OneWay}"
                               Command="{Binding ToggleShowModeCommand}"
-                              ToolTip="Show Mode — hide editing affordances during a performance"
+                              ToolTip="Show Mode: hide editing affordances during a performance"
                               AutomationProperties.Name="Show Mode">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconShowMode}" Margin="0,0,6,0" />

@@ -87,7 +87,7 @@ final class ShowOutput: OutputSink {
         }
 
         /// Installs a peak tap after the per-voice mixer (so volume and pan are included).
-        /// This is the real signal sent to the output — no synthesized values.
+        /// This is the real signal sent to the output, with no synthesized values.
         private func installMeter() {
             let format = file.processingFormat
             let channels = min(Int(format.channelCount), 2)

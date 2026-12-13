@@ -393,6 +393,71 @@ struct OutputSmoke {
         )
         print("Toolbar transport cue actions: all 11 presets including the six promoted commands passed")
 
+        // Multi-selection and row moves. The primary cue follows the selection set, moves use
+        // one core edit and one undo step, and drop targets follow the list rules.
+        core.newShow()
+        workspace.refresh()
+        workspace.showsWelcome = false
+        workspace.showMode = false
+
+        let m1 = core.addCue(kind: .memo, afterId: nil)
+        let m2 = core.addCue(kind: .memo, afterId: m1)
+        let m3 = core.addCue(kind: .memo, afterId: m2)
+        workspace.refresh()
+
+        workspace.selectedCueID = m1
+        precondition(workspace.selectedCueIDs == [m1], "a primary selection seeds the multi-selection")
+        workspace.selectedCueIDs = [m1, m3]
+        precondition(workspace.selectedCueID == m1, "the primary stays in tree order")
+        workspace.selectedCueID = m3
+        precondition(workspace.selectedCueIDs == [m3], "changing the primary collapses extra selection")
+
+        precondition(workspace.moveCues([m3], parentID: nil, beforeID: m1), "moving before a root cue succeeds")
+        workspace.refresh()
+        precondition(
+            core.snapshot().cues.map(\.id) == [m3, m1, m2],
+            "moveCues inserts before the anchor cue"
+        )
+        precondition(core.undo(), "a cue move is one undo step")
+        workspace.refresh()
+        precondition(
+            core.snapshot().cues.map(\.id) == [m1, m2, m3],
+            "undo restores the original row order"
+        )
+
+        let parentGroup = core.addCue(kind: .group, afterId: nil)
+        workspace.refresh()
+        precondition(workspace.moveSelection([m2], onto: parentGroup), "a drop on a Group appends a child")
+        workspace.refresh()
+        precondition(
+            core.snapshot().cues.first { $0.id == m2 }?.parentId == parentGroup,
+            "the dropped cue is now inside the Group"
+        )
+        precondition(workspace.moveSelection([m2], onto: m3), "a drop on a row inserts before it")
+        workspace.refresh()
+        let moved = core.snapshot().cues.first { $0.id == m2 }!
+        precondition(moved.parentId == nil && moved.depth == 0, "the cue returned to the root")
+        let rootOrder = core.snapshot().cues.map(\.id)
+        precondition(
+            rootOrder.firstIndex(of: m2)! < rootOrder.firstIndex(of: m3)!,
+            "the cue sits before the drop row"
+        )
+        precondition(
+            !workspace.moveSelection([parentGroup], onto: parentGroup),
+            "a Group cannot be dropped into itself"
+        )
+
+        workspace.selectedCueIDs = [m1, m2]
+        workspace.deleteCues(workspace.selectedCueIDs)
+        precondition(
+            !core.snapshot().cues.contains { $0.id == m1 || $0.id == m2 },
+            "multi-selection delete removes every selected cue"
+        )
+        precondition(workspace.selectedCueIDs.isEmpty, "stale ids leave the selection")
+        precondition(workspace.selectedCueID == nil, "the primary cue clears after delete")
+        print("Multi-selection: primary sync, reorder, reparent, drop-before and multi-delete passed")
+
+
         // Remappable operator shortcuts are persisted, observable and conflict-checked. The
         // smoke target cannot host the SwiftUI toolbar or the global header row, so the removed
         // Reset/Pause/Resume header buttons are verified with OCU against the running app; here

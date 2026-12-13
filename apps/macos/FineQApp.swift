@@ -9,6 +9,13 @@ struct FineQApp: App {
     @StateObject private var keyboard = KeyboardBindings()
     @NSApplicationDelegateAdaptor(FineQAppDelegate.self) private var delegate
 
+    init() {
+        Updater.shared.scheduleAutomaticCheck()
+        // Local crash capture and the termination heartbeat start unconditionally; network
+        // enrollment and uploads wait for the opt-in in Settings.
+        CrashReporter.shared.start()
+    }
+
     private var initialWindowSize: CGSize {
         let screen = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1280, height: 900)
         return CGSize(
@@ -29,9 +36,14 @@ struct FineQApp: App {
         Window("fineQ", id: "cue-list") {
             CueListView(workspace: workspace, keyboard: keyboard)
                 .focusedSceneObject(workspace)
+                .modifier(LaunchScreenHandoff(workspace: workspace))
                 .onAppear {
                     delegate.workspace = workspace
-                    workspace.showsWelcome = false
+                    // A restored cue-list window must not end the Welcome flow during the
+                    // launch screen; real openings set `showsWelcome` themselves.
+                    if LaunchScreenController.shared.hasFinished {
+                        workspace.showsWelcome = false
+                    }
                 }
         }
         .windowStyle(.hiddenTitleBar)
@@ -42,6 +54,9 @@ struct FineQApp: App {
                 Button("Settings…") { workspace.presentedSheet = .settings }
                     .keyboardShortcut(",")
                     .disabled(workspace.showsWelcome)
+            }
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { Updater.shared.checkForUpdates(interactive: true) }
             }
             CommandGroup(replacing: .newItem) {
                 Button("New Show") { workspace.newShow() }
@@ -350,7 +365,7 @@ private func toggleInspectorWindow(open: () -> Void) {
 }
 
 @MainActor
-private struct CueActions: View {
+struct CueActions: View {
     @ObservedObject var workspace: ShowWorkspace
     @ObservedObject var keyboard: KeyboardBindings
     let id: String?
@@ -445,7 +460,7 @@ private struct CueActions: View {
 /// "Stop Cue" elsewhere means "stop this running cue"; the labels here always say "Add … Cue"
 /// so the two are never confused. The cue toolbox shows the same actions as direct icon buttons.
 @MainActor
-private struct TransportCueMenu: View {
+struct TransportCueMenu: View {
     @ObservedObject var workspace: ShowWorkspace
     @ObservedObject var keyboard: KeyboardBindings
     let afterID: String?
@@ -481,10 +496,6 @@ private struct TransportCueMenu: View {
 
 @MainActor
 private struct CueListView: View {
-    private static let mediaCues: [KindDto] = [.audio, .fade]
-    private static let sequenceCues: [KindDto] = [.group, .wait, .memo]
-    private static let controlCues: [KindDto] = [.control, .network, .midi]
-
     @ObservedObject var workspace: ShowWorkspace
     @ObservedObject var keyboard: KeyboardBindings
     @Environment(\.openWindow) private var openWindow
@@ -494,12 +505,13 @@ private struct CueListView: View {
     @FocusState private var tableFocused: Bool
     @State private var keyMonitor: Any?
     @State private var showsActiveCues = false
-    @State private var dropTargetCueID: String?
+    @State private var showsShowModeInfo = false
     @State private var lastEscape: TimeInterval = 0
     @State private var lastPanicSelected: TimeInterval = 0
     @AppStorage("fineq.cueListTextSize") private var cueTextSize = "medium"
     @AppStorage("fineq.timingShowsRemaining") private var showsRemaining = false
-
+    @State private var engineFaultReported = false
+    @State private var lastReportedOutputError: String?
     private var selectedCue: CueDto? {
         snapshot.cues.first { $0.id == workspace.selectedCueID }
     }
@@ -508,15 +520,21 @@ private struct CueListView: View {
         VStack(spacing: 0) {
             header
             transport
-            if workspace.showMode { showModeBanner }
             notices
             Divider()
             cueTools
             Divider()
 
             VSplitView {
-                cueTable
-                    .frame(minHeight: 120, idealHeight: 420)
+                CueListTable(
+                    workspace: workspace,
+                    keyboard: keyboard,
+                    selection: $workspace.selectedCueIDs,
+                    showsRemaining: showsRemaining,
+                    fontSize: rowFontSize,
+                    tableFocused: $tableFocused
+                )
+                .frame(minHeight: 120, idealHeight: 420)
                 inspector
                     .frame(minHeight: 225, idealHeight: 245)
             }
@@ -546,6 +564,26 @@ private struct CueListView: View {
             case .settings:
                 ShowSettingsView(workspace: workspace, keyboard: keyboard)
             }
+        }
+        .onChange(of: workspace.snapshot.engineFaulted) { faulted in
+            if faulted {
+                guard !engineFaultReported else { return }
+                engineFaultReported = true
+                CrashReporter.shared.report(code: "ENGINE_FAULTED", cueKind: "other")
+            } else {
+                engineFaultReported = false
+            }
+        }
+        .onChange(of: workspace.outputError) { error in
+            guard let error else {
+                lastReportedOutputError = nil
+                return
+            }
+            guard error != lastReportedOutputError else { return }
+            lastReportedOutputError = error
+            // The message itself is never handed to the reporter: only a typed error code
+            // and cue kind are allowed into a payload.
+            CrashReporter.shared.report(code: "OUTPUT_ERROR", cueKind: "other")
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             // Devices can be plugged or unplugged while fineQ is in the background.
@@ -607,13 +645,26 @@ private struct CueListView: View {
                 .lineLimit(1)
                 .allowsHitTesting(false)
             if workspace.showMode {
-                Label("SHOW MODE", systemImage: "eye.fill")
+                Button {
+                    showsShowModeInfo.toggle()
+                } label: {
+                    HStack(spacing: 4) {
+                        WingMark(size: 13, tint: .white)
+                        Text("SHOW MODE")
+                    }
                     .font(.caption.bold())
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.white)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(Color.red.opacity(0.14), in: Capsule())
-                    .accessibilityLabel("Show mode is on")
+                    .background(Color.accentColor, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Show Mode is on. Click for details.")
+                .accessibilityLabel("Show mode is on")
+                .accessibilityHint("Opens an explanation of Show Mode and how to exit")
+                .popover(isPresented: $showsShowModeInfo, arrowEdge: .top) {
+                    showModeInfo
+                }
             }
             Spacer(minLength: 8)
             Menu {
@@ -663,20 +714,24 @@ private struct CueListView: View {
         .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
     }
 
-    private var showModeBanner: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "eye.fill")
-                .accessibilityHidden(true)
-            Text("SHOW MODE — editing, context menus and the cue toolbox are disabled.")
-            Spacer(minLength: 0)
-            Button("Exit Show Mode") { workspace.showMode = false }
-                .buttonStyle(.link)
+    private var showModeInfo: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Show Mode", systemImage: "eye.fill")
+                .font(.headline)
+                .foregroundStyle(Color.accentColor)
+            Text("Editing, the cue toolbox and context menus are read-only while Show Mode is on.")
+            Text("GO and transport controls stay available, and Escape still triggers Panic.")
+            Text("Exit from the Show Mode button in the tool strip, the Show Mode menu item, or with \(keyboard.display(for: .exitShowMode) ?? "the shortcut set in Settings").")
+                .foregroundStyle(.secondary)
+            Button("Exit Show Mode") {
+                showsShowModeInfo = false
+                workspace.showMode = false
+            }
         }
-        .font(.caption)
-        .foregroundStyle(.red)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 4)
-        .background(Color.red.opacity(0.07))
+        .font(.callout)
+        .multilineTextAlignment(.leading)
+        .frame(width: 320, alignment: .leading)
+        .padding(16)
     }
 
     private var transport: some View {
@@ -863,9 +918,9 @@ private struct CueListView: View {
                 Label("Read-only", systemImage: "lock.fill")
                     .foregroundStyle(.secondary)
             } else {
-                cueKindTools(Self.mediaCues)
-                cueKindTools(Self.sequenceCues)
-                cueKindTools([.network, .midi])
+                cueKindTools(CueKindGroup.media)
+                cueKindTools(CueKindGroup.sequence)
+                cueKindTools(CueKindGroup.control)
 
                 toolGroup {
                     ForEach(TransportCueCommand.primary) { tool in
@@ -891,17 +946,26 @@ private struct CueListView: View {
             Button {
                 workspace.showMode.toggle()
             } label: {
-                Label(workspace.showMode ? "Exit Show Mode" : "Show Mode",
-                      systemImage: workspace.showMode ? "eye.slash" : "eye")
-                    .labelStyle(.iconOnly)
-                    .font(.system(size: 16))
+                WingMark(size: 17, tint: .white)
+                    .frame(width: 22, height: 22)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 4)
+                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 6))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 6)
+                            .strokeBorder(
+                                Color.white.opacity(workspace.showMode ? 0.9 : 0.18),
+                                lineWidth: workspace.showMode ? 2 : 1
+                            )
+                    }
+                    .contentShape(RoundedRectangle(cornerRadius: 6))
             }
-            .buttonStyle(.bordered)
-            .tint(workspace.showMode ? .red : .accentColor)
+            .buttonStyle(.plain)
             .help(workspace.showMode
                   ? "Exit Show Mode (\(keyboard.display(for: .exitShowMode) ?? "no shortcut"))"
-                  : "Enter Show Mode (\(keyboard.display(for: .enterShowMode) ?? "no shortcut"))")
-            .accessibilityLabel(workspace.showMode ? "Exit Show Mode" : "Enter Show Mode")
+                  : "Editing is active. Enter Show Mode (\(keyboard.display(for: .enterShowMode) ?? "no shortcut"))")
+            .accessibilityLabel(workspace.showMode ? "Exit Show Mode" : "Show Mode")
+            .accessibilityHint(workspace.showMode ? "Returns to Edit Mode" : "Enters Show Mode")
 
             if !workspace.showMode, let selected {
                 Menu {
@@ -986,242 +1050,11 @@ private struct CueListView: View {
         }
     }
 
-    /// Wraps every cell of a Group row in the file drop target so dropping anywhere on the
-    /// row adds Audio children. Other rows fall through to the table-level drop, which
-    /// inserts after the current selection.
-    @ViewBuilder
-    private func droppable<Content: View>(
-        _ cue: CueDto,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        if cue.isGroup && !workspace.showMode {
-            content().modifier(
-                GroupRowDropTarget(
-                    workspace: workspace,
-                    cueID: cue.id,
-                    highlighted: $dropTargetCueID
-                )
-            )
-        } else {
-            content()
-        }
-    }
-
-    private var cueTable: some View {
-        Table(snapshot.cues, selection: $workspace.selectedCueID) {
-            TableColumn("") { cue in
-                droppable(cue) { statusCell(cue) }
-            }
-            .width(44)
-            TableColumn("Number") { cue in
-                droppable(cue) {
-                    Text(cue.number)
-                        .monospacedDigit()
-                        .font(.system(size: rowFontSize))
-                }
-            }
-            .width(52)
-            TableColumn("Name") { cue in
-                droppable(cue) { nameCell(cue) }
-            }
-            .width(min: 150, ideal: 260)
-            TableColumn("Target") { cue in
-                droppable(cue) {
-                    Text(target(for: cue))
-                        .font(.system(size: rowFontSize))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-            }
-            .width(min: 92, ideal: 126)
-            TableColumn("Pre-Wait") { cue in
-                droppable(cue) {
-                    PreWaitCell(
-                        progress: workspace.runningModel.progress(for: cue.id),
-                        cue: cue,
-                        showsRemaining: showsRemaining,
-                        fontSize: rowFontSize
-                    )
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                }
-            }
-            .width(64)
-            TableColumn(showsRemaining ? "Remaining" : "Duration") { cue in
-                droppable(cue) {
-                    DurationCell(
-                        progress: workspace.runningModel.progress(for: cue.id),
-                        cue: cue,
-                        total: workspace.duration(cue),
-                        showsRemaining: showsRemaining,
-                        fontSize: rowFontSize
-                    )
-                }
-            }
-            .width(showsRemaining ? 74 : 64)
-            TableColumn("Continue") { cue in
-                droppable(cue) { continueCell(cue) }
-            }
-            .width(58)
-            TableColumn("Post-Wait") { cue in
-                let locked = workspace.sequenceLocked(cue)
-                droppable(cue) {
-                    timing(cue.kind == .wait ? cue.durationSecs : cue.postWaitSecs)
-                        .foregroundStyle(locked ? Color.secondary.opacity(0.65) : Color.primary)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .help(locked ? "Post-Wait is ignored inside Timeline and Playlist groups." : "")
-                }
-            }
-            .width(64)
-        }
-        .tableStyle(.bordered(alternatesRowBackgrounds: true))
-        .focused($tableFocused)
-        .dropDestination(for: URL.self) { urls, _ in
-            let handled = workspace.handleDroppedItems(urls, source: .cueList)
-            dropTargetCueID = nil
-            return handled
-        } isTargeted: { targeted in
-            if !targeted { dropTargetCueID = nil }
-        }
-        .accessibilityHint(
-            "Accepts audio files and fineQ shows. Audio becomes new Audio cues after the "
-                + "selected cue, or inside the Group row it is dropped on."
-        )
-        .contextMenu(forSelectionType: String.self) { ids in
-            if !workspace.showMode {
-                if ids.count == 1, let id = ids.first {
-                    CueActions(workspace: workspace, keyboard: keyboard, id: id)
-                } else if ids.isEmpty {
-                    TransportCueMenu(workspace: workspace, keyboard: keyboard, afterID: nil)
-                    Divider()
-                    ForEach(Self.mediaCues + Self.sequenceCues + Self.controlCues, id: \.self) { kind in
-                        Button("Add \(kind.icon.title) Cue") {
-                            workspace.selectedCueID = core.addCue(kind: kind, afterId: nil)
-                            workspace.refresh()
-                        }
-                    }
-                }
-            }
-        } primaryAction: { ids in
-            guard !workspace.showMode, ids.count == 1 else { return }
-            workspace.edit(ids.first)
-        }
-    }
-
-    private func statusCell(_ cue: CueDto) -> some View {
-        HStack(spacing: 4) {
-            if cue.id == snapshot.playhead {
-                Image(systemName: "arrow.right")
-                    .foregroundStyle(Color.accentColor)
-                    .accessibilityLabel("Standby")
-                    .help("Standby")
-            }
-            if let running = snapshot.running.first(where: { $0.cueId == cue.id }) {
-                Image(systemName: running.audition ? "ear.fill" : (running.paused ? "pause.fill" : "play.fill"))
-                    .accessibilityLabel(running.audition ? "Auditioning" : (running.paused ? "Paused" : "Running"))
-                    .help(running.audition ? "Auditioning on the audition output" : (running.paused ? "Paused" : "Running"))
-            }
-            if cue.loaded {
-                Image(systemName: "opticaldisc.fill")
-                    .foregroundStyle(.yellow)
-                    .accessibilityLabel("Loaded")
-                    .help("Loaded and ready to start")
-            }
-        }
-    }
-
-    private func nameCell(_ cue: CueDto) -> some View {
-        let icon = cue.kind.icon
-        return HStack(spacing: 6) {
-            Image(systemName: icon.symbol)
-                .foregroundStyle(cue.color.tint)
-                .frame(width: 16)
-                .accessibilityLabel(icon.title)
-                .help(icon.title)
-            if cue.flagged { Image(systemName: "flag.fill").accessibilityLabel("Flagged") }
-            if cue.broken {
-                Image(systemName: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
-                    .accessibilityLabel(cue.kind == .group ? "Child cue is broken" : "Missing target")
-            } else if !cue.warnings.isEmpty {
-                Image(systemName: "wrench.and.screwdriver")
-                    .foregroundStyle(.yellow)
-                    .accessibilityLabel("Configuration warning")
-                    .help(cue.warnings.joined(separator: "\n"))
-            }
-            if cue.isGroup {
-                GroupModeBadge(mode: cue.groupMode, showsTitle: false)
-            }
-            if let key = cue.hotkey {
-                Text(hotkeyLabel(key))
-                    .font(.caption2.monospaced())
-                    .foregroundStyle(.secondary)
-            }
-            Text(cue.displayName)
-                .foregroundStyle(workspace.armed(cue) ? Color.primary : Color.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-        }
-        .font(.system(size: rowFontSize))
-        .padding(.leading, CGFloat(cue.depth) * 12)
-    }
-
-    private func hotkeyLabel(_ value: String) -> String {
-        switch value {
-        case " ": return "Space"
-        case "\r": return "Return"
-        case "\t": return "Tab"
-        case "\u{1b}": return "Esc"
-        case "\u{F700}": return "↑"
-        case "\u{F701}": return "↓"
-        case "\u{F702}": return "←"
-        case "\u{F703}": return "→"
-        default: return value.uppercased()
-        }
-    }
-
-    private func continueCell(_ cue: CueDto) -> some View {
-        let locked = workspace.sequenceLocked(cue)
-        let disabled = locked || workspace.showMode
-        return Button {
-            workspace.updateEditable(cue.id) { $0.continueMode = $0.continueMode.next }
-        } label: {
-            Image(systemName: cue.continueMode.symbol)
-                .foregroundStyle(disabled ? Color.secondary.opacity(0.55) : Color.primary)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .disabled(disabled)
-        .help(locked
-              ? "Timeline and Playlist groups control their children; Continue is ignored."
-              : "Continue: \(cue.continueMode.title). Click to change.")
-        .accessibilityLabel("Continue")
-        .accessibilityValue(cue.continueMode.title)
-    }
-
-    private func target(for cue: CueDto) -> String {
-        switch cue.kind {
-        case .audio, .network, .midi:
-            return cue.summary
-        case .fade, .control:
-            guard let targetID = snapshot.targetOverrides[cue.id] ?? cue.targetCueId else { return "No target" }
-            let name = snapshot.cues.first { $0.id == targetID }?.displayName ?? "Missing cue"
-            return cue.kind == .control ? "\(String(describing: cue.controlAction).capitalized) → \(name)" : name
-        case .group: return cue.summary
-        case .wait, .memo:
-            return ""
-        }
-    }
-
-    private func timing(_ seconds: Double) -> some View {
-        TimingText(seconds: seconds, fontSize: rowFontSize)
-    }
-
     @ViewBuilder private var inspector: some View {
         if let cue = selectedCue {
             CueEditor(workspace: workspace, cue: cue, readOnly: workspace.showMode).id(cue.id)
         } else {
-            Text(workspace.showMode ? "No Cue Selected — Show Mode" : "No Cue Selected")
+            Text(workspace.showMode ? "No Cue Selected (Show Mode)" : "No Cue Selected")
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -1384,13 +1217,11 @@ private struct CueListView: View {
             guard !workspace.showMode else { return }
             workspace.duplicate(workspace.selectedCueID)
         case .moveCueUp:
-            guard !workspace.showMode, let cue = selectedCue else { return }
-            core.moveCue(cueId: cue.id, delta: -1)
-            workspace.refresh()
+            guard !workspace.showMode else { return }
+            workspace.nudgeSelection(up: true)
         case .moveCueDown:
-            guard !workspace.showMode, let cue = selectedCue else { return }
-            core.moveCue(cueId: cue.id, delta: 1)
-            workspace.refresh()
+            guard !workspace.showMode else { return }
+            workspace.nudgeSelection(up: false)
         case .setStandby:
             workspace.standby(workspace.selectedCueID)
         case .revealStandby:
@@ -1501,12 +1332,8 @@ private struct CueListView: View {
     }
 
     private func deleteSelectedCue() {
-        guard !workspace.showMode,
-              let cue = selectedCue,
-              snapshot.running.isEmpty else { return }
-        core.deleteCue(cueId: cue.id)
-        workspace.selectedCueID = nil
-        workspace.refresh()
+        guard !workspace.showMode, snapshot.running.isEmpty else { return }
+        workspace.deleteCues(workspace.selectedCueIDs)
     }
 
     private func togglePauseForSelection() {
@@ -1536,110 +1363,6 @@ private struct CueListView: View {
         workspace.noteGo()
         core.goIfOnStandby(cueId: id)
         workspace.refresh()
-    }
-}
-
-/// Monospaced timing label shared by the table cells and the Post-Wait column.
-private struct TimingText: View {
-    let seconds: Double
-    let fontSize: CGFloat
-
-    var body: some View {
-        Text(seconds == 0 ? "—" : "\(seconds.formatted(.number.precision(.fractionLength(0...2)))) s")
-            .monospacedDigit()
-            .font(.system(size: fontSize))
-    }
-}
-
-/// Pre-Wait cell. Observes only its own cue's progress so 10 Hz ticks re-render this cell
-/// instead of the whole cue-list body.
-private struct PreWaitCell: View {
-    @ObservedObject var progress: RunningModel.CueProgress
-    let cue: CueDto
-    let showsRemaining: Bool
-    let fontSize: CGFloat
-
-    var body: some View {
-        if let live = progress.state, live.phase == .preWait, live.progress >= 0 {
-            let fraction = min(max(live.progress, 0), 1)
-            let seconds = showsRemaining
-                ? cue.preWaitSecs * (1 - fraction)
-                : cue.preWaitSecs * fraction
-            TimingText(seconds: seconds, fontSize: fontSize)
-        } else {
-            TimingText(seconds: cue.preWaitSecs, fontSize: fontSize)
-        }
-    }
-}
-
-/// Duration/Remaining cell with the thin progress bar under it.
-private struct DurationCell: View {
-    @ObservedObject var progress: RunningModel.CueProgress
-    let cue: CueDto
-    let total: Double
-    let showsRemaining: Bool
-    let fontSize: CGFloat
-
-    var body: some View {
-        let live = progress.state.flatMap { $0.phase == .action && $0.progress >= 0 ? $0 : nil }
-        let seconds: Double = {
-            guard let live, total > 0 else { return total }
-            let fraction = min(max(live.progress, 0), 1)
-            return showsRemaining ? total * (1 - fraction) : total * fraction
-        }()
-        return Group {
-            if cue.looping { Text("∞") }
-            else { TimingText(seconds: seconds, fontSize: fontSize) }
-        }
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .overlay(alignment: .bottomLeading) {
-                if let live {
-                    GeometryReader { geometry in
-                        Rectangle()
-                            .fill(live.paused ? Color.secondary : Color.accentColor)
-                            .frame(width: geometry.size.width * min(live.progress, 1))
-                    }
-                    .frame(height: 2)
-                    .accessibilityHidden(true)
-                }
-            }
-            .accessibilityValue(live.map {
-                showsRemaining
-                    ? "\(max(0, total - total * $0.progress).formatted(.number.precision(.fractionLength(0...1)))) seconds remaining"
-                    : $0.progress.formatted(.percent)
-            } ?? "")
-    }
-}
-
-/// File drop target for one Group row: audio files become children of the group instead of
-/// siblings of the selection. Highlighting is shared so only the hovered row tints.
-private struct GroupRowDropTarget: ViewModifier {
-    @ObservedObject var workspace: ShowWorkspace
-    let cueID: String
-    @Binding var highlighted: String?
-
-    func body(content: Content) -> some View {
-        content
-            .dropDestination(for: URL.self) { urls, _ in
-                let handled = workspace.handleDroppedItems(
-                    urls,
-                    ontoCueID: cueID,
-                    source: .cueList
-                )
-                highlighted = nil
-                return handled
-            } isTargeted: { targeted in
-                if targeted {
-                    highlighted = cueID
-                } else if highlighted == cueID {
-                    highlighted = nil
-                }
-            }
-            .background(
-                highlighted == cueID
-                    ? Color.accentColor.opacity(0.16)
-                    : Color.clear
-            )
     }
 }
 
@@ -1696,5 +1419,31 @@ extension KindDto {
         case .midi: ("MIDI", "pianokeys")
         case .memo: ("Memo", "note.text")
         }
+    }
+}
+
+/// The fineQ wing mark from the bundled app icon, shared by the Show Mode controls.
+private struct WingMark: View {
+    var size: CGFloat
+    var tint: Color = .accentColor
+
+    var body: some View {
+        Group {
+            if let url = Bundle.main.url(forResource: "icon", withExtension: "png"),
+               let image = NSImage(contentsOf: url) {
+                Image(nsImage: image)
+                    .renderingMode(.template)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+            } else {
+                Image(systemName: "wind")
+                    .resizable()
+                    .scaledToFit()
+            }
+        }
+        .foregroundStyle(tint)
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }

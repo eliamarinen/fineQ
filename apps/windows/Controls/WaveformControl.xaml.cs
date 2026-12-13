@@ -391,7 +391,7 @@ public partial class WaveformControl : UserControl
     {
         if (!double.IsFinite(seconds))
         {
-            return "—";
+            return "-";
         }
 
         var milliseconds = (long)Math.Round(Math.Max(0, seconds) * 1000);

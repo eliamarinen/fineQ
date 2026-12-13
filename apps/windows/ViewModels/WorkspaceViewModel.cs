@@ -19,7 +19,8 @@ namespace FineQ.Windows.ViewModels;
 /// Parameter for <c>WorkspaceViewModel.MoveCueToCommand</c>. <see cref="TargetId"/> is the cue
 /// the source should be placed before; null appends to the source's own container. When
 /// <see cref="AsChild"/> is true, the target must be a Group and the source must already be one
-/// of its children (the engine has no reparent operation yet).
+/// of its children. The cue list drag path uses <c>WorkspaceViewModel.MoveCues</c> instead,
+/// which can reparent through <c>Core.MoveCues</c>.
 /// </summary>
 internal sealed record CueMoveRequest(string SourceId, string? TargetId, bool AsChild = false);
 
@@ -56,6 +57,8 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     private CueRowViewModel? _selectedCue;
     private CueRowViewModel? _standbyRow;
     private CueDto? _editingCue;
+    private bool _syncingSelection;
+    private bool _isCueListUpdating;
 
     private bool _showMode;
     private bool _showsWelcome = true;
@@ -121,6 +124,7 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         }
 
         Cues = new ObservableCollection<CueRowViewModel>();
+        SelectedCues = new ObservableCollection<CueRowViewModel>();
         _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(PollIntervalMilliseconds) };
         _pollTimer.Tick += OnPollTick;
 
@@ -160,6 +164,35 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<CueRowViewModel> Cues { get; }
 
+    /// <summary>
+    /// Every selected cue row in cue-list order. <see cref="SelectedCue"/> remains the primary
+    /// (the inspector target and the single-target commands); batch-safe commands such as
+    /// Delete, Move and drag reorder read this collection.
+    /// </summary>
+    public ObservableCollection<CueRowViewModel> SelectedCues { get; }
+
+    /// <summary>True when at least one row is selected.</summary>
+    public bool HasSelection => _selectedCue is not null || SelectedCues.Count > 0;
+
+    /// <summary>True when the list may be reordered by drag or by the move commands.</summary>
+    public bool CanReorderCues => !ShowMode && RunningCount == 0;
+
+    /// <summary>
+    /// True while <see cref="ApplySnapshot"/> reshapes <see cref="Cues"/>. The cue list ignores
+    /// selection changes during that window so an intermediate collection change cannot
+    /// collapse the restored multi-selection.
+    /// </summary>
+    public bool IsCueListUpdating
+    {
+        get => _isCueListUpdating;
+        private set => SetProperty(ref _isCueListUpdating, value);
+    }
+
+    /// <summary>
+    /// The primary cue: the inspector target and the cue that single-target row commands act
+    /// on. In a multi-selection this is the row the operator last clicked; the full selection
+    /// lives in <see cref="SelectedCues"/>.
+    /// </summary>
     public CueRowViewModel? SelectedCue
     {
         get => _selectedCue;
@@ -172,10 +205,57 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
 
             _selectedCue = value;
             _editingCue = value?.Cue;
+
+            // A programmatic selection (Add Cue, Select Playhead, external navigation)
+            // replaces the multi-selection. The cue list suppresses this collapse through
+            // SetSelection so pointer multi-select is preserved.
+            if (!_syncingSelection)
+            {
+                ReplaceSelection(value is null
+                    ? Array.Empty<CueRowViewModel>()
+                    : new[] { value });
+            }
+
             OnPropertyChanged();
             OnPropertyChanged(nameof(EditingCue));
             RaiseCommandStates(force: true);
         }
+    }
+
+    /// <summary>
+    /// Applies the cue list's multi-selection. <paramref name="primary"/> is the row the
+    /// operator last clicked; when it is null the first selected row becomes primary. Rows that
+    /// are no longer part of <see cref="Cues"/> are ignored so a stale DataGrid selection can
+    /// never leave deleted rows in the command set.
+    /// </summary>
+    public void SetSelection(IEnumerable<CueRowViewModel> rows, CueRowViewModel? primary)
+    {
+        var selected = new List<CueRowViewModel>();
+        foreach (var row in rows)
+        {
+            if (row is not null && Cues.Contains(row) && !selected.Contains(row))
+            {
+                selected.Add(row);
+            }
+        }
+
+        if (primary is not null && Cues.Contains(primary) && !selected.Contains(primary))
+        {
+            selected.Insert(0, primary);
+        }
+
+        _syncingSelection = true;
+        try
+        {
+            ReplaceSelection(selected);
+            SelectedCue = primary ?? selected.FirstOrDefault();
+        }
+        finally
+        {
+            _syncingSelection = false;
+        }
+
+        RaiseCommandStates(force: true);
     }
 
     /// <summary>
@@ -386,9 +466,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     public ICommand DismissErrorCommand { get; private set; } = null!;
 
     /// <summary>
-    /// Drag/drop reorder entry point. Parameter is a <see cref="CueMoveRequest"/>. Reordering
-    /// uses the only ordering FFI available (<c>Core.MoveCue</c>); reparenting is rejected with a
-    /// message until the Rust core exposes a move-to-parent operation.
+    /// Legacy step-wise drag entry point. Parameter is a <see cref="CueMoveRequest"/>.
+    /// Reordering uses <c>Core.MoveCue</c>; reparenting through this command stays rejected.
+    /// The cue list uses <see cref="MoveCues"/> so a drop can reparent in one undo step.
     /// </summary>
     public ICommand MoveCueToCommand { get; private set; } = null!;
 
@@ -538,6 +618,7 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     private void ApplySnapshot(Snapshot snapshot)
     {
         var previousSelectionId = _selectedCue?.Cue.Id;
+        var previousSelectionIds = SelectedCues.Select(row => row.Cue.Id).ToArray();
         var previousEditingId = _editingCue?.Id;
 
         _snapshot = snapshot;
@@ -549,7 +630,15 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
             _runningById[running.CueId] = running;
         }
 
-        SyncRows(snapshot, previousSelectionId, previousEditingId);
+        IsCueListUpdating = true;
+        try
+        {
+            SyncRows(snapshot, previousSelectionId, previousSelectionIds, previousEditingId);
+        }
+        finally
+        {
+            IsCueListUpdating = false;
+        }
 
         Title = DisplayTitle(snapshot);
         AuditionDevice = snapshot.AuditionDevice;
@@ -592,7 +681,11 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void SyncRows(Snapshot snapshot, string? selectionId, string? editingId)
+    private void SyncRows(
+        Snapshot snapshot,
+        string? selectionId,
+        IReadOnlyList<string> selectionIds,
+        string? editingId)
     {
         var rows = new List<CueRowViewModel>(snapshot.Cues.Length);
         var existing = new Dictionary<string, CueRowViewModel>(Cues.Count, StringComparer.Ordinal);
@@ -657,6 +750,31 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
             selected = rows.FirstOrDefault(
                 row => string.Equals(row.Cue.Id, selectionId, StringComparison.Ordinal));
         }
+
+        // Restore the full multi-selection by id. Rows that disappeared are dropped, and the
+        // primary stays the last-clicked row even when the selection order changed.
+        var restored = new List<CueRowViewModel>(selectionIds.Count);
+        foreach (var id in selectionIds)
+        {
+            var row = rows.FirstOrDefault(
+                candidate => string.Equals(candidate.Cue.Id, id, StringComparison.Ordinal));
+            if (row is not null && !restored.Contains(row))
+            {
+                restored.Add(row);
+            }
+        }
+
+        if (selected is null)
+        {
+            selected = restored.FirstOrDefault();
+        }
+
+        if (selected is not null && !restored.Contains(selected))
+        {
+            restored.Insert(0, selected);
+        }
+
+        ReplaceSelection(restored);
 
         if (!ReferenceEquals(_selectedCue, selected))
         {
@@ -1479,6 +1597,7 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
 
     private void SetStandby()
     {
+        // Standby is a single playhead: in a multi-selection the primary row wins.
         var cue = _selectedCue?.Cue;
         if (cue is null)
         {
@@ -1502,32 +1621,63 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     }
 
     private bool CanDeleteSelected() =>
-        !ShowMode && _selectedCue is not null && RunningCount == 0;
+        !ShowMode && HasSelection && RunningCount == 0;
 
     private void DeleteSelected()
     {
-        var cue = _selectedCue?.Cue;
-        if (ShowMode || cue is null || RunningCount > 0)
+        if (ShowMode || RunningCount > 0)
         {
             return;
         }
 
-        _service.TryRun(core => core.DeleteCue(cue.Id));
+        var rows = SelectedRowsInListOrder();
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        // No batch delete in the contract: one engine edit per selected cue.
+        foreach (var row in rows)
+        {
+            _service.TryRun(core => core.DeleteCue(row.Cue.Id));
+        }
+
         SelectedCue = null;
         Refresh();
     }
 
-    private bool CanMoveSelected() => !ShowMode && _selectedCue is not null;
+    private bool CanMoveSelected() => !ShowMode && HasSelection;
 
     private void MoveSelected(int delta)
     {
-        var cue = _selectedCue?.Cue;
-        if (ShowMode || cue is null)
+        if (ShowMode || delta == 0)
         {
             return;
         }
 
-        _service.TryRun(core => core.MoveCue(cue.Id, delta));
+        var rows = SelectedRowsInListOrder();
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        // Moving a block keeps the rows together: the topmost cue moves first when going up,
+        // the bottommost when going down.
+        var ids = rows.Select(row => row.Cue.Id).ToList();
+        if (delta > 0)
+        {
+            ids.Reverse();
+        }
+
+        foreach (var cueId in ids)
+        {
+            if (!_service.TryRun(core => core.MoveCue(cueId, delta)))
+            {
+                OutputError = "Couldn’t move the cue: " + (_service.LastError ?? "unknown error");
+                break;
+            }
+        }
+
         Refresh();
     }
 
@@ -1796,14 +1946,13 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Reorders a cue for drag/drop. The target is the cue the source should be placed before;
-    /// null moves the source to the end of its current container. Returns true when the order
-    /// changed.
+    /// Reorders a cue within its current container. The target is the cue the source should be
+    /// placed before; null moves the source to the end of its container. Returns true when the
+    /// order changed.
     ///
-    /// The FFI exposes only <c>Core.MoveCue(cueId, delta)</c>, which nudges within the cue's
-    /// current parent, so a long drag is performed as adjacent nudges. Reparenting (moving a cue
-    /// into a different Group) has no engine operation yet and is reported through
-    /// <see cref="OutputError"/>. Show Mode and any running cue block reordering.
+    /// This legacy path uses <c>Core.MoveCue(cueId, delta)</c> nudges. Reparenting is rejected
+    /// here and performed by <see cref="MoveCues"/> through <c>Core.MoveCues</c>. Show Mode and
+    /// any running cue block reordering.
     /// </summary>
     public bool ReorderCue(string sourceId, string? targetId, bool asChild = false)
     {
@@ -1838,10 +1987,10 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
 
             if (!string.Equals(source.ParentId, parent.Id, StringComparison.Ordinal))
             {
-                // No FFI remove/reinsert or move-to-parent operation exists yet; never fake a
-                // reparent by duplicating (that would lose IDs, triggers and undo history).
+                // This step-wise path only reorders; MoveCues performs the reparent in one
+                // engine edit. Duplicating here would lose IDs, triggers and undo history.
                 OutputError =
-                    "Moving a cue into another Group is not supported by the audio engine yet.";
+                    "Use the drag-and-drop move to reparent a cue; this command only reorders within one container.";
                 return false;
             }
 
@@ -1867,7 +2016,7 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
                 || !string.Equals(source.ParentId, target.ParentId, StringComparison.Ordinal))
             {
                 OutputError =
-                    "Moving a cue into another Group is not supported by the audio engine yet.";
+                    "Use the drag-and-drop move to reparent a cue; this command only reorders within one container.";
                 return false;
             }
 
@@ -1905,6 +2054,104 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         Refresh();
         SelectCueById(sourceId);
         return moved;
+    }
+
+    /// <summary>
+    /// Moves one or more cues through <c>Core.MoveCues</c>, which performs the whole move as a
+    /// single undo step. <paramref name="parentId"/> is the destination container (null for the
+    /// root list); <paramref name="beforeId"/> inserts the block before that cue and null appends
+    /// to the container. Group rows receive children; dropping on another row inserts before it
+    /// in that row's parent.
+    /// </summary>
+    public bool MoveCues(string[] cueIds, string? parentId, string? beforeId)
+    {
+        if (ShowMode)
+        {
+            OutputError = "Exit Show Mode before moving cues.";
+            return false;
+        }
+
+        if (RunningCount > 0)
+        {
+            OutputError = "Stop all cues before moving the cue list.";
+            return false;
+        }
+
+        var moved = cueIds
+            .Where(id => !string.IsNullOrEmpty(id))
+            .Distinct(StringComparer.Ordinal)
+            .Where(id => _cueById.ContainsKey(id))
+            .ToArray();
+        if (moved.Length == 0)
+        {
+            return false;
+        }
+
+        var destination = string.IsNullOrEmpty(parentId) ? null : parentId;
+        if (destination is not null)
+        {
+            if (!_cueById.TryGetValue(destination, out var parent) || !parent.IsGroup)
+            {
+                OutputError = "Drop a cue on a Group to make it a child of that group.";
+                return false;
+            }
+
+            foreach (var id in moved)
+            {
+                if (IsSelfOrDescendant(destination, _cueById[id]))
+                {
+                    OutputError = "A group cannot be moved inside itself.";
+                    return false;
+                }
+            }
+        }
+
+        var before = string.IsNullOrEmpty(beforeId) ? null : beforeId;
+        if (before is not null
+            && (moved.Contains(before, StringComparer.Ordinal)
+                || !_cueById.TryGetValue(before, out var beforeCue)
+                || !string.Equals(beforeCue.ParentId, destination, StringComparison.Ordinal)))
+        {
+            // Dropping a block before one of its own rows, or before a row in another
+            // container, degrades to "append to the destination".
+            before = null;
+        }
+
+        ulong changed = 0;
+        if (!_service.TryRun(core =>
+            {
+                changed = core.MoveCues(moved, destination, before);
+            }))
+        {
+            OutputError = "Couldn’t move the selected cues: " + (_service.LastError ?? "unknown error");
+            return false;
+        }
+
+        if (changed == 0)
+        {
+            return false;
+        }
+
+        // ApplySnapshot restores the selection by id, so the moved block stays selected.
+        Refresh();
+        return true;
+    }
+
+    /// <summary>True when <paramref name="candidateId"/> is <paramref name="ancestor"/> or lies inside it.</summary>
+    private bool IsSelfOrDescendant(string candidateId, CueDto ancestor)
+    {
+        string? current = candidateId;
+        for (var depth = 0; depth < 256 && !string.IsNullOrEmpty(current); depth++)
+        {
+            if (string.Equals(current, ancestor.Id, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            current = _cueById.TryGetValue(current, out var cue) ? cue.ParentId : null;
+        }
+
+        return false;
     }
 
     private List<CueDto> SiblingsOf(CueDto cue)
@@ -2221,7 +2468,7 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         StartSelectedCommand = Track(new RelayCommand(StartSelected, CanStartSelected));
         PauseSelectedCommand = Track(new RelayCommand(PauseSelected, CanPauseSelected));
         StopSelectedCommand = Track(new RelayCommand(StopSelected, CanStopSelected));
-        SetStandbyCommand = Track(new RelayCommand(SetStandby, () => SelectedCue is not null));
+        SetStandbyCommand = Track(new RelayCommand(SetStandby, () => HasSelection));
         EditSelectedCommand = Track(new RelayCommand(
             EditSelected,
             () => !ShowMode && SelectedCue is not null));
@@ -2303,6 +2550,7 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     {
         var text = new StringBuilder(128);
         text.Append(SelectedCue?.Cue.Id)
+            .Append('|').Append(SelectedCues.Count)
             .Append('|').Append(ShowMode)
             .Append('|').Append(IsPanicking)
             .Append('|').Append(_snapshot.Playhead)
@@ -2325,6 +2573,62 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         }
 
         return text.ToString();
+    }
+
+    private void ReplaceSelection(IReadOnlyList<CueRowViewModel> rows)
+    {
+        if (SelectedCues.Count == rows.Count)
+        {
+            var same = true;
+            for (var index = 0; index < rows.Count; index++)
+            {
+                if (!ReferenceEquals(SelectedCues[index], rows[index]))
+                {
+                    same = false;
+                    break;
+                }
+            }
+
+            if (same)
+            {
+                return;
+            }
+        }
+
+        SelectedCues.Clear();
+        foreach (var row in rows)
+        {
+            SelectedCues.Add(row);
+        }
+    }
+
+    /// <summary>
+    /// The selection normalized to cue-list order. A selection that never reached the list
+    /// (for example a keyboard action right after a refresh) falls back to the primary cue.
+    /// </summary>
+    private List<CueRowViewModel> SelectedRowsInListOrder()
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in SelectedCues)
+        {
+            ids.Add(row.Cue.Id);
+        }
+
+        if (ids.Count == 0 && _selectedCue is not null)
+        {
+            ids.Add(_selectedCue.Cue.Id);
+        }
+
+        var ordered = new List<CueRowViewModel>(ids.Count);
+        foreach (var row in Cues)
+        {
+            if (ids.Contains(row.Cue.Id))
+            {
+                ordered.Add(row);
+            }
+        }
+
+        return ordered;
     }
 
     private void SelectCueById(string? cueId)

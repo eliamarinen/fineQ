@@ -1,4 +1,4 @@
-/* fineQ release downloads — client-side GitHub Releases API.
+/* fineQ release downloads: client-side GitHub Releases API.
    Loaded from [project].extra_javascript; it only renders on the Download page. */
 (function () {
   "use strict";

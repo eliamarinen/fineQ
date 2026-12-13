@@ -102,7 +102,16 @@ final class ShowWorkspace: ObservableObject {
     /// of `snapshot`, so playback does not rebuild the cue table on every tick.
     let runningModel = RunningModel()
     @Published private(set) var recentShowURLs: [URL] = []
-    @Published var selectedCueID: String?
+    @Published var selectedCueID: String? {
+        didSet { syncSelectionFromPrimary() }
+    }
+    /// Multi-row selection for bulk actions. `selectedCueID` stays the primary cue used by the
+    /// inspector, transport commands and menu shortcuts, and always belongs to this set.
+    @Published var selectedCueIDs: Set<String> = [] {
+        didSet { syncPrimaryFromSelection() }
+    }
+    /// Guards the two selection properties from recursive didSet updates.
+    private var syncingSelection = false
     @Published var focusNameID: String?
     @Published var showsWelcome = true
     /// Read-only performance mode. Disables editing, context menus and the cue toolbox.
@@ -172,6 +181,45 @@ final class ShowWorkspace: ObservableObject {
         guard let cue = snapshot.cues.first(where: { $0.id == id }) else { return }
         selectedCueID = cue.id
         focusNameID = cue.id
+    }
+
+    // MARK: - Selection
+
+    /// A direct assignment to the primary cue selects just that cue. Bulk table changes go
+    /// through `selectedCueIDs` and keep the primary if it is still part of the selection.
+    private func syncSelectionFromPrimary() {
+        guard !syncingSelection else { return }
+        syncingSelection = true
+        defer { syncingSelection = false }
+        if let id = selectedCueID {
+            selectedCueIDs = [id]
+        } else if !selectedCueIDs.isEmpty {
+            selectedCueIDs = []
+        }
+    }
+
+    private func syncPrimaryFromSelection() {
+        guard !syncingSelection else { return }
+        syncingSelection = true
+        defer { syncingSelection = false }
+        guard !selectedCueIDs.isEmpty else {
+            if selectedCueID != nil { selectedCueID = nil }
+            return
+        }
+        if let primary = selectedCueID, selectedCueIDs.contains(primary) { return }
+        // Keep the primary deterministic: the first selected cue in tree order.
+        selectedCueID = snapshot.cues.first { selectedCueIDs.contains($0.id) }?.id
+    }
+
+    /// Drops ids that no longer exist after a delete, undo or show replacement.
+    private func pruneSelection() {
+        let valid = Set(snapshot.cues.map(\.id))
+        if !selectedCueIDs.isSubset(of: valid) {
+            selectedCueIDs.formIntersection(valid)
+        }
+        if let primary = selectedCueID, !valid.contains(primary) {
+            selectedCueID = snapshot.cues.first { selectedCueIDs.contains($0.id) }?.id
+        }
     }
 
     func standby(_ id: String?) {
@@ -300,6 +348,79 @@ final class ShowWorkspace: ObservableObject {
         return true
     }
 
+    // MARK: - Moving and deleting
+
+    /// Moves the selected cues to a new parent/position in one core edit. Invalid or
+    /// no-op requests leave the show, undo history and selection untouched.
+    @discardableResult
+    func moveCues(_ ids: Set<String>, parentID: String?, beforeID: String?) -> Bool {
+        guard !showMode, !ids.isEmpty else { return false }
+        let moving = snapshot.cues.map(\.id).filter { ids.contains($0) }
+        guard !moving.isEmpty, !targetsOwnSubtree(ids, parentID: parentID) else { return false }
+        let moved = core.moveCues(cueIds: moving, parentId: parentID, beforeId: beforeID)
+        guard moved > 0 else { return false }
+        refresh()
+        return true
+    }
+
+    /// Drop rules: a Group row appends children, any other row inserts before it in its
+    /// parent, and a drop on empty table space appends to the root.
+    @discardableResult
+    func moveSelection(_ ids: Set<String>, onto cueID: String?) -> Bool {
+        guard !ids.isEmpty else { return false }
+        guard let cueID, let cue = snapshot.cues.first(where: { $0.id == cueID }) else {
+            return moveCues(ids, parentID: nil, beforeID: nil)
+        }
+        if cue.isGroup {
+            return moveCues(ids, parentID: cue.id, beforeID: nil)
+        }
+        return moveCues(ids, parentID: cue.parentId, beforeID: cue.id)
+    }
+
+    /// Moves the selected siblings one slot up or down, preserving their relative order.
+    /// Cues from different parents move with the primary cue's parent only.
+    func nudgeSelection(up: Bool) {
+        guard !showMode, let primary = selectedCueID,
+              let cue = snapshot.cues.first(where: { $0.id == primary }) else { return }
+        let parentID = cue.parentId
+        let siblings = snapshot.cues.filter { $0.parentId == parentID }
+        let selected = Set(siblings.map(\.id)).intersection(selectedCueIDs)
+        guard !selected.isEmpty else { return }
+        let positions = siblings.indices.filter { selected.contains(siblings[$0].id) }
+        guard let first = positions.first, let last = positions.last else { return }
+        if up {
+            guard first > 0 else { return }
+            _ = moveCues(selected, parentID: parentID, beforeID: siblings[first - 1].id)
+        } else {
+            guard last + 1 < siblings.count else { return }
+            let before = last + 2 < siblings.count ? siblings[last + 2].id : nil
+            _ = moveCues(selected, parentID: parentID, beforeID: before)
+        }
+    }
+
+    /// Deletes every selected cue in one refresh. Refuses while anything is running, matching
+    /// the single-cue delete rule.
+    func deleteCues(_ ids: Set<String>) {
+        guard !showMode, !ids.isEmpty, snapshot.running.isEmpty else { return }
+        let doomed = snapshot.cues.map(\.id).filter { ids.contains($0) }.reversed()
+        guard !doomed.isEmpty else { return }
+        for id in doomed { core.deleteCue(cueId: id) }
+        refresh()
+    }
+
+    /// True when `parentID` is one of the moving cues or sits inside a moving subtree.
+    private func targetsOwnSubtree(_ ids: Set<String>, parentID: String?) -> Bool {
+        guard let parentID else { return false }
+        if ids.contains(parentID) { return true }
+        var cursor = snapshot.cues.first { $0.id == parentID }?.parentId
+        var visited: Set<String> = []
+        while let id = cursor, visited.insert(id).inserted {
+            if ids.contains(id) { return true }
+            cursor = snapshot.cues.first { $0.id == id }?.parentId
+        }
+        return false
+    }
+
     /// Adds a cue after `id` (or at the end) and selects it. Show Mode blocks editing.
     @discardableResult
     func addCue(_ kind: KindDto, after id: String? = nil) -> String? {
@@ -343,6 +464,7 @@ final class ShowWorkspace: ObservableObject {
             }
             snapshot = updated
             runningModel.replace(with: updated.running)
+            pruneSelection()
         }
     }
 
@@ -904,6 +1026,46 @@ final class FineQAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // Put the launch screen up before SwiftUI creates its scenes so no window flashes
+        // in front of it. When it finishes, the Welcome window takes over: a fresh launch
+        // must never land on the cue list because a window was restored.
+        LaunchScreenController.shared.present { [weak self] in
+            self?.revealMainWindow()
+        }
+    }
+
+    /// Hands control from the launch screen to the Welcome window (or to an active show
+    /// that was opened while the launch screen was up).
+    private func revealMainWindow() {
+        defer { NSApp.activate(ignoringOtherApps: true) }
+
+        guard workspace?.showsWelcome ?? true else {
+            if let cueList = NSApp.windows.first(where: { $0.identifier?.rawValue == "cue-list" }) {
+                cueList.makeKeyAndOrderFront(nil)
+            }
+            return
+        }
+
+        // A restored cue-list window must stay out of the way until the operator opens a
+        // show. The Welcome window is reused when it already exists.
+        for window in NSApp.windows where window.identifier?.rawValue == "cue-list" {
+            window.orderOut(nil)
+        }
+        if let welcome = NSApp.windows.first(where: {
+            $0.identifier?.rawValue == "welcome" || $0.title == "Welcome to fineQ"
+        }) {
+            welcome.makeKeyAndOrderFront(nil)
+        }
+        // If the Welcome scene was not restored, the live cue-list scene opens it.
+        NotificationCenter.default.post(name: .fineQLaunchScreenFinished, object: nil)
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // The main menu is usually installed after `applicationWillFinishLaunching`.
+        LaunchScreenController.shared.suppressMainMenu()
+    }
+
     /// macOS can order the Welcome scene back on screen when an "Open With" event arrives,
     /// even though a show is already active. A show in progress must keep its cue list in
     /// front, so close the Welcome window whenever the app reactivates in that state.
@@ -948,6 +1110,10 @@ final class FineQAppDelegate: NSObject, NSApplicationDelegate {
         _ sender: NSApplication,
         hasVisibleWindows flag: Bool
     ) -> Bool {
+        if LaunchScreenController.shared.isActive {
+            LaunchScreenController.shared.bringToFront()
+            return false
+        }
         guard let workspace else { return true }
         if workspace.showsWelcome {
             if let welcome = sender.windows.first(where: { $0.identifier?.rawValue == "welcome" }) {
@@ -966,6 +1132,9 @@ final class FineQAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Quit requests, including AppleEvent quits from the Dock, wait for the launch
+        // screen to hand over.
+        if LaunchScreenController.shared.isActive { return .terminateCancel }
         guard let workspace else { return .terminateNow }
         guard workspace.canReplaceShow() else { return .terminateCancel }
         // Hard-stop before the process exits so no audio survives the quit.
