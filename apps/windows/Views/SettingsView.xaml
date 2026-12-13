@@ -230,6 +230,11 @@
             <TabItem Header="Keyboard">
                 <local:KeyboardSettingsView x:Name="KeyboardSettings" />
             </TabItem>
+
+            <!-- Privacy -->
+            <TabItem Header="Privacy">
+                <local:ReportConsentView x:Name="ReportConsent" />
+            </TabItem>
         </TabControl>
     </Grid>
 </UserControl>

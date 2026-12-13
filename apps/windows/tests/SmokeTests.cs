@@ -13,6 +13,7 @@ using System;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -45,6 +46,7 @@ internal static class Program
             ("Save/NewShow/Open round-trips a show", SaveOpenRoundTrip),
             ("KeyboardBindings defaults, conflicts and persistence", KeyboardBindingsBehavior),
             ("File classification helpers", FileClassificationBehavior),
+            ("Cue list multi-select and drag wiring", CueListWiring),
         };
 
         var failed = 0;
@@ -357,6 +359,157 @@ internal static class Program
     // ------------------------------------------------------------------
     // Reflection helpers for the frontend helpers.
     // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Static wiring check for the cue list. It never constructs the WPF view; it asserts the
+    /// view model selection/move surface and the code-behind gesture handlers exist, and reads
+    /// the XAML when the repository checkout is reachable from the test output directory.
+    /// </summary>
+    private static void CueListWiring()
+    {
+        var viewModelType = FindAppType(
+            "FineQ.Windows.ViewModels.WorkspaceViewModel",
+            "WorkspaceViewModel");
+        var viewType = FindAppType(
+            "FineQ.Windows.Views.CueListView",
+            "CueListView");
+
+        var selectedCues = viewModelType.GetProperty("SelectedCues", InstanceFlags)
+            ?? throw new SmokeFailure("WorkspaceViewModel.SelectedCues is missing");
+        var selectedCuesType = selectedCues.PropertyType;
+        AssertEx.True(
+            selectedCuesType.IsGenericType
+            && selectedCuesType.GetGenericTypeDefinition() == typeof(ObservableCollection<>),
+            "SelectedCues must be an ObservableCollection<CueRowViewModel>");
+        AssertEx.Equal(
+            "CueRowViewModel",
+            selectedCuesType.GetGenericArguments()[0].Name,
+            "SelectedCues holds the wrong row type");
+
+        var selectedCue = viewModelType.GetProperty("SelectedCue", InstanceFlags)
+            ?? throw new SmokeFailure("WorkspaceViewModel.SelectedCue is missing");
+        AssertEx.Equal("CueRowViewModel", selectedCue.PropertyType.Name, "SelectedCue changed type");
+
+        var setSelection = viewModelType.GetMethod("SetSelection", InstanceFlags)
+            ?? throw new SmokeFailure(
+                "WorkspaceViewModel.SetSelection(rows, primary) is missing");
+        AssertEx.Equal(
+            2,
+            setSelection.GetParameters().Length,
+            "SetSelection must take rows and a primary row");
+
+        var moveCues = viewModelType.GetMethod("MoveCues", InstanceFlags)
+            ?? throw new SmokeFailure(
+                "WorkspaceViewModel.MoveCues(string[], string?, string?) is missing");
+        var moveParameters = moveCues.GetParameters();
+        AssertEx.Equal(3, moveParameters.Length, "MoveCues must take three arguments");
+        AssertEx.Equal(typeof(string[]), moveParameters[0].ParameterType, "MoveCues cue ids must be string[]");
+        AssertEx.Equal(typeof(string), moveParameters[1].ParameterType, "MoveCues parent must be a string");
+        AssertEx.Equal(typeof(string), moveParameters[2].ParameterType, "MoveCues before must be a string");
+
+        var canReorder = viewModelType.GetProperty("CanReorderCues", InstanceFlags)
+            ?? throw new SmokeFailure("WorkspaceViewModel.CanReorderCues is missing");
+        AssertEx.Equal(typeof(bool), canReorder.PropertyType, "CanReorderCues must be a bool");
+
+        // Duration progress fill: the custom element must expose the live progress and paused
+        // state it renders, and the cue-list XAML must use it in the Duration column.
+        var durationBarType = FindAppType(
+            "FineQ.Windows.Views.CueDurationBar",
+            "CueDurationBar");
+        AssertEx.NotNull(
+            durationBarType.GetProperty("CueId", InstanceFlags),
+            "CueDurationBar.CueId is missing");
+        AssertEx.NotNull(
+            durationBarType.GetProperty("Progress", InstanceFlags),
+            "CueDurationBar.Progress is missing");
+        AssertEx.NotNull(
+            durationBarType.GetProperty("IsPaused", InstanceFlags),
+            "CueDurationBar.IsPaused is missing");
+
+        AssertMethod(viewType, "OnSelectionChanged");
+        AssertMethod(viewType, "OnPreviewMouseLeftButtonDown");
+        AssertMethod(viewType, "OnPreviewMouseMove");
+        AssertMethod(viewType, "OnDrop");
+        AssertMethod(viewType, "OnDurationTick");
+        AssertMethod(viewType, "OnPreviewMouseRightButtonDown");
+
+        var format = viewType.GetField("CueRowDataFormat", StaticFlags)
+            ?? throw new SmokeFailure("CueListView.CueRowDataFormat is missing");
+        AssertEx.Equal(
+            "FineQ.CueRow",
+            format.GetRawConstantValue() as string,
+            "the cue-row drag format changed");
+
+        var xaml = FindCueListXaml();
+        if (xaml is null)
+        {
+            return;
+        }
+
+        var text = File.ReadAllText(xaml);
+        AssertEx.True(
+            text.Contains("SelectionMode=\"Extended\"", StringComparison.Ordinal),
+            "CueListView.xaml does not enable extended multi-selection");
+        AssertEx.True(
+            text.Contains("SelectionChanged=\"OnSelectionChanged\"", StringComparison.Ordinal),
+            "CueListView.xaml does not forward selection changes");
+        AssertEx.True(
+            text.Contains("PreviewMouseMove=\"OnPreviewMouseMove\"", StringComparison.Ordinal),
+            "CueListView.xaml does not start cue-row drag");
+        AssertEx.True(
+            text.Contains("<views:CueDurationBar", StringComparison.Ordinal),
+            "CueListView.xaml does not render the duration progress bar");
+        AssertEx.True(
+            text.Contains("DurationProgressFillBrush", StringComparison.Ordinal),
+            "CueListView.xaml does not define the duration progress colour");
+        AssertEx.False(
+            text.Contains("<DataGridTextColumn Header=\"Duration\"", StringComparison.Ordinal),
+            "the Duration column must use the progress template, not a text column");
+    }
+
+    private static void AssertMethod(Type type, string methodName)
+    {
+        if (type.GetMethod(methodName, InstanceFlags) is null)
+        {
+            throw new SmokeFailure($"{type.FullName}.{methodName} is missing");
+        }
+    }
+
+    /// <summary>
+    /// Walks up from the test output directory (target/windows-smoke/...) to the checkout so
+    /// the XAML assertions can run without a hard-coded repository path. Null when the file is
+    /// not reachable, in which case only the reflection checks above apply.
+    /// </summary>
+    private static string? FindCueListXaml()
+    {
+        DirectoryInfo? directory;
+        try
+        {
+            directory = new DirectoryInfo(AppContext.BaseDirectory);
+        }
+        catch
+        {
+            return null;
+        }
+
+        for (var depth = 0; depth < 8 && directory != null; depth++)
+        {
+            var candidate = Path.Combine(
+                directory.FullName,
+                "apps",
+                "windows",
+                "Views",
+                "CueListView.xaml");
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            directory = directory.Parent;
+        }
+
+        return null;
+    }
 
     private sealed record KeyboardEntry(string Command, object CommandObject, object Chord, string Display);
 

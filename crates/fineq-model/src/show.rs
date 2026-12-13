@@ -69,6 +69,38 @@ pub struct FlattenedCue<'a> {
     pub sibling_count: usize,
 }
 
+/// Refusal reasons for [`CueList::move_cues`].
+///
+/// A batch move is all-or-nothing: when any cue or anchor fails validation the cue list is left
+/// untouched.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CueMoveError {
+    #[error("cue {0} is not in this cue list")]
+    UnknownCue(CueId),
+    #[error("destination group {0} is not in this cue list")]
+    UnknownParent(CueId),
+    #[error("cue {0} is not a group and cannot contain cues")]
+    ParentIsNotGroup(CueId),
+    #[error("cue {0} cannot be moved into itself")]
+    IntoItself(CueId),
+    #[error("cue {0} cannot be moved into its own descendant {1}")]
+    IntoDescendant(CueId, CueId),
+    #[error("cue {0} is not a child of the destination parent")]
+    InvalidBefore(CueId),
+}
+
+/// Validated batch move, ready to apply.
+struct MovePlan {
+    /// Destination container (`None` is the root list).
+    parent: Option<CueId>,
+    /// Insertion index in the destination once the moved cues have been lifted out.
+    index: usize,
+    /// Moved cues in caller order, deduplicated and without cues carried by a moved ancestor.
+    moving: Vec<CueId>,
+    /// How many cues actually change parent or index.
+    changed: usize,
+}
+
 /// Ordered sequence of cues (and nested Group cues).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CueList {
@@ -248,6 +280,180 @@ impl CueList {
         true
     }
 
+    /// Validates a batch move without touching the list and reports how many cues it would move.
+    ///
+    /// Used by frontends to decide whether a drop gesture is worth an undo step.
+    pub fn plan_move_cues(
+        &self,
+        cue_ids: &[CueId],
+        parent: Option<CueId>,
+        before: Option<CueId>,
+    ) -> Result<usize, CueMoveError> {
+        Ok(self.plan_move(cue_ids, parent, before)?.changed)
+    }
+
+    /// Moves a batch of cues under `parent` (or to the root when `None`) as one block.
+    ///
+    /// `before` is a sibling cue in the destination: the block is inserted immediately before
+    /// it, or appended when `before` is `None` (a drop on a Group row). Each cue keeps its whole
+    /// subtree and payload. Cues already in the requested position are skipped; the return value
+    /// is the number of cues whose parent or index actually changed, and `Ok(0)` means the list
+    /// was left untouched. A rejected move changes nothing.
+    pub fn move_cues(
+        &mut self,
+        cue_ids: &[CueId],
+        parent: Option<CueId>,
+        before: Option<CueId>,
+    ) -> Result<usize, CueMoveError> {
+        let plan = self.plan_move(cue_ids, parent, before)?;
+        if plan.changed == 0 {
+            return Ok(0);
+        }
+        let mut blocks = Vec::with_capacity(plan.moving.len());
+        for id in &plan.moving {
+            if let Some((cue, _, _)) = self.remove_cue(*id) {
+                blocks.push(cue);
+            }
+        }
+        // The destination was validated above and cannot live inside a moved subtree, so it is
+        // still present after lifting the cues out. Should it ever be gone, keep the cues in the
+        // root list instead of dropping them.
+        match self.children_vec_mut(plan.parent) {
+            Some(children) => {
+                let index = plan.index.min(children.len());
+                children.splice(index..index, blocks);
+            }
+            None => {
+                let index = plan.index.min(self.cues.len());
+                self.cues.splice(index..index, blocks);
+            }
+        }
+        Ok(plan.changed)
+    }
+
+    fn plan_move(
+        &self,
+        cue_ids: &[CueId],
+        parent: Option<CueId>,
+        before: Option<CueId>,
+    ) -> Result<MovePlan, CueMoveError> {
+        let mut requested: Vec<CueId> = Vec::with_capacity(cue_ids.len());
+        for id in cue_ids {
+            if !requested.contains(id) {
+                requested.push(*id);
+            }
+        }
+        if requested.is_empty() {
+            return Ok(MovePlan {
+                parent,
+                index: 0,
+                moving: Vec::new(),
+                changed: 0,
+            });
+        }
+        if let Some(group) = parent {
+            match self.find_cue(group) {
+                None => return Err(CueMoveError::UnknownParent(group)),
+                Some(cue) if !cue.is_group() => {
+                    return Err(CueMoveError::ParentIsNotGroup(group));
+                }
+                Some(_) => {}
+            }
+        }
+        for &id in &requested {
+            let cue = self.find_cue(id).ok_or(CueMoveError::UnknownCue(id))?;
+            if let Some(group) = parent {
+                if group == id {
+                    return Err(CueMoveError::IntoItself(id));
+                }
+                if subtree_contains(cue, group) {
+                    return Err(CueMoveError::IntoDescendant(id, group));
+                }
+            }
+        }
+        // A cue that sits inside another moved cue travels with that cue; treating it as a
+        // separate block would tear it out of the group being moved.
+        let moving: Vec<CueId> = requested
+            .iter()
+            .copied()
+            .filter(|id| {
+                !requested.iter().any(|other| {
+                    other != id
+                        && self
+                            .find_cue(*other)
+                            .is_some_and(|cue| subtree_contains(cue, *id))
+                })
+            })
+            .collect();
+
+        let siblings = self.sibling_ids(parent).unwrap_or_default();
+        let reduced: Vec<CueId> = siblings
+            .iter()
+            .copied()
+            .filter(|id| !moving.contains(id))
+            .collect();
+        let index = match before {
+            None => reduced.len(),
+            Some(anchor) => match reduced.iter().position(|id| *id == anchor) {
+                Some(position) => position,
+                // The anchor is part of the dragged block: place the block where the anchor's
+                // next surviving sibling sits.
+                None if moving.contains(&anchor) => siblings
+                    .iter()
+                    .position(|id| *id == anchor)
+                    .map(|position| {
+                        siblings[position + 1..]
+                            .iter()
+                            .find_map(|id| reduced.iter().position(|other| other == id))
+                            .unwrap_or(reduced.len())
+                    })
+                    .unwrap_or(reduced.len()),
+                None => return Err(CueMoveError::InvalidBefore(anchor)),
+            },
+        };
+
+        let mut finalized: Vec<CueId> = Vec::with_capacity(siblings.len());
+        finalized.extend_from_slice(&reduced[..index]);
+        finalized.extend(moving.iter().copied());
+        finalized.extend_from_slice(&reduced[index..]);
+
+        let mut changed = 0;
+        for (position, id) in finalized.iter().enumerate() {
+            if !moving.contains(id) {
+                continue;
+            }
+            match self.locate(*id) {
+                Some((current_parent, current_index))
+                    if current_parent == parent && current_index == position => {}
+                _ => changed += 1,
+            }
+        }
+        Ok(MovePlan {
+            parent,
+            index,
+            moving,
+            changed,
+        })
+    }
+
+    /// Child cue IDs of `parent`, or of the root list when `None`.
+    fn sibling_ids(&self, parent: Option<CueId>) -> Option<Vec<CueId>> {
+        match parent {
+            None => Some(self.cues.iter().map(|cue| cue.id).collect()),
+            Some(id) => self
+                .find_cue(id)
+                .map(|cue| cue.children().iter().map(|child| child.id).collect()),
+        }
+    }
+
+    /// Mutable child container of `parent`, or the root list when `None`.
+    fn children_vec_mut(&mut self, parent: Option<CueId>) -> Option<&mut Vec<Cue>> {
+        match parent {
+            None => Some(&mut self.cues),
+            Some(id) => self.find_cue_mut(id).and_then(Cue::children_mut),
+        }
+    }
+
     /// Generates the next unused sequential cue number.
     ///
     /// Numbers are hierarchical (`"1"`, `"1.1"`, `"2.3.4"`). The candidate is the highest
@@ -353,7 +559,7 @@ impl Show {
         let wait_cue = Cue::wait("3", "Blackout Beat", 2.0);
         let mut midi_cue = Cue::midi("4", "Curtain Call Trigger", midi_patch);
         midi_cue.notes = "Sends MIDI Note 60 on Channel 1".to_owned();
-        let mut memo = Cue::memo("5", "ACT I — SCENE 1");
+        let mut memo = Cue::memo("5", "ACT I - SCENE 1");
         memo.color = crate::cue::CueColor::Blue;
 
         show.cue_lists[0].cues = vec![preshow_group, fade_out, wait_cue, midi_cue, memo];
@@ -476,6 +682,13 @@ fn remap_cue_targets(cue: &mut Cue, remap: &HashMap<CueId, CueId>) {
         }
         _ => {}
     }
+}
+
+/// True when `id` is anywhere below `cue` (not the cue itself).
+fn subtree_contains(cue: &Cue, id: CueId) -> bool {
+    cue.children()
+        .iter()
+        .any(|child| child.id == id || subtree_contains(child, id))
 }
 
 fn find_in_slice(cues: &[Cue], id: CueId) -> Option<&Cue> {
@@ -744,5 +957,163 @@ mod tests {
             show.validate(),
             Err(ModelError::UnsupportedCueListCount(2))
         ));
+    }
+
+    /// Root list: `group` (with `child`), `a`, `b`.
+    fn move_fixture() -> (CueList, CueId, CueId, CueId, CueId) {
+        let mut list = CueList::new("Main");
+        let mut group = Cue::group("1", "group", GroupMode::Timeline);
+        let child = Cue::wait("1.1", "child", 1.0);
+        let child_id = child.id;
+        group.children_mut().unwrap().push(child);
+        let group_id = group.id;
+        let a = Cue::wait("2", "a", 1.0);
+        let b = Cue::wait("3", "b", 1.0);
+        let (a_id, b_id) = (a.id, b.id);
+        list.cues = vec![group, a, b];
+        (list, group_id, child_id, a_id, b_id)
+    }
+
+    fn root_ids(list: &CueList) -> Vec<CueId> {
+        list.cues.iter().map(|cue| cue.id).collect()
+    }
+
+    #[test]
+    fn move_cues_reorders_within_a_parent() {
+        let (mut list, _group, _child, a_id, b_id) = move_fixture();
+        let before = root_ids(&list);
+
+        // b before a is a same-parent reorder.
+        assert_eq!(list.move_cues(&[b_id], None, Some(a_id)), Ok(1));
+        assert_eq!(root_ids(&list), vec![before[0], b_id, a_id]);
+
+        // Nothing moves when the batch is already in place, and the list is untouched.
+        assert_eq!(list.move_cues(&[b_id], None, Some(a_id)), Ok(0));
+        assert_eq!(root_ids(&list), vec![before[0], b_id, a_id]);
+
+        // Appending without an anchor.
+        assert_eq!(list.move_cues(&[before[0]], None, None), Ok(1));
+        assert_eq!(root_ids(&list), vec![b_id, a_id, before[0]]);
+    }
+
+    #[test]
+    fn move_cues_moves_into_a_group_and_keeps_the_subtree() {
+        let (mut list, group_id, child_id, a_id, _b) = move_fixture();
+        // Give the moved cue a subtree of its own: a child group with a nested wait.
+        let mut outer = Cue::group("2", "moved group", GroupMode::Timeline);
+        let mut nested_group = Cue::group("2.1", "nested", GroupMode::Timeline);
+        let nested_wait = Cue::wait("2.1.1", "nested wait", 2.0);
+        let nested_wait_id = nested_wait.id;
+        nested_group.children_mut().unwrap().push(nested_wait);
+        let nested_group_id = nested_group.id;
+        outer.children_mut().unwrap().push(nested_group);
+        list.find_cue_mut(a_id).unwrap().payload = outer.payload;
+
+        assert_eq!(list.move_cues(&[a_id], Some(group_id), Some(child_id)), Ok(1));
+        let group = list.find_cue(group_id).unwrap();
+        assert_eq!(group.children().len(), 2);
+        assert_eq!(group.children()[0].id, a_id, "inserted before the anchor");
+        assert_eq!(group.children()[1].id, child_id);
+        assert_eq!(group.children()[0].number, "2", "payload is preserved");
+
+        let moved = list.find_cue(a_id).unwrap();
+        let nested = moved.children();
+        assert_eq!(nested.len(), 1);
+        assert_eq!(nested[0].id, nested_group_id);
+        assert_eq!(nested[0].children()[0].id, nested_wait_id);
+        assert!(list.cues.iter().all(|cue| cue.id != a_id), "removed from root");
+
+        // A drop on a group row (no anchor) appends to that group.
+        let (mut list, group_id, child_id, a_id, _b) = move_fixture();
+        assert_eq!(list.move_cues(&[a_id], Some(group_id), None), Ok(1));
+        let group = list.find_cue(group_id).unwrap();
+        assert_eq!(group.children().len(), 2);
+        assert_eq!(group.children()[1].id, a_id);
+        assert_eq!(group.children()[0].id, child_id);
+    }
+
+    #[test]
+    fn move_cues_moves_out_of_a_group_to_the_root() {
+        let (mut list, group_id, child_id, a_id, b_id) = move_fixture();
+        assert_eq!(list.move_cues(&[child_id], None, Some(a_id)), Ok(1));
+        assert_eq!(root_ids(&list), vec![group_id, child_id, a_id, b_id]);
+        assert!(list.find_cue(group_id).unwrap().children().is_empty());
+
+        // Appending to the root end.
+        assert_eq!(list.move_cues(&[group_id], None, None), Ok(1));
+        assert_eq!(root_ids(&list), vec![child_id, a_id, b_id, group_id]);
+    }
+
+    #[test]
+    fn move_cues_rejects_moving_a_cue_into_itself_or_a_descendant() {
+        let mut list = CueList::new("Main");
+        let mut group = Cue::group("1", "group", GroupMode::Timeline);
+        let inner = Cue::group("1.1", "inner", GroupMode::Timeline);
+        let inner_id = inner.id;
+        group.children_mut().unwrap().push(inner);
+        let group_id = group.id;
+        let a = Cue::wait("2", "a", 1.0);
+        let a_id = a.id;
+        list.cues = vec![group, a];
+        let before = root_ids(&list);
+
+        assert_eq!(
+            list.move_cues(&[group_id], Some(group_id), None),
+            Err(CueMoveError::IntoItself(group_id))
+        );
+        assert_eq!(
+            list.move_cues(&[group_id], Some(inner_id), None),
+            Err(CueMoveError::IntoDescendant(group_id, inner_id))
+        );
+        // A rejected move leaves the list exactly as it was.
+        assert_eq!(root_ids(&list), before);
+        assert_eq!(list.find_cue(inner_id).unwrap().name, "inner");
+
+        assert_eq!(
+            list.move_cues(&[a_id], Some(a_id), None),
+            Err(CueMoveError::ParentIsNotGroup(a_id))
+        );
+        let unknown_parent = CueId::new();
+        assert_eq!(
+            list.move_cues(&[a_id], Some(unknown_parent), None),
+            Err(CueMoveError::UnknownParent(unknown_parent))
+        );
+    }
+
+    #[test]
+    fn move_cues_rejects_an_anchor_that_is_not_a_child_of_the_destination() {
+        let (mut list, group_id, child_id, a_id, _b) = move_fixture();
+        let before = root_ids(&list);
+
+        // `child` is inside the group, so it cannot anchor a root insertion.
+        assert_eq!(
+            list.move_cues(&[a_id], None, Some(child_id)),
+            Err(CueMoveError::InvalidBefore(child_id))
+        );
+        // `a` is a root cue, so it cannot anchor an insertion inside the group.
+        assert_eq!(
+            list.move_cues(&[child_id], Some(group_id), Some(a_id)),
+            Err(CueMoveError::InvalidBefore(a_id))
+        );
+        assert_eq!(root_ids(&list), before);
+
+        let unknown = CueId::new();
+        assert_eq!(
+            list.move_cues(&[unknown], None, None),
+            Err(CueMoveError::UnknownCue(unknown))
+        );
+    }
+
+    #[test]
+    fn move_cues_moves_a_batch_as_one_block_in_caller_order() {
+        let (mut list, group_id, child_id, a_id, b_id) = move_fixture();
+
+        // Duplicates are collapsed and nested cues travel with their moved ancestor.
+        assert_eq!(
+            list.move_cues(&[b_id, group_id, a_id, b_id, child_id], None, None),
+            Ok(3)
+        );
+        assert_eq!(root_ids(&list), vec![b_id, group_id, a_id]);
+        assert_eq!(list.find_cue(group_id).unwrap().children()[0].id, child_id);
     }
 }

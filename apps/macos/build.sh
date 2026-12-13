@@ -17,9 +17,11 @@ mkdir -p "$bundle/MacOS" "$bundle/Resources"
 xcrun actool --compile "$bundle/Resources" --platform macosx \
     --minimum-deployment-target 13.0 --app-icon fineq \
     --output-partial-info-plist "$build/icon.plist" apps/macos/fineq.icon
+# The launch screen draws the mark directly; the asset catalog still supplies the Dock icon.
+cp apps/macos/fineq.icon/Assets/icon.png "$bundle/Resources/icon.png"
 xcrun swiftc -target "$(uname -m)-apple-macosx13.0" \
     -Xcc "-fmodule-map-file=$bindings/fineq_ffiFFI.modulemap" \
-    "$bindings/fineq_ffi.swift" apps/macos/*.swift "$library.a" \
+    "$bindings/fineq_ffi.swift" apps/macos/*.swift apps/macos/CueList/*.swift "$library.a" \
     -o "$bundle/MacOS/fineQ"
 cp apps/macos/Info.plist "$bundle/Info.plist"
 /usr/libexec/PlistBuddy -c "Merge \"$build/icon.plist\"" "$bundle/Info.plist"

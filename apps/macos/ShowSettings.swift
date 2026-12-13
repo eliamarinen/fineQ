@@ -157,6 +157,10 @@ struct ShowSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
 
+                Section("Privacy") {
+                    ReportConsentView(reporter: CrashReporter.shared)
+                }
+
                 Section("Keyboard") {
                     HStack(spacing: 12) {
                         Text("fineQ operator shortcuts are remappable. Standard File, Edit and Window shortcuts stay fixed.")

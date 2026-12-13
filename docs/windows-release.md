@@ -31,7 +31,7 @@ release for the tag that triggered the run. Only the numeric version is normalis
 
 ## Workflow
 
-[`../.github/workflows/windows-release.yml`](../.github/workflows/windows-release.yml)
+[`../.github/workflows/windows-release.yml`](https://github.com/eliamarinen/fineQ/blob/main/.github/workflows/windows-release.yml)
 runs on `windows-latest` and is triggered by:
 
 - a pushed tag matching `v*`;
@@ -191,5 +191,5 @@ To exercise the updater end to end:
   Velopack 1.2.161 and GitHub Actions documentation.
 - The install/update cycle, icon, shortcuts and uninstall behaviour are unverified.
 - The static checks in
-  [`../apps/windows/tests/verify-port.sh`](../apps/windows/tests/verify-port.sh) prove
+  [`../apps/windows/tests/verify-port.sh`](https://github.com/eliamarinen/fineQ/blob/main/apps/windows/tests/verify-port.sh) prove
   that the wiring exists in source, not that it works.

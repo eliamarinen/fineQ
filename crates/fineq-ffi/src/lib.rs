@@ -281,6 +281,14 @@ fn parse_id(s: &str) -> Option<CueId> {
     uuid::Uuid::parse_str(s).ok().map(CueId)
 }
 
+/// Parses an optional ID, keeping "absent" (`Some(None)`) distinct from "present but invalid".
+fn parse_id_opt(raw: Option<&str>) -> Option<Option<CueId>> {
+    match raw {
+        None => Some(None),
+        Some(raw) => parse_id(raw).map(Some),
+    }
+}
+
 fn parse_patch_id(s: &str) -> Option<fineq_model::PatchId> {
     uuid::Uuid::parse_str(s).ok().map(fineq_model::PatchId)
 }
@@ -1604,6 +1612,56 @@ impl Core {
         }
     }
 
+    /// Moves a batch of cues to a new position in one undo step (cue drag and multi-select).
+    ///
+    /// `parent_id = None` means the root list. `before_id` is a sibling cue in that parent: the
+    /// block is inserted immediately before it, or appended when `None` (a drop on a Group row
+    /// sends the group as `parent_id` and no `before_id`). An invalid request, or one that asks
+    /// for a position the cues already occupy, changes nothing and adds no undo step.
+    /// Returns the number of cues whose parent or index actually changed.
+    ///
+    /// UniFFI has no `usize` type, so the count crosses the bridge as `u64`.
+    pub fn move_cues(
+        &self,
+        cue_ids: Vec<String>,
+        parent_id: Option<String>,
+        before_id: Option<String>,
+    ) -> u64 {
+        let Some(parent) = parse_id_opt(parent_id.as_deref()) else {
+            return 0;
+        };
+        let Some(before) = parse_id_opt(before_id.as_deref()) else {
+            return 0;
+        };
+        let mut ids = Vec::with_capacity(cue_ids.len());
+        for raw in &cue_ids {
+            match parse_id(raw) {
+                Some(id) => ids.push(id),
+                None => return 0,
+            }
+        }
+        if ids.is_empty() {
+            return 0;
+        }
+        let mut e = lock(&self.engine);
+        let would_move = match e.show.cue_lists.first() {
+            Some(list) => match list.plan_move_cues(&ids, parent, before) {
+                Ok(count) => count,
+                Err(_) => return 0,
+            },
+            None => return 0,
+        };
+        if would_move == 0 {
+            return 0;
+        }
+        e.edit(|show| {
+            show.cue_lists
+                .first_mut()
+                .and_then(|list| list.move_cues(&ids, parent, before).ok())
+                .map_or(0, |count| count as u64)
+        })
+    }
+
     /// Applies edited fields; a no-op (and no undo entry) when nothing changed.
     ///
     /// Returns `false` when the requested cue number was empty or already used. The previous
@@ -1862,6 +1920,153 @@ mod tests {
         );
         assert!(!core.snapshot().can_undo);
         assert_eq!(core.snapshot().cues.len(), before.cues.len());
+    }
+
+    /// Starter template root cues, in list order, as `(id, is_group)`.
+    fn root_cues(core: &Core) -> Vec<(String, bool)> {
+        core.snapshot()
+            .cues
+            .iter()
+            .filter(|cue| cue.parent_id.is_none())
+            .map(|cue| (cue.id.clone(), cue.is_group))
+            .collect()
+    }
+
+    #[test]
+    fn move_cues_reorders_in_one_undo_step_and_keeps_the_playhead() {
+        let core = Core::new();
+        let roots = root_cues(&core);
+        let first = roots[0].0.clone();
+        let last = roots[roots.len() - 1].0.clone();
+        // Standby on a cue that is not part of the move.
+        let playhead = roots[2].0.clone();
+        core.set_playhead(Some(playhead.clone()));
+        let before = core.snapshot();
+        assert_eq!(before.playhead.as_deref(), Some(playhead.as_str()));
+
+        assert_eq!(
+            core.move_cues(vec![last.clone()], None, Some(first.clone())),
+            1,
+            "one cue changed position"
+        );
+        let after = core.snapshot();
+        let after_roots: Vec<String> = after
+            .cues
+            .iter()
+            .filter(|cue| cue.parent_id.is_none())
+            .map(|cue| cue.id.clone())
+            .collect();
+        assert_eq!(after_roots[0], last);
+        assert_eq!(after_roots[1], first);
+        assert_eq!(after.playhead, Some(playhead.clone()), "playhead stays valid");
+
+        // The whole move is one undo step.
+        assert!(core.undo());
+        let undone = core.snapshot();
+        assert_eq!(undone.cues, before.cues);
+        assert_eq!(undone.playhead, Some(playhead));
+        assert!(!undone.can_undo, "the move added exactly one history entry");
+    }
+
+    #[test]
+    fn move_cues_moves_into_a_group_and_back_out_to_the_root() {
+        let core = Core::new();
+        let before = core.snapshot();
+        let group = before
+            .cues
+            .iter()
+            .find(|cue| cue.is_group && cue.depth == 0)
+            .unwrap()
+            .clone();
+        let root_cue = before
+            .cues
+            .iter()
+            .find(|cue| cue.parent_id.is_none() && !cue.is_group)
+            .unwrap()
+            .clone();
+        let child = before
+            .cues
+            .iter()
+            .find(|cue| cue.parent_id.as_deref() == Some(group.id.as_str()))
+            .unwrap()
+            .clone();
+
+        // Dropping on a Group row sends the group as parent and no anchor: append.
+        assert_eq!(
+            core.move_cues(vec![root_cue.id.clone()], Some(group.id.clone()), None),
+            1
+        );
+        let after = core.snapshot();
+        let children: Vec<_> = after
+            .cues
+            .iter()
+            .filter(|cue| cue.parent_id.as_deref() == Some(group.id.as_str()))
+            .collect();
+        assert_eq!(children.last().unwrap().id, root_cue.id);
+        assert_eq!(
+            after.cues.iter().find(|cue| cue.id == root_cue.id).unwrap().depth,
+            1
+        );
+
+        // Moving a child out to the root preserves it and its payload.
+        assert_eq!(
+            core.move_cues(vec![child.id.clone()], None, Some(group.id.clone())),
+            1
+        );
+        let after = core.snapshot();
+        let roots: Vec<String> = after
+            .cues
+            .iter()
+            .filter(|cue| cue.parent_id.is_none())
+            .map(|cue| cue.id.clone())
+            .collect();
+        assert_eq!(roots[0], child.id);
+        assert_eq!(roots[1], group.id);
+        let moved = after.cues.iter().find(|cue| cue.id == child.id).unwrap();
+        assert_eq!(moved.depth, 0);
+        assert_eq!(moved.kind, child.kind);
+        assert_eq!(moved.number, child.number);
+        assert_eq!(moved.name, child.name);
+        assert!(after.cues.iter().any(|cue| cue.id == root_cue.id), "nothing was lost");
+    }
+
+    #[test]
+    fn move_cues_rejects_invalid_requests_without_an_undo_step() {
+        let core = Core::new();
+        let before = core.snapshot();
+        let group = before
+            .cues
+            .iter()
+            .find(|cue| cue.is_group && cue.depth == 0)
+            .unwrap()
+            .clone();
+        let child = before
+            .cues
+            .iter()
+            .find(|cue| cue.parent_id.as_deref() == Some(group.id.as_str()))
+            .unwrap()
+            .clone();
+        let roots = root_cues(&core);
+        let pair = (roots[1].0.clone(), roots[2].0.clone());
+
+        // Into itself, into a wait (not a group), a bad anchor, an unknown id, an empty batch.
+        assert_eq!(core.move_cues(vec![group.id.clone()], Some(group.id.clone()), None), 0);
+        assert_eq!(core.move_cues(vec![group.id.clone()], Some(child.id.clone()), None), 0);
+        assert_eq!(core.move_cues(vec![group.id.clone()], None, Some(child.id.clone())), 0);
+        assert_eq!(core.move_cues(vec![CueId::new().to_string()], None, None), 0);
+        assert_eq!(core.move_cues(vec![], None, None), 0);
+
+        // None of the rejections touched the show or the undo history.
+        assert!(!core.snapshot().can_undo, "rejections add no undo step");
+        assert_eq!(core.snapshot().cues, before.cues);
+
+        // A genuine move of the same shape still works (positive control).
+        assert_eq!(
+            core.move_cues(vec![pair.1.clone()], None, Some(pair.0.clone())),
+            1
+        );
+        assert!(core.undo());
+        assert_eq!(core.snapshot().cues, before.cues);
     }
 
     #[test]

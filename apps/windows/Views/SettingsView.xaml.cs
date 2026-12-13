@@ -41,6 +41,7 @@ namespace FineQ.Windows.Views
             EnableMidiControlsIfAvailable();
             RefreshAuditionDevices();
             LoadFromSnapshot(force: true);
+            ReportConsent.Refresh();
         }
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
@@ -56,6 +57,7 @@ namespace FineQ.Windows.Views
             EnableMidiControlsIfAvailable();
             RefreshAuditionDevices();
             LoadFromSnapshot(force: true);
+            ReportConsent.Refresh();
         }
 
         private void AttachToDataContext()

@@ -1,0 +1,185 @@
+name: Windows release
+
+# Builds the WPF app, packs a Velopack release with channel "win" and attaches it to the
+# GitHub release for the pushed tag (or a version supplied by workflow_dispatch).
+#
+# Tags: v0.1 and v0.1.0 both release version 0.1.0. The tag is kept verbatim so the
+# upload lands on the existing release for that tag.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Semver to release when not triggered by a tag (e.g. 0.1.0)'
+        required: false
+        default: '0.1.0'
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Keep these in step with apps/windows/FineQ.csproj (Velopack package reference) and
+  # apps/windows/scripts/build-windows.ps1.
+  VPK_VERSION: '1.2.161'
+  RUST_TARGET: 'x86_64-pc-windows-msvc'
+  CHANNEL: 'win'
+  PACK_ID: 'FineQ'
+
+jobs:
+  release:
+    name: Build and publish the Windows release
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Check out the release commit
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Set up Rust with the MSVC target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Resolve version and release tag
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            raw="$GITHUB_REF_NAME"
+            tag="$GITHUB_REF_NAME"
+          else
+            raw="${INPUT_VERSION:-0.1.0}"
+            tag=""
+          fi
+
+          version="${raw#v}"
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+$ ]]; then
+            version="$version.0"
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$raw' is not a semver release version (expected v0.1, v0.1.0 or 0.1.0-beta.1)."
+            exit 1
+          fi
+
+          # A tag release must use the tag that triggered the run; dispatch creates one.
+          if [ -z "$tag" ]; then
+            tag="v$version"
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Releasing fineQ $version from tag $tag"
+
+      - name: Install uniffi-bindgen-cs 0.12.1 (UniFFI 0.32.2)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo install uniffi-bindgen-cs \
+            --git https://github.com/NordSecurity/uniffi-bindgen-cs \
+            --tag v0.12.1+v0.32.2 \
+            --locked
+
+      - name: Build fineq-ffi
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked --release -p fineq-ffi --target "$RUST_TARGET"
+
+      - name: Regenerate the C# bindings
+        shell: bash
+        run: |
+          set -euo pipefail
+          uniffi-bindgen-cs --library --no-format \
+            -o apps/windows/bindings \
+            "target/$RUST_TARGET/release/fineq_ffi.dll"
+
+      - name: Publish the WPF app
+        shell: bash
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          dotnet publish apps/windows/FineQ.csproj \
+            -c Release \
+            -r win-x64 \
+            --self-contained true \
+            -p:Version="$APP_VERSION" \
+            -o apps/windows/publish
+
+          # The FFI bridge is loaded by name beside FineQ.exe; a missing DLL produces an
+          # app that installs but cannot start. The csproj copies it to the publish
+          # output; the explicit copy keeps the release independent of item evaluation.
+          cp "target/$RUST_TARGET/release/fineq_ffi.dll" apps/windows/publish/fineq_ffi.dll
+          test -f apps/windows/publish/FineQ.exe
+          test -f apps/windows/publish/fineq_ffi.dll
+
+      - name: Install Velopack CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet tool install --global vpk --version "$VPK_VERSION"
+
+      # Deltas are built against the previous published release. The first release has no
+      # feed yet, so a failure here is expected and must not stop the pipeline.
+      - name: Download the previous release for delta generation
+        continue-on-error: true
+        shell: bash
+        env:
+          VPK_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          vpk download github \
+            --repoUrl "https://github.com/${{ github.repository }}" \
+            --channel "$CHANNEL" \
+            --outputDir apps/windows/Releases
+
+      - name: Pack the Velopack release
+        shell: bash
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          vpk pack \
+            --packId "$PACK_ID" \
+            --packVersion "$APP_VERSION" \
+            --packDir apps/windows/publish \
+            --mainExe FineQ.exe \
+            --icon apps/windows/Assets/fineq.ico \
+            --packTitle fineQ \
+            --channel "$CHANNEL" \
+            --outputDir apps/windows/Releases
+
+      - name: Upload to the release for the tag
+        shell: bash
+        env:
+          # vpk reads the token from VPK_TOKEN so it never appears on the command line.
+          VPK_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          vpk upload github \
+            --repoUrl "https://github.com/${{ github.repository }}" \
+            --channel "$CHANNEL" \
+            --outputDir apps/windows/Releases \
+            --tag "$RELEASE_TAG" \
+            --releaseName "fineQ $APP_VERSION" \
+            --merge \
+            --publish

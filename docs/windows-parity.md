@@ -390,13 +390,13 @@ never delivers events to it.
 
 | Integration | Required source evidence | Status at review |
 | --- | --- | --- |
-| `AttachCore(core)` | `App.xaml.cs` or `FineQCoreService.cs` contains `AttachCore(`; the sink defines it | **Pass** — called in `App.xaml.cs` and `FineQCoreService` |
-| Sink disposed before Core | Sink `Dispose` line precedes Core `Dispose` in `App.OnExit`/service | **Pass** — `App.OnExit` and `FineQCoreService.Dispose` both stop the sink first |
-| `ConfigureOscListener` | Definition plus a call from app code, not only the sink | **Pass** — seeded at startup and re-synced by `WorkspaceViewModel` |
-| `MidiInputEnabled` | Declaration in Windows source | **Pass** — `WorkspaceViewModel` property backed by `WorkspaceSettings` |
-| `ShowSettingsRequested` | `WorkspaceViewModel` declares the event | **Pass** — raised by `ShowSettingsCommand` |
-| `ShowWarningsRequested` | `WorkspaceViewModel` declares the event | **Pass** — raised by `ShowWarningsCommand` |
-| MainWindow subscriptions | `ShowSettingsRequested +=` and `ShowWarningsRequested +=` in `MainWindow*.cs` | **Pass** — `MainWindow` subscribes and opens Settings/Cue Warnings tool windows |
+| `AttachCore(core)` | `App.xaml.cs` or `FineQCoreService.cs` contains `AttachCore(`; the sink defines it | **Pass**: called in `App.xaml.cs` and `FineQCoreService` |
+| Sink disposed before Core | Sink `Dispose` line precedes Core `Dispose` in `App.OnExit`/service | **Pass**: `App.OnExit` and `FineQCoreService.Dispose` both stop the sink first |
+| `ConfigureOscListener` | Definition plus a call from app code, not only the sink | **Pass**: seeded at startup and re-synced by `WorkspaceViewModel` |
+| `MidiInputEnabled` | Declaration in Windows source | **Pass**: `WorkspaceViewModel` property backed by `WorkspaceSettings` |
+| `ShowSettingsRequested` | `WorkspaceViewModel` declares the event | **Pass**: raised by `ShowSettingsCommand` |
+| `ShowWarningsRequested` | `WorkspaceViewModel` declares the event | **Pass**: raised by `ShowWarningsCommand` |
+| MainWindow subscriptions | `ShowSettingsRequested +=` and `ShowWarningsRequested +=` in `MainWindow*.cs` | **Pass**: `MainWindow` subscribes and opens Settings/Cue Warnings tool windows |
 
 The required event flow is:
 

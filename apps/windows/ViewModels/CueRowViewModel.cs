@@ -60,7 +60,7 @@ internal sealed class CueRowViewModel : ObservableObject
     {
         ContinueDto.AutoContinue => "\u21B3", // ↳ auto-continue
         ContinueDto.AutoFollow => "\u21D2",   // ⇒ auto-follow
-        _ => "\u2014",                        // — do not continue
+        _ => "-",                             // plain dash: does not continue
     };
 
     public Brush ColorBrush => ColorBrushes.For(_cue.Color);
@@ -203,7 +203,7 @@ internal sealed class CueRowViewModel : ObservableObject
     {
         if (double.IsNaN(seconds) || double.IsInfinity(seconds) || Math.Abs(seconds) < 0.0005)
         {
-            return "\u2014";
+            return "-";
         }
 
         return seconds.ToString("0.##", CultureInfo.CurrentCulture) + " s";

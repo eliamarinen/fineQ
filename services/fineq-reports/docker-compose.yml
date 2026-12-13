@@ -1,0 +1,54 @@
+name: fineq-reports
+
+services:
+  fineq-reports:
+    build: .
+    image: fineq-reports:1.0.0
+    container_name: fineq-reports
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    environment:
+      FQ_DB: /data/reports.sqlite
+      FQ_PUBLIC_HOST: reports.fineq.puriteum.com
+      FQ_BIND: 0.0.0.0
+      FQ_PORT: "8787"
+      FQ_RETENTION_DAYS: "90"
+    volumes:
+      - /srv/fineq-reports:/data
+    networks:
+      - runtipi
+    # No `ports:` and no `expose:` to the host.  Port 8787 is reachable only
+    # from the private Traefik network below.
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: runtipi_tipi_main_network
+      traefik.http.routers.fineq-reports.rule: Host(`reports.fineq.puriteum.com`)
+      traefik.http.routers.fineq-reports.entrypoints: websecure
+      traefik.http.routers.fineq-reports.tls: "true"
+      traefik.http.routers.fineq-reports.tls.certresolver: myresolver
+      traefik.http.routers.fineq-reports.service: fineq-reports
+      traefik.http.routers.fineq-reports.middlewares: fineq-reports-headers@docker
+      traefik.http.services.fineq-reports.loadbalancer.server.port: "8787"
+      traefik.http.routers.fineq-reports-http.rule: Host(`reports.fineq.puriteum.com`)
+      traefik.http.routers.fineq-reports-http.entrypoints: web
+      traefik.http.routers.fineq-reports-http.middlewares: fineq-reports-https@docker
+      traefik.http.middlewares.fineq-reports-https.redirectscheme.scheme: https
+      traefik.http.middlewares.fineq-reports-headers.headers.stsSeconds: "31536000"
+      traefik.http.middlewares.fineq-reports-headers.headers.stsIncludeSubdomains: "true"
+      traefik.http.middlewares.fineq-reports-headers.headers.contentTypeNosniff: "true"
+      traefik.http.middlewares.fineq-reports-headers.headers.frameDeny: "true"
+      traefik.http.middlewares.fineq-reports-headers.headers.referrerPolicy: no-referrer
+
+networks:
+  runtipi:
+    external: true
+    name: runtipi_tipi_main_network

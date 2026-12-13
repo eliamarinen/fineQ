@@ -9,10 +9,29 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
 
+    <!-- Release version. Tags (v0.1, v0.1.0) override this through -p:Version=<semver>
+         in the release workflow. Keep it three-part semver: vpk rejects four-part
+         versions and uses this value to name the Velopack package. -->
+    <Version>0.1.0</Version>
+
+    <!-- Velopack needs a custom Main before WPF is loaded, so App.xaml is compiled as
+         a Page (see the ApplicationDefinition/Page items below) and this class is the
+         entry point. Do not remove: without it the generated WPF Main does not run the
+         Velopack bootstrap and installed-copy updates never apply. -->
+    <StartupObject>FineQ.Windows.App</StartupObject>
+
     <!-- The generated UniFFI bindings use unsafe blocks and LibraryImport source generators. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>Assets\fineq.ico</ApplicationIcon>
+    <PublishSingleFile>false</PublishSingleFile>
   </PropertyGroup>
+
+  <!-- Custom Main (VelopackApp.Build().Run() in App.xaml.cs). App.xaml must be a Page
+       so the SDK does not generate a second Main in App.g.cs. -->
+  <ItemGroup>
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+  </ItemGroup>
 
   <ItemGroup>
     <Resource Include="Assets\app-icon-256.png" />
@@ -22,6 +41,23 @@
   <ItemGroup>
     <!-- Windows audio playback, WASAPI devices and MIDI output for the platform layer. -->
     <PackageReference Include="NAudio" Version="2.2.1" />
+    <!-- Bootstrap and auto-update. Pin the package to the same version as the vpk CLI
+         used by .github/workflows/windows-release.yml; mismatched versions can fail
+         to bootstrap or read the update feed. -->
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+
+  <!--
+    The FFI bridge is loaded by name (fineq_ffi.dll) beside FineQ.exe. The Rust build
+    writes it into target/<triple>/release/; build-windows.ps1 can override the path with
+    -p:FineqNativeLibrary=<absolute path>. CopyToPublishDirectory keeps it in the
+    dotnet publish output that vpk packs.
+  -->
+  <PropertyGroup Condition="'$(FineqNativeLibrary)' == ''">
+    <FineqNativeLibrary>$(MSBuildThisFileDirectory)../../target/x86_64-pc-windows-msvc/release/fineq_ffi.dll</FineqNativeLibrary>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(FineqNativeLibrary)')">
+    <None Include="$(FineqNativeLibrary)" Link="fineq_ffi.dll" Visible="false" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!--

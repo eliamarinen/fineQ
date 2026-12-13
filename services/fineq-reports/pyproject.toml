@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fineq-reports"
+version = "1.0.0"
+description = "fineQ anonymous reporting service (protocol v1)"
+requires-python = ">=3.11"
+dependencies = [
+    "cryptography==44.0.0",
+    "fastapi==0.115.6",
+    "uvicorn==0.34.0",
+]
+
+[project.scripts]
+fineq-reports = "fineq_reports.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["fineq_reports*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
