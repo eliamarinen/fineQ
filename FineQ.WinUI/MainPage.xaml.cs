@@ -1,46 +1,325 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using FineQ.Windows.ViewModels;
+using FineQ.Windows.Views;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using FineQ_WinUI.ViewModels;
-using FineQ.Windows.Platform;
-using uniffi.fineq_ffi;
-
-// To learn more about WinUI, the WinUI project structure,
-// and more about our project templates, see: http://aka.ms/winui-project-info.
+using Microsoft.UI.Xaml.Media.Animation;
+using Windows.Graphics;
 
 namespace FineQ_WinUI;
 
 /// <summary>
-/// The main content page displayed inside the application window.
+/// The shell: transport, welcome/show content, the inspector and the status
+/// strip. The page binds to the shared <see cref="WorkspaceViewModel"/> that
+/// App composes; it never creates a workspace or a core.
 /// </summary>
-public sealed partial class MainPage : Page
+/// <remarks>
+/// The child views are created by <see cref="PrepareShell"/> after App has
+/// assigned <see cref="App.Workspace"/>. That ordering keeps every view from
+/// seeing a null workspace while its x:Bind fields initialize, and it lets the
+/// launch surface paint before the engine starts.
+/// </remarks>
+public sealed partial class MainPage : Page, INotifyPropertyChanged
 {
-    public MainPageViewModel ViewModel { get; } = new();
-
-    private Core? _core;
-    private WindowsOutputSink? _sink;
+    private bool _shellPrepared;
+    private bool _launchDismissed;
+    private bool _warningsOpen;
+    private Window? _settingsWindow;
 
     public MainPage()
     {
         InitializeComponent();
 
-        try
-        {
-            _sink = new WindowsOutputSink();
-            _core = Core.Live(_sink);
-            _sink.AttachCore(_core);
-            var snapshot = _core.Snapshot();
-            FfiStatusText.Text = "FFI: Core.Live succeeded";
-            SnapshotText.Text = $"Cues: {snapshot.Cues.Length}, title: {snapshot.Title}";
-        }
-        catch (Exception error)
-        {
-            var cause = error;
-            while (cause.InnerException is not null)
-            {
-                cause = cause.InnerException;
-            }
+        // Begin the launch surface's activity pulse as soon as it is in the
+        // tree. The minimum dwell is owned by App.
+        LaunchContent.Start();
+    }
 
-            FfiStatusText.Text = "FFI: failed with " + cause.GetType().Name;
-            SnapshotText.Text = cause.Message;
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>x:Bind source for the shell. App owns the instance.</summary>
+    internal WorkspaceViewModel Workspace => App.Workspace;
+
+    /// <summary>True while the cue list and inspector should be on screen.</summary>
+    public bool IsShowVisible => App.Workspace is { ShowsWelcome: false };
+
+    public bool IsDirty => App.Workspace?.IsDirty == true;
+
+    public bool HasRunning => App.Workspace is { RunningCount: > 0 };
+
+    public string RunningText =>
+        App.Workspace is { RunningCount: > 0 } workspace
+            ? workspace.RunningCount + " running"
+            : string.Empty;
+
+    /// <summary>
+    /// True once the shell views exist and the launch surface has been
+    /// dismissed. Operator shortcuts are ignored until then.
+    /// </summary>
+    internal bool IsShellInteractive => _shellPrepared && _launchDismissed;
+
+    /// <summary>
+    /// Builds the shell views. Called once by App, after the core, the output
+    /// sink and the workspace exist and before the launch surface is dismissed.
+    /// </summary>
+    internal void PrepareShell()
+    {
+        if (_shellPrepared)
+        {
+            return;
+        }
+
+        var workspace = App.Workspace;
+        if (workspace is null)
+        {
+            return;
+        }
+
+        // Views inherit the workspace through DataContext, mirroring the WPF
+        // shell. x:Bind-based views read App.Workspace directly.
+        ShellRoot.DataContext = workspace;
+
+        WelcomeHost.Content = new WelcomeView { DataContext = workspace };
+        TransportHost.Content = new TransportBar { DataContext = workspace };
+        CueListHost.Content = new CueListView { DataContext = workspace };
+        InspectorHost.Content = new InspectorView { DataContext = workspace };
+
+        workspace.PropertyChanged += OnWorkspacePropertyChanged;
+        workspace.ShowSettingsRequested += OnShowSettingsRequested;
+        workspace.ShowWarningsRequested += OnShowWarningsRequested;
+
+        _shellPrepared = true;
+        ShellRoot.Visibility = Visibility.Visible;
+
+        UpdateChrome();
+        UpdateWindowTitle();
+        Bindings.Update();
+    }
+
+    /// <summary>
+    /// Fades the launch surface out and collapses it. App calls this only once
+    /// the minimum dwell has elapsed.
+    /// </summary>
+    internal void DismissLaunchScreen()
+    {
+        if (_launchDismissed)
+        {
+            return;
+        }
+
+        _launchDismissed = true;
+        LaunchLayer.IsHitTestVisible = false;
+
+        var fade = new DoubleAnimation
+        {
+            From = 1,
+            To = 0,
+            Duration = new Duration(TimeSpan.FromMilliseconds(200)),
+            EnableDependentAnimation = true,
+        };
+
+        Storyboard.SetTarget(fade, LaunchLayer);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+
+        var storyboard = new Storyboard();
+        storyboard.Children.Add(fade);
+        storyboard.Completed += (_, _) =>
+        {
+            // AllowClose() stops the activity bar and the launch view itself.
+            LaunchContent.AllowClose();
+            LaunchLayer.Visibility = Visibility.Collapsed;
+        };
+
+        storyboard.Begin();
+    }
+
+    /// <summary>
+    /// Stops the shell before the window goes away: event subscriptions are
+    /// removed and the Settings window is closed. App disposes the core and the
+    /// sink afterwards.
+    /// </summary>
+    internal void ShutdownShell()
+    {
+        var workspace = App.Workspace;
+        if (workspace is not null)
+        {
+            workspace.PropertyChanged -= OnWorkspacePropertyChanged;
+            workspace.ShowSettingsRequested -= OnShowSettingsRequested;
+            workspace.ShowWarningsRequested -= OnShowWarningsRequested;
+        }
+
+        _settingsWindow?.Close();
+        _settingsWindow = null;
+        _shellPrepared = false;
+    }
+
+    private void OnWorkspacePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(WorkspaceViewModel.ShowsWelcome):
+                Notify(nameof(IsShowVisible));
+                UpdateChrome();
+                break;
+
+            case nameof(WorkspaceViewModel.IsDirty):
+                Notify(nameof(IsDirty));
+                UpdateWindowTitle();
+                break;
+
+            case nameof(WorkspaceViewModel.RunningCount):
+                Notify(nameof(HasRunning));
+                Notify(nameof(RunningText));
+                break;
+
+            case nameof(WorkspaceViewModel.Title):
+                UpdateWindowTitle();
+                break;
         }
     }
+
+    /// <summary>
+    /// The welcome surface is pre-show: no transport until a show exists, which
+    /// matches the frozen WPF shell.
+    /// </summary>
+    private void UpdateChrome()
+    {
+        var welcome = App.Workspace?.ShowsWelcome ?? true;
+        TransportHost.Visibility = welcome ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void UpdateWindowTitle()
+    {
+        if (App.Window is not MainWindow window)
+        {
+            return;
+        }
+
+        var workspace = App.Workspace;
+        var title = string.IsNullOrWhiteSpace(workspace?.Title) ? "fineQ" : workspace.Title;
+        if (workspace?.IsDirty == true)
+        {
+            title += " *";
+        }
+
+        window.SetTitle(title);
+    }
+
+    private void OnShowSettingsRequested(object? sender, EventArgs e)
+    {
+        var workspace = App.Workspace;
+        if (workspace is null)
+        {
+            return;
+        }
+
+        if (_settingsWindow is null)
+        {
+            var view = new SettingsView { DataContext = workspace };
+            _settingsWindow = new Window
+            {
+                Title = "fineQ Settings",
+                Content = view,
+            };
+
+            try
+            {
+                _settingsWindow.AppWindow.Resize(new SizeInt32(760, 700));
+            }
+            catch (Exception)
+            {
+                // A resize failure must not stop Settings from opening.
+            }
+
+            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        }
+
+        _settingsWindow.Activate();
+    }
+
+    /// <summary>
+    /// Cue Warnings is a snapshot built on every request, so a fixed cue
+    /// disappears without a separate refresh control.
+    /// </summary>
+    private async void OnShowWarningsRequested(object? sender, EventArgs e)
+    {
+        if (_warningsOpen || XamlRoot is null)
+        {
+            return;
+        }
+
+        var workspace = App.Workspace;
+        if (workspace is null)
+        {
+            return;
+        }
+
+        var entries = new List<string>();
+        foreach (var row in workspace.Cues)
+        {
+            if (!row.Cue.Broken && row.Cue.Warnings.Length == 0)
+            {
+                continue;
+            }
+
+            var issue = row.Cue.Broken
+                ? "Missing target or media"
+                : string.Join("; ", row.Cue.Warnings.Where(warning => !string.IsNullOrWhiteSpace(warning)));
+
+            entries.Add(row.Number + "  " + row.Name + "  " + issue);
+        }
+
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = entries.Count switch
+            {
+                0 => "No broken cues or configuration warnings.",
+                1 => "1 cue needs attention.",
+                _ => entries.Count + " cues need attention.",
+            },
+            Style = (Style)Application.Current.Resources["SubheadTextStyle"],
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        if (entries.Count > 0)
+        {
+            panel.Children.Add(new ListView
+            {
+                ItemsSource = entries,
+                MaxHeight = 360,
+                SelectionMode = ListViewSelectionMode.None,
+            });
+        }
+
+        var dialog = new ContentDialog
+        {
+            Title = "Cue Warnings",
+            Content = new ScrollViewer { Content = panel },
+            CloseButtonText = "Close",
+            XamlRoot = XamlRoot,
+        };
+
+        _warningsOpen = true;
+        try
+        {
+            await dialog.ShowAsync();
+        }
+        catch (Exception)
+        {
+            // A closing page or a second dialog can abort presentation. The
+            // warning list is informational; never surface a nested failure.
+        }
+        finally
+        {
+            _warningsOpen = false;
+        }
+    }
+
+    private void Notify([CallerMemberName] string? propertyName = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }

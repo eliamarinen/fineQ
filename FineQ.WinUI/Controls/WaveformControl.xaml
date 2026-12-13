@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="FineQ.Windows.Controls.WaveformControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:FineQ.Windows.Controls"
+    x:Name="Root"
+    MinHeight="96"
+    FontSize="12"
+    PointerMoved="Root_PointerMoved"
+    PointerReleased="Root_PointerReleased"
+    PointerCaptureLost="Root_PointerCaptureLost">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="TitleText"
+                Grid.Column="0"
+                Text="No audio file"
+                TextTrimming="CharacterEllipsis"
+                VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <TextBlock
+                    x:Name="SelectionText"
+                    Foreground="{ThemeResource TextSecondaryBrush}"
+                    Margin="0,0,10,0"
+                    FontFamily="{StaticResource MonoFontFamily}"
+                    VerticalAlignment="Center" />
+                <TextBlock
+                    x:Name="MetaText"
+                    Foreground="{ThemeResource TextSecondaryBrush}"
+                    TextTrimming="CharacterEllipsis"
+                    VerticalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+
+        <Border
+            Grid.Row="1"
+            Background="{ThemeResource SurfaceSunkenBrush}"
+            BorderBrush="{ThemeResource DividerBrush}"
+            BorderThickness="1"
+            CornerRadius="4">
+            <Grid>
+                <Canvas x:Name="Surface" Background="Transparent">
+                    <Path
+                        x:Name="WavePath"
+                        Stroke="{ThemeResource AccentBrush}"
+                        StrokeThickness="1.2"
+                        IsHitTestVisible="False" />
+                    <Rectangle
+                        x:Name="ShadeLeft"
+                        Fill="#33000000"
+                        Width="0"
+                        IsHitTestVisible="False" />
+                    <Rectangle
+                        x:Name="ShadeRight"
+                        Fill="#33000000"
+                        Width="0"
+                        IsHitTestVisible="False" />
+                    <controls:WaveformTrimHandle
+                        x:Name="StartHandle"
+                        Width="10"
+                        Background="{ThemeResource AccentBrush}"
+                        CornerRadius="2"
+                        PointerPressed="Handle_PointerPressed"
+                        ToolTipService.ToolTip="Drag to set the start time" />
+                    <controls:WaveformTrimHandle
+                        x:Name="EndHandle"
+                        Width="10"
+                        Background="{ThemeResource AccentBrush}"
+                        CornerRadius="2"
+                        PointerPressed="Handle_PointerPressed"
+                        ToolTipService.ToolTip="Drag to set the end time" />
+                </Canvas>
+                <TextBlock
+                    x:Name="StatusText"
+                    Foreground="{ThemeResource TextSecondaryBrush}"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap"
+                    Margin="16,0"
+                    IsHitTestVisible="False" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

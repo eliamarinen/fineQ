@@ -1,65 +1,160 @@
 # Building fineQ for Windows
 
-The Windows frontend is a WPF application on .NET 8 (`net8.0-windows`, `UseWPF`), with the
-root namespace `FineQ.Windows`. It links against the same `fineq-ffi` bridge as the macOS
-app through generated C# bindings.
+The Windows frontend is a **WinUI 3** application on .NET 10
+(`net10.0-windows10.0.26100.0`, `UseWinUI`), with the assembly name `FineQ` and the root
+namespace `FineQ_WinUI`. The project lives in [`FineQ.WinUI/`](https://github.com/eliamarinen/fineQ/tree/main/FineQ.WinUI)
+and links against the same `fineq-ffi` bridge as the macOS app through generated C#
+bindings.
+
+It is built as an **unpackaged** app (`WindowsPackageType=None`) with the Windows App SDK
+runtime shipped app-local (`WindowsAppSDKSelfContained=true`). There is no MSIX identity
+and no separate Windows App SDK runtime install: an installed copy only needs the files
+Velopack lays down. Velopack remains the installer and updater.
+
+The WPF frontend under [`apps/windows/`](https://github.com/eliamarinen/fineQ/tree/main/apps/windows)
+is kept as a **frozen reference** during the migration. It is not built or released any
+more, but it still owns the generated bindings, the UI-agnostic platform layer
+(`apps/windows/Platform/`) and the shared services (`apps/windows/Services/`) that the
+WinUI project compiles directly.
 
 ## Status
 
-The project scaffold, startup code and build scripts are checked in, but **they have not
-been compiled**. This repository was prepared on macOS, which has no .NET SDK, so no
-Windows build, restore or WPF compilation has been run. Treat Windows build verification as
-outstanding until it is produced on Windows hardware.
+The WinUI project, its unpackaged self-contained configuration and the shared core service
+are checked in. Building it on Windows needs the .NET 10 toolchain plus the MSVC and Windows
+SDK components listed below. The shell is still being ported: view models and platform
+services are moving into `FineQ.WinUI/`, while the cue list, inspector, transport bar and
+settings views and the Velopack startup hook are still being wired. Treat interactive
+parity as outstanding; see the [parity map](windows-parity.md) for the per-surface status.
 
 ## Prerequisites (Windows)
 
-- Windows 10/11 x64.
-- .NET 8 SDK (`dotnet --version` reports 8.x).
-- Visual Studio 2022 Build Tools (or VS 2022) with the **.NET desktop development**
-  workload: MSVC C++ toolchain and the Windows 10/11 SDK are needed to link the Rust DLL.
-- Rust stable with the `x86_64-pc-windows-msvc` target (`rustup target add
-  x86_64-pc-windows-msvc`).
-- `uniffi-bindgen-cs` **0.12.1** (UniFFI 0.32.2), which must match the generated bindings
-  already in `apps/windows/bindings`. Put `uniffi-bindgen-cs.exe` in `.tools\bin`, add it to
+- Windows 10 1809 or later / Windows 11, x64.
+- .NET 10 SDK (`dotnet --version` reports 10.x). The project targets `net10.0-windows`.
+- Visual Studio 2022 or the Build Tools with the **.NET desktop development** and
+  **Desktop development with C++** workloads: the MSVC toolchain and the Windows 10/11 SDK
+  are needed to link the Rust DLL.
+- Rust stable with the `x86_64-pc-windows-msvc` target
+  (`rustup target add x86_64-pc-windows-msvc`).
+- `uniffi-bindgen-cs` **0.12.1** (UniFFI 0.32.2), which must match the `uniffi 0.32.2`
+  dependency in `Cargo.toml`. Put `uniffi-bindgen-cs.exe` in `.tools\bin`, add it to
   `PATH`, or point `UNIFFI_BINDGEN_CS` at it.
+- Optional: the [WinApp CLI](https://github.com/microsoft/WinAppCli)
+  (`winget install Microsoft.winappcli --source winget`) for `winapp ui inspect`,
+  screenshots and UI driving against the running unpackaged app.
 
-## Build
+## Native bridge
 
-From the repository root:
+Two artifacts must exist before the app can start:
 
-```powershell
-pwsh apps/windows/scripts/build-windows.ps1
-```
+1. `fineq_ffi.dll`, the Rust cdylib built for `x86_64-pc-windows-msvc`.
+2. `apps/windows/bindings/fineq_ffi.cs`, the UniFFI-generated C# bindings for that DLL.
 
-The script:
+The WinUI project does not keep its own copy of the bindings. `FineQ.WinUI.csproj` links
+`..\apps\windows\bindings\fineq_ffi.cs`, so the binding file generated for the WPF
+reference app is also the binding file used by the WinUI app. Regenerating it changes both,
+which is why the reference app stays on the tree until the port is finished.
 
-1. Checks for `cargo` and `dotnet`, and installs `x86_64-pc-windows-msvc` through `rustup`
-   when needed.
-2. Runs `cargo build --locked --release -p fineq-ffi --target x86_64-pc-windows-msvc`.
-3. Regenerates `apps/windows/bindings` from
-   `target\x86_64-pc-windows-msvc\release\fineq_ffi.dll`.
-4. Runs `dotnet build apps\windows\FineQ.csproj -c Release`, or `dotnet publish` when
-   `-Publish` is provided.
-5. Copies `fineq_ffi.dll` next to `FineQ.exe` in
-   `apps\windows\bin\Release\net8.0-windows\` (build mode) or `apps\windows\publish\`
-   (publish mode).
+The project reads the MSBuild property `FineqNativeLibrary` to locate the built DLL. CI
+passes an absolute path. If the property is empty, the build still succeeds but you must
+copy the DLL by hand.
 
-Equivalent manual steps:
+`fineq_ffi.dll` **must** sit beside `FineQ.exe`: the bindings load it by name at runtime,
+and a missing DLL produces an app that installs but never starts. `fineq_ffi.dll` is an
+MSVC cdylib, so it also needs `VCRUNTIME140.dll`. Velopack's `vcredist143-x64` framework
+installs the VC++ redistributable with the app; the project folder carries a local copy of
+`VCRUNTIME140.dll` for running straight from `bin/`.
+
+## Build and run locally
+
+From the repository root, in an **x64** shell (the project defaults `RuntimeIdentifier` to
+the current process architecture):
 
 ```powershell
 cargo build --locked --release -p fineq-ffi --target x86_64-pc-windows-msvc
+
 uniffi-bindgen-cs --library --no-format -o apps/windows/bindings `
     target/x86_64-pc-windows-msvc/release/fineq_ffi.dll
-dotnet build apps/windows/FineQ.csproj -c Release
-Copy-Item target/x86_64-pc-windows-msvc/release/fineq_ffi.dll `
-    apps/windows/bin/Release/net8.0-windows/ -Force
+
+dotnet build FineQ.WinUI/FineQ.WinUI.csproj -c Debug -p:Platform=x64
+
+$native = (Resolve-Path target/x86_64-pc-windows-msvc/release/fineq_ffi.dll)
+dotnet run --project FineQ.WinUI/FineQ.WinUI.csproj --property:FineqNativeLibrary=$native
 ```
 
-For release packaging, use `./apps/windows/scripts/build-windows.ps1 -Publish -Version 0.1.0`
-or add `-Pack` to run `vpk pack` and produce Velopack update artifacts. See
-[Windows release](windows-release.md).
+`winapp run . --detach --json` is the WinApp CLI path for a **packaged** WinUI app: it
+registers a debug MSIX identity and launches the app through it. This project is
+unpackaged on purpose, matching the Velopack deployment, so use `dotnet run` (or the
+published `FineQ.exe`) to start it. The WinApp CLI is still useful against that process:
 
-`fineq_ffi.dll` **must** sit beside `FineQ.exe`; the bindings load it by name at runtime.
+```powershell
+winapp ui inspect -a FineQ --interactive
+winapp ui screenshot -a FineQ -o screenshot.png
+```
+
+## Publish
+
+The publish output is what Velopack packs, so it must contain `FineQ.exe`,
+`fineq_ffi.dll`, the app-local Windows App SDK files and the bundled .NET runtime:
+
+```powershell
+dotnet publish FineQ.WinUI/FineQ.WinUI.csproj `
+    -c Release `
+    -p:Platform=x64 `
+    --self-contained true `
+    -p:WindowsAppSDKSelfContained=true `
+    -p:FineqNativeLibrary="<repo>\target\x86_64-pc-windows-msvc\release\fineq_ffi.dll" `
+    -p:Version=0.1.0 `
+    -o FineQ.WinUI/publish
+
+Copy-Item target/x86_64-pc-windows-msvc/release/fineq_ffi.dll FineQ.WinUI/publish/ -Force
+```
+
+Then pack and upload, exactly as the release workflow does:
+
+```powershell
+dotnet tool install --global vpk --version 1.2.161
+
+vpk pack --packId FineQ --packVersion 0.1.0 --packDir FineQ.WinUI/publish `
+    --mainExe FineQ.exe --framework vcredist143-x64 --channel win `
+    --outputDir FineQ.WinUI/Releases
+```
+
+`PublishSingleFile` stays **off**: Velopack and the native DLL need loose files, and the
+Windows App SDK runtime is deployed as a set of files beside the exe. See
+[Windows release](windows-release.md) for the full pipeline, versioning and update flow.
+
+## Startup composition
+
+`FineQ.WinUI/App.xaml.cs` is the composition root for the WinUI app:
+
+1. `App` derives from `Microsoft.UI.Xaml.Application`; `OnLaunched` creates `MainWindow`,
+   captures `DispatcherQueue` and activates the window.
+2. `App.Window`, `App.DispatcherQueue` and `App.WindowHandle` expose the window, the UI
+   thread dispatcher and the HWND that WinRT interop (file pickers, `DataTransferManager`)
+   needs through `InitializeWithWindow`. UI updates from the core's callbacks must be
+   marshalled through `App.DispatcherQueue`.
+3. The engine is reached through `FineQ.Windows.Services.FineQCoreService`, compiled from
+   `apps/windows/Services/FineQCoreService.cs`. It owns `Core.Live(sink)`, calls
+   `sink.AttachCore(_core)` so voice completions, meters and device reports reach the
+   engine, and disposes the sink **before** the core.
+4. `WindowsOutputSink.ConfigureOscListener(...)` seeds the OSC loopback guard at startup;
+   the view model must call it again whenever the operator changes OSC settings.
+5. Velopack must run before any WinUI type is touched. The project defines
+   `DISABLE_XAML_GENERATED_MAIN` so the app supplies its own entry point, which calls
+   `VelopackApp.Build().Run()` and then starts the WinUI application. Without that
+   ordering Velopack cannot handle install and update hooks.
+
+### Integration assumptions
+
+These follow from the shared contract and the WPF reference, and are not enforced by a
+WinUI compiler:
+
+- `WindowsOutputSink()` has a public/internal parameterless constructor and implements
+  `uniffi.fineq_ffi.OutputSink.Enqueue(OutputEvent)` by queueing work.
+- Generated binding types are `internal`. Any public app type that exposes them must be
+  `internal` as well, or the build reports inconsistent accessibility.
+- Ownership of `Core` stays with `FineQCoreService` / `App`. Views and view models must not
+  dispose it independently; `Core.Dispose` is idempotent.
 
 ## Regenerating bindings on macOS
 
@@ -71,49 +166,15 @@ apps/windows/scripts/generate-bindings.sh
 ```
 
 The script runs `.tools/bin/uniffi-bindgen-cs --library --no-format -o
-apps/windows/bindings target/release/libfineq_ffi.dylib` from the repository root.
-
-## Startup composition
-
-`App.xaml.cs` is the only composition root:
-
-1. Creates `FineQ.Windows.Platform.WindowsOutputSink`.
-2. Creates the live engine with `uniffi.fineq_ffi.Core.Live(sink)`.
-3. Calls `sink.AttachCore(core)` so voice completions, meters and device reports can reach
-   the engine; without it a finished voice never clears its running state.
-4. Seeds the OSC loopback guard with `sink.ConfigureOscListener(snapshot.OscEnabled,
-   snapshot.OscListenPort)` and calls `sink.ReportDevices()`.
-5. Creates `FineQ.Windows.ViewModels.WorkspaceViewModel` and assigns it to
-   `FineQ.Windows.Views.MainWindow.DataContext`, shows the window and calls
-   `StartPolling()`.
-6. On exit, stops and disposes the view model, disposes the sink, then disposes the core.
-   Sink workers are stopped **before** the core they call back into is freed. Dispatcher,
-   AppDomain and unobserved-task exceptions are reported and shutdown is explicit.
-
-`App` only seeds the startup OSC listener state. The view model must call
-`sink.ConfigureOscListener(...)` again when the operator changes OSC settings; otherwise the
-loopback guard keeps the values captured at startup.
-
-### Integration assumptions
-
-These follow from the shared contract but are not yet enforced by a compiler here:
-
-- `WindowsOutputSink()` has a public/internal parameterless constructor and implements
-  `uniffi.fineq_ffi.OutputSink.Enqueue(OutputEvent)` by queueing work.
-- `WorkspaceViewModel(Core core, WindowsOutputSink sink)` is the constructor signature used
-  by `App.xaml.cs`.
-- `MainWindow()` has a parameterless constructor and inherits/binds through `DataContext`.
-- Generated binding types are `internal`. Any public app type that exposes them (e.g.
-  `WorkspaceViewModel.Core`) must be `internal` as well, or the build will report
-  inconsistent accessibility.
-- The workspace view model must not dispose the core independently of `App`; `Core.Dispose`
-  is idempotent, but ownership stays with the application.
-
-If the ViewModels or Platform agents choose different constructor shapes, update the small
-composition block in `App.xaml.cs` (and this document) rather than adding adapters.
+apps/windows/bindings target/release/libfineq_ffi.dylib` from the repository root. The
+Windows DLL and the macOS dylib expose the same FFI surface, so either build can regenerate
+the C# file.
 
 ## Package dependencies
 
-`NAudio 2.2.1` supplies WASAPI playback, device enumeration and MIDI output for
-`FineQ.Windows.Platform`. `Velopack 1.2.161` supplies installer packaging and in-app
-updates for the WPF app. No other NuGet packages are added by the application shell.
+`FineQ.WinUI.csproj` references `Microsoft.WindowsAppSDK 2.7.2` (WinUI 3 and the app-local
+runtime), `Microsoft.Windows.SDK.BuildTools` and
+`Microsoft.Windows.SDK.BuildTools.WinApp` (WinApp CLI support), `CommunityToolkit.Mvvm
+8.4.2`, `NAudio 2.2.1` for WASAPI playback, device enumeration and MIDI output,
+`WinUI.TableView 1.5.2` for the cue list control and `Velopack 1.2.161` for installer
+packaging and in-app updates.

@@ -2,7 +2,7 @@
 
 fineQ is a native macOS show-control application inspired by QLab. Cue modeling,
 transport, persistence, audio, OSC and MIDI live in a Rust core, and the macOS interface
-is SwiftUI generated through UniFFI bindings. A native Windows WPF frontend is being
+is SwiftUI generated through UniFFI bindings. A native Windows WinUI 3 frontend is being
 built against the same core.
 
 !!! warning "On a Mac, QLab is still the safer choice"
@@ -19,8 +19,9 @@ built against the same core.
 - Batch audio import, playlist groups, fades, triggers, remappable keyboard shortcuts and
   portable `.fineq` show bundles.
 - Real audio playback through AVFoundation, CoreMIDI input/output and UDP OSC.
-- Windows frontend: a WPF frontend in source form against the same Rust core, **not yet
-  compiled or published**. See the [parity map](windows-parity.md) for an honest status.
+- Windows frontend: a native WinUI 3 app in `FineQ.WinUI/` (.NET 10, unpackaged, Velopack
+  installer), still being ported from the frozen WPF reference and **not yet published**.
+  See the [parity map](windows-parity.md) for an honest status.
 
 ## What fineQ does
 

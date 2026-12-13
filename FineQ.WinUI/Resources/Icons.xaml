@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    fineQ WinUI - Icons.xaml
+
+    Segoe MDL2 Assets glyph resources. Every glyph is a plain string, so a
+    TextBlock or FontIcon can consume it directly:
+
+        <TextBlock Style="{StaticResource GlyphTextStyle}"
+                   Text="{StaticResource IconTransportStart}" />
+
+    The cue-row view model exposes StatusGlyph and ContinueGlyph itself; these
+    resources cover the application chrome and the one-click transport-cue
+    toolbox (AddTransportCueCommand). Binary plus/minus glyphs are avoided
+    because Segoe MDL2 has no stable code points for them.
+
+    Transport action mapping (mirrors macOS TransportCueActions.swift)
+    ==================================================================
+    start    IconTransportStart    E768  Play
+    stop     IconTransportStop     E71A  Stop
+    pause    IconTransportPause    E769  Pause
+    load     IconTransportLoad     E958  StorageOptical (disc / loaded cue)
+    reset    IconTransportReset    E7A7  Undo (counter-clockwise)
+    goTo     IconTransportGoTo     E8AD  Go
+    arm      IconTransportArm      EA18  Shield
+    disarm   IconTransportDisarm   E711  Cancel
+    devamp   IconTransportDevamp   E74F  Mute
+    target   IconTransportTarget   EB44  Radar
+    control  IconTransportControl  E8AB  Switch
+
+    Code points are from Microsoft's "Segoe MDL2 Assets icons" chart. The font
+    ships with Windows 10 1507 and later, so no Segoe Fluent-only glyphs are
+    used here.
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <FontFamily x:Key="SegoeMdl2FontFamily">Segoe MDL2 Assets</FontFamily>
+    <!-- Semantic alias consumed by the shared WinUI views. -->
+    <FontFamily x:Key="GlyphFontFamily">Segoe MDL2 Assets</FontFamily>
+
+    <!--
+        Composed fineQ mark for in-app branding (Welcome pane, launch surface,
+        About). The executable icon is wired separately with ApplicationIcon.
+    -->
+    <BitmapImage x:Key="FineQAppIconImage"
+                 UriSource="ms-appx:///Assets/Square150x150Logo.scale-200.png" />
+
+    <!-- =====================================================================
+         Transport cue actions (ControlActionDto)
+         ===================================================================== -->
+    <x:String x:Key="IconTransportStart">&#xE768;</x:String>
+    <x:String x:Key="IconTransportStop">&#xE71A;</x:String>
+    <x:String x:Key="IconTransportPause">&#xE769;</x:String>
+    <x:String x:Key="IconTransportLoad">&#xE958;</x:String>
+    <x:String x:Key="IconTransportReset">&#xE7A7;</x:String>
+    <x:String x:Key="IconTransportGoTo">&#xE8AD;</x:String>
+    <x:String x:Key="IconTransportArm">&#xEA18;</x:String>
+    <x:String x:Key="IconTransportDisarm">&#xE711;</x:String>
+    <x:String x:Key="IconTransportDevamp">&#xE74F;</x:String>
+    <x:String x:Key="IconTransportTarget">&#xEB44;</x:String>
+    <x:String x:Key="IconTransportControl">&#xE8AB;</x:String>
+
+    <!-- =====================================================================
+         Application chrome
+         ===================================================================== -->
+    <x:String x:Key="IconAdd">&#xE710;</x:String>
+    <x:String x:Key="IconNew">&#xE710;</x:String>
+    <x:String x:Key="IconOpen">&#xE8E5;</x:String>
+    <x:String x:Key="IconBrowse">&#xE8B7;</x:String>
+    <x:String x:Key="IconSave">&#xE74E;</x:String>
+    <x:String x:Key="IconRecent">&#xE823;</x:String>
+    <x:String x:Key="IconDocument">&#xE8A5;</x:String>
+    <x:String x:Key="IconFolder">&#xE8B7;</x:String>
+    <x:String x:Key="IconFolderOpen">&#xE838;</x:String>
+    <x:String x:Key="IconEdit">&#xE70F;</x:String>
+    <x:String x:Key="IconDelete">&#xE74D;</x:String>
+    <x:String x:Key="IconSettings">&#xE713;</x:String>
+    <x:String x:Key="IconSearch">&#xE721;</x:String>
+    <x:String x:Key="IconMore">&#xE712;</x:String>
+    <x:String x:Key="IconRefresh">&#xE72C;</x:String>
+    <x:String x:Key="IconSync">&#xE895;</x:String>
+    <x:String x:Key="IconUndo">&#xE7A7;</x:String>
+    <x:String x:Key="IconRedo">&#xE7A6;</x:String>
+    <x:String x:Key="IconClose">&#xE711;</x:String>
+    <x:String x:Key="IconCheck">&#xE73E;</x:String>
+    <x:String x:Key="IconFlag">&#xE7C1;</x:String>
+    <x:String x:Key="IconLock">&#xE72E;</x:String>
+    <x:String x:Key="IconUnlock">&#xE785;</x:String>
+    <x:String x:Key="IconInfo">&#xE946;</x:String>
+    <x:String x:Key="IconHelp">&#xE897;</x:String>
+    <x:String x:Key="IconSort">&#xE8CB;</x:String>
+    <x:String x:Key="IconHistory">&#xE81C;</x:String>
+    <x:String x:Key="IconStopwatch">&#xE916;</x:String>
+    <x:String x:Key="IconKeyboard">&#xE765;</x:String>
+    <x:String x:Key="IconInspector">&#xE90C;</x:String>
+    <x:String x:Key="IconOutput">&#xE7F4;</x:String>
+    <x:String x:Key="IconMidi">&#xE90B;</x:String>
+    <x:String x:Key="IconNetwork">&#xE968;</x:String>
+
+    <x:String x:Key="IconChevronDown">&#xE70D;</x:String>
+    <x:String x:Key="IconChevronUp">&#xE70E;</x:String>
+    <x:String x:Key="IconChevronLeft">&#xE76B;</x:String>
+    <x:String x:Key="IconChevronRight">&#xE76C;</x:String>
+
+    <!-- =====================================================================
+         Warnings, errors and show mode
+         ===================================================================== -->
+    <x:String x:Key="IconWarning">&#xE7BA;</x:String>
+    <x:String x:Key="IconWarningSolid">&#xEA84;</x:String>
+    <x:String x:Key="IconError">&#xE783;</x:String>
+    <x:String x:Key="IconErrorBadge">&#xEA39;</x:String>
+    <x:String x:Key="IconSuccess">&#xE930;</x:String>
+    <x:String x:Key="IconView">&#xE890;</x:String>
+    <x:String x:Key="IconShowMode">&#xE890;</x:String>
+
+    <!-- =====================================================================
+         Audio / transport status
+         ===================================================================== -->
+    <x:String x:Key="IconAudition">&#xE7F6;</x:String>
+    <x:String x:Key="IconHeadphone">&#xE7F6;</x:String>
+    <x:String x:Key="IconVolume">&#xE767;</x:String>
+    <x:String x:Key="IconMute">&#xE74F;</x:String>
+    <x:String x:Key="IconStatusStandby">&#xE72A;</x:String>
+    <x:String x:Key="IconStatusRunning">&#xE768;</x:String>
+    <x:String x:Key="IconStatusPaused">&#xE769;</x:String>
+    <x:String x:Key="IconStatusLoaded">&#xE958;</x:String>
+    <x:String x:Key="IconStatusAudition">&#xE7F6;</x:String>
+    <x:String x:Key="IconStatusBroken">&#xE7BA;</x:String>
+
+    <!-- =====================================================================
+         Cue kinds (KindDto)
+         ===================================================================== -->
+    <x:String x:Key="IconKindAudio">&#xE8D6;</x:String>
+    <x:String x:Key="IconKindFade">&#xE9E9;</x:String>
+    <x:String x:Key="IconKindGroup">&#xE8B7;</x:String>
+    <x:String x:Key="IconKindWait">&#xE916;</x:String>
+    <x:String x:Key="IconKindControl">&#xE8AB;</x:String>
+    <x:String x:Key="IconKindNetwork">&#xE968;</x:String>
+    <x:String x:Key="IconKindMidi">&#xE90B;</x:String>
+    <x:String x:Key="IconKindMemo">&#xE77C;</x:String>
+
+    <!-- =====================================================================
+         Glyph text styles
+         Foreground is intentionally not set: glyphs inherit the surrounding
+         control's foreground so disabled/hover/accent states stay consistent.
+         ===================================================================== -->
+    <Style x:Key="GlyphTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource GlyphFontFamily}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style x:Key="GlyphSmallTextStyle" TargetType="TextBlock" BasedOn="{StaticResource GlyphTextStyle}">
+        <Setter Property="FontSize" Value="11" />
+    </Style>
+
+    <Style x:Key="GlyphLargeTextStyle" TargetType="TextBlock" BasedOn="{StaticResource GlyphTextStyle}">
+        <Setter Property="FontSize" Value="20" />
+    </Style>
+
+</ResourceDictionary>

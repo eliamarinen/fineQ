@@ -1,15 +1,25 @@
 # Windows parity map
 
-This document maps the macOS fineQ frontend (`apps/macos/`) to the Windows WPF
-frontend (`apps/windows/`) and records what is implemented, planned or blocked.
+This document maps the macOS fineQ frontend (`apps/macos/`) to the Windows frontend and
+records what is implemented, planned or blocked.
 
-It is a **status report, not a promise**. The Windows app is written on macOS, where
-there is no .NET SDK, no WPF runtime, no Windows audio device and no QLab. Nothing in
-this document is a substitute for compiling and running the app on Windows.
+The Windows frontend being ported is **WinUI 3** ([`FineQ.WinUI/`](https://github.com/eliamarinen/fineQ/tree/main/FineQ.WinUI),
+.NET 10, unpackaged, Windows App SDK shipped app-local). The WPF app under `apps/windows/`
+is the **frozen reference** during the migration: it still owns the generated bindings, the
+UI-agnostic platform layer and the shared services that the WinUI project compiles
+directly, and it is where each surface was first implemented.
 
-- Last reviewed: 2026-12-13, against the Windows source tree at that revision.
+It is a **status report, not a promise**. The WPF reference was written on macOS, where
+there is no .NET SDK, no Windows runtime, no Windows audio device and no QLab. The WinUI
+project takes the same contract into a supported Windows toolchain, but its shell is still
+being assembled and the cue surfaces are only partly ported. Nothing in this document is a
+substitute for compiling and running the app on Windows.
+
+- Last reviewed: 2026-12-13, against the Windows reference tree at that revision.
   The tree is being written in parallel, so `bash apps/windows/tests/verify-port.sh`
-  is the authoritative check for what exists now.
+  is the authoritative check for what exists in the reference today.
+- WinUI project: [`FineQ.WinUI/FineQ.WinUI.csproj`](https://github.com/eliamarinen/fineQ/blob/main/FineQ.WinUI/FineQ.WinUI.csproj),
+  with build and packaging notes in [`FineQ.WinUI/README.md`](https://github.com/eliamarinen/fineQ/blob/main/FineQ.WinUI/README.md).
 - Source of truth for the Windows public surface: [`apps/windows/CONTRACT.md`](https://github.com/eliamarinen/fineQ/blob/main/apps/windows/CONTRACT.md).
 - Static checks: [`apps/windows/tests/verify-port.sh`](https://github.com/eliamarinen/fineQ/blob/main/apps/windows/tests/verify-port.sh).
 - Runtime smoke test (compile on Windows): [`apps/windows/tests/SmokeTests.cs`](https://github.com/eliamarinen/fineQ/blob/main/apps/windows/tests/SmokeTests.cs).
@@ -25,7 +35,20 @@ this document is a substitute for compiling and running the app on Windows.
 | **N/A** | macOS-specific concept with no Windows equivalent. |
 
 Windows paths below are the locations named by `CONTRACT.md` and
-`apps/windows/README.md`. If a path does not exist yet, the status is **Planned**.
+`apps/windows/README.md` in the reference tree. The WinUI port keeps the same public
+surface but lives under `FineQ.WinUI/`. If a path does not exist yet, the status is
+**Planned**.
+
+## Frontend migration
+
+| Concern | Now | Status |
+| --- | --- | --- |
+| Shell | WinUI 3 `FineQ.WinUI/App.xaml.cs`, `MainWindow.xaml`, `MainPage.xaml` | **In progress**: window, title bar and icon exist; cue surfaces still being ported |
+| Generated bindings | `apps/windows/bindings/fineq_ffi.cs`, linked by both projects | **Shared** unchanged |
+| Platform layer | `apps/windows/Platform/*.cs`, linked into `FineQ.WinUI` | **Shared** unchanged, no WPF dependency |
+| Services | `FineQCoreService`, `AppLog`, `CrashReporter`, `RecentShows` from `apps/windows/Services/`, linked into `FineQ.WinUI` | **Shared** unchanged |
+| Views, view models, keyboard dispatch | WPF `apps/windows/Views`, `ViewModels`, `MainWindow` key handling | **Frozen reference**; the WinUI port re-authors the XAML and uses `KeyboardAccelerator` and WinRT pickers/drag-drop. View models and key chord types are already moving into `FineQ.WinUI/` |
+| Installer and updater | Velopack, unpackaged, app-local Windows App SDK | **Target** for the WinUI app; see [Windows release](windows-release.md) |
 
 ## Architecture at a glance
 
@@ -33,11 +56,11 @@ Windows paths below are the locations named by `CONTRACT.md` and
 | --- | --- | --- | --- |
 | Cue model, transport, groups, undo, persistence | `crates/fineq-*` via `Core` | same Rust crates via `uniffi.fineq_ffi` | **Core** |
 | Generated bindings | `target/macos/bindings/fineq_ffi.swift` | `apps/windows/bindings/fineq_ffi.cs` | **Core** (generated; not compiled here) |
-| Application shell | SwiftUI `FineQApp.swift` | WPF `App.xaml`, `App.xaml.cs`, `Views/MainWindow.xaml` | **Partial** (all contract views now have source; never compiled, `InspectorView` is new) |
-| Workspace state and commands | `ShowWorkspace`, `RunningModel` | `ViewModels/WorkspaceViewModel.cs`, `ViewModels/CueRowViewModel.cs` | **Partial** (source present, never compiled) |
-| Output | `ShowOutput` (AVFoundation/CoreMIDI/Network) | `Platform/WindowsOutputSink.cs`, `AudioOutput.cs`, `MidiOutput.cs`, `OscOutput.cs` | **Partial** (NAudio/WinMM source present; no hardware run) |
+| Application shell | SwiftUI `FineQApp.swift` | WinUI 3 `FineQ.WinUI/App.xaml.cs`, `MainWindow.xaml`, `MainPage.xaml`, `Views/` (WPF reference: `apps/windows/Views/MainWindow.xaml`) | **In progress** (WinUI views and view models are being ported; the WPF reference has source for every contract view) |
+| Workspace state and commands | `ShowWorkspace`, `RunningModel` | `ViewModels/WorkspaceViewModel.cs`, `ViewModels/CueRowViewModel.cs` (reference) | **Partial** (source present in the reference, never compiled there; not yet re-hosted in WinUI) |
+| Output | `ShowOutput` (AVFoundation/CoreMIDI/Network) | `Platform/WindowsOutputSink.cs`, `AudioOutput.cs`, `MidiOutput.cs`, `OscOutput.cs` (shared into `FineQ.WinUI`) | **Partial** (NAudio/WinMM source present; no hardware run) |
 | Input | `ShowInput` (UDP OSC + CoreMIDI) | `Services/OscInput.cs`, `Services/MidiInput.cs` | **Planned** (no listener source yet; `Core.HandleOscPacket` is unused) |
-| Remappable shortcuts | `KeyboardBindings.swift` | `Services/KeyboardBindings.cs` | **Partial** (store, settings UI and `MainWindow` key dispatch; several commands still unimplemented) |
+| Remappable shortcuts | `KeyboardBindings.swift` | `Services/KeyboardBindings.cs` | **Partial** (store and reference UI; WinUI key dispatch not written, several commands still unimplemented) |
 | Settings | `ShowSettings.swift` | `Views/SettingsView.xaml`, `Views/KeyboardSettingsView.xaml` | **Partial** (source present; MIDI hooks fall back to reflection) |
 | Show files (.fineq) | UTType package | folder/package path handled by core | **Core** model; Windows pickers/recent list **Partial**; shell association **Planned** |
 
@@ -127,6 +150,10 @@ contract before relying on them:
 
 ## Cue editor parity
 
+The "Windows target" names in this section and the next are the WPF reference views. The
+WinUI port keeps the same view-model contract but re-authors the XAML, so treat a
+reference view's status as "model and behaviour defined, UI to be ported".
+
 | macOS page (by kind) | Contents | Windows target | Status |
 | --- | --- | --- | --- |
 | Basics (all) | number, duration, pre/post wait, continue, name, target, notes, color, flags, armed, auto-load, skip-if-disarmed | `CueEditorView` Basics | **Partial** (source present; Inspector host missing) |
@@ -158,7 +185,7 @@ stop & restart, devamp, plus play next/previous for Playlist groups.
 | Tree/depth indentation for groups | `CueDto.Depth`/`ParentId` | **Partial** (depth-to-margin converter) |
 | Selection + playhead locking | `SelectedCue`, `SetStandbyCommand` | **Partial** |
 | Context menu (start/pause/stop, edit/duplicate, standby, load/reset, move, delete) | `CueListView` context menu | **Partial**; go-to/missing-target actions incomplete |
-| Drag/drop audio onto list or Group row | `ImportFiles`, WPF drag/drop | **Partial**; OLE drop differs from SwiftUI, unverified |
+| Drag/drop audio onto list or Group row | `ImportFiles`, drag/drop in the WPF reference | **Partial** in the reference; the WinUI port needs WinRT `DataPackageView` handling instead |
 | Double-click names the cue | `EditingCue` | **Partial** |
 | Text size small/medium/large, elapsed/remaining toggle | settings/preferences | **Planned** (not in contract) |
 | Active Cues popover with per-row pause/resume/stop and progress | `ActiveCuesView` (or TransportBar popover) | **Planned** |
@@ -176,7 +203,7 @@ stop & restart, devamp, plus play next/previous for Playlist groups.
 | Drop classification: show / audio / unsupported | `Services/FileImportService.Classify` | **Partial** (source present; smoke-tested on Windows) |
 | Batch audio import as one undo step | `Core.AddAudioCuesIn`, `ImportFiles` | **Core** edit; UI **Partial** |
 | Import into a Group row as children | `AddAudioCuesIn(parentId, …)` | **Core** edit; UI **Partial** |
-| Finder/Dock “Open With” de-duplication | WPF command-line/open event handling | **Blocked** until a Windows shell integration exists |
+| Finder/Dock “Open With” de-duplication | command-line/open handling in the WPF reference; WinUI needs app activation | **Blocked** until a Windows shell integration exists |
 | Show Mode remembered across launches | settings persistence | **Planned** |
 | Recovery notice banner | `Snapshot.RecoveryNotice` | **Core** state; UI **Planned** |
 | Engine fault state | `Snapshot.EngineFaulted` | **Core** state; UI **Planned** |
@@ -203,10 +230,13 @@ stop & restart, devamp, plus play next/previous for Playlist groups.
 
 macOS stores a physical key code plus shortcut modifiers and persists JSON in
 `UserDefaults`. Windows cannot reuse key codes: `Services/KeyboardBindings.cs` stores
-a WPF `Key` plus `ModifierKeys` as JSON in `%AppData%\fineQ\keyboard-bindings.json`,
-with the Windows-key modifier reserved for the shell. The store, reserved-chord list,
-settings UI and the `MainWindow` key monitor exist; several command cases still
-return `false` (see the integration gaps), and none of this has been run on Windows.
+a key plus modifiers as JSON in `%AppData%\fineQ\keyboard-bindings.json`, with the
+Windows-key modifier reserved for the shell. That store is UI-agnostic and is linked into
+`FineQ.WinUI`; the reference app binds WPF `Key`/`ModifierKeys`, while a WinUI port binds
+`Windows.System.VirtualKey`/`VirtualKeyModifiers`, so the persisted names need a mapping
+on the WinUI side. The store, reserved-chord list, reference settings UI and the reference
+`MainWindow` key monitor exist; several command cases still return `false` (see the
+integration gaps), and none of this has been run on Windows.
 
 The macOS default set (all 35 commands) and its Windows mapping:
 
@@ -269,10 +299,13 @@ declarations exist, not that the mapping is usable.
    The contract targets one `MainWindow` hosting `WelcomeView`, `TransportBar`,
    `CueListView` and `InspectorView`. That is an intentional layout difference.
 2. **Menus and shortcuts.** macOS menu key equivalents reflect remapped bindings.
-   WPF must update `InputBindings`/`InputGestureText` from the same store. Implicit
-   Alt mnemonics and AccessKeys can collide with operator bindings.
+   The Windows UI must rebuild its `MenuBar` items and `KeyboardAccelerator`
+   descriptions from the same store. Implicit Alt mnemonics and access keys can collide
+   with operator bindings.
 3. **Dialogs and drag/drop.** `NSOpenPanel`/`NSSavePanel` and SwiftUI
-   `dropDestination` become WPF `OpenFileDialog`/`SaveFileDialog` and OLE drag/drop.
+   `dropDestination` become WinRT `FileOpenPicker`/`FileSavePicker` (called with
+   `InitializeWithWindow` and the app HWND) and WinRT drag/drop. The WPF reference used
+   `OpenFileDialog`/`SaveFileDialog` and OLE drag/drop.
 4. **Show files.** `.fineq` is a package/folder. Windows Explorer association,
    “Open With”, and directory packages behave differently; the core path API is the
    only guaranteed part.
@@ -283,8 +316,8 @@ declarations exist, not that the mapping is usable.
    choosing the system default.
 7. **Panic/GO timing.** The core owns double-GO and key-up rules. The Windows UI
    must not implement its own debounce that masks `Snapshot.GoBlocked`.
-8. **Accessibility.** macOS labels/hints are not automatically reproduced by WPF;
-   AutomationProperties need to be added deliberately.
+8. **Accessibility.** macOS labels/hints are not automatically reproduced by WinUI;
+   `AutomationProperties` need to be added deliberately.
 9. **Undo scope.** Batch audio import and regular edits are one undo step in the
    core. Windows must call the batch APIs (`AddAudioCues`, `AddAudioCuesIn`) rather
    than looping over `AddCue`.
@@ -293,10 +326,12 @@ declarations exist, not that the mapping is usable.
 
 Recorded honestly, because a green static check is easy to misread:
 
-- No `dotnet`/WPF compile on macOS. The project, XAML, bindings and smoke test have
-  never been compiled in this environment.
-- No Windows runtime: no actual window layout, binding failures, focus behavior,
-  keyboard layout, IME, drag/drop, dialogs, DPI or accessibility.
+- The WPF reference was written on macOS, where there was no `dotnet` or Windows runtime:
+  its XAML, bindings and smoke test were never compiled there.
+- The WinUI app has not been exercised against a show, an audio device or a MIDI port yet.
+- No Windows runtime verification of the reference either: no actual window layout,
+  binding failures, focus behavior, keyboard layout, IME, drag/drop, dialogs, DPI or
+  accessibility.
 - No audio device, WinMM/WASAPI session, MIDI port or OSC socket. Playback, preserve
   pitch, metering, device routing and messages are all untested.
 - No QLab. “QLab parity” means parity with fineQ's macOS behavior, not with QLab
@@ -312,7 +347,8 @@ Recorded honestly, because a green static check is easy to misread:
 
 ## Static verification
 
-Run from the repository root:
+Run from the repository root. The script targets the WPF reference tree; it is not a
+WinUI build or a check of `FineQ.WinUI/`.
 
 ```sh
 bash apps/windows/tests/verify-port.sh
@@ -323,8 +359,8 @@ The script checks:
 
 1. `bindings/fineq_ffi.cs` exists and declares the types used by the app,
    including `Core.Live(OutputSink)`.
-2. a WPF `-windows` project and `App.xaml`/`App.xaml.cs` exist, and no project
-   references the macOS tree or Swift tooling;
+2. a `-windows` project and `App.xaml`/`App.xaml.cs` exist in the reference tree, and no
+   project references the macOS tree or Swift tooling;
 3. every contract `WorkspaceViewModel`/`CueRowViewModel` property, command and
    method has a declaration in `ViewModels/*`;
 4. `MainWindow`, `TransportBar`, `WelcomeView`, `CueListView`, `InspectorView`,
@@ -432,6 +468,10 @@ logic. They are listed here because a static declaration check cannot catch them
    methods or context-menu handlers, but no shared command).
 
 ## Remaining work, in dependency order
+
+The list below was written against the WPF reference. Every item still has to land in
+WinUI as well, and the WinUI port adds the packaging step (Velopack hook, startup and
+install/update prompt) described in [Windows release](windows-release.md).
 
 1. Compile the full shell (all contract views exist and MainWindow now opens Settings
    and Cue Warnings); verify Warnings/Active Cues surfaces interactively.
