@@ -56,6 +56,9 @@ jobs:
     steps:
       - name: Check out the release commit
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       # The WinUI project targets net10.0-windows10.0.26100.0.
       - name: Set up .NET 10
@@ -231,3 +234,44 @@ jobs:
             --releaseName "fineQ $APP_VERSION" \
             --merge \
             --publish
+
+      # Release descriptions follow the Microsoft PowerToys format: a short
+      # summary, an installer hash table, then grouped highlights with links.
+      - name: Write PowerToys-style release notes
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_only != true }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          previous=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
+          notes=release-notes.md
+          {
+            echo "This release moves the fineQ Windows frontend to WinUI 3 while keeping the Velopack installer and updater."
+            echo
+            echo "## Installer Hashes"
+            echo
+            echo "| Description | Filename | SHA256 |"
+            echo "| --- | --- | --- |"
+            for f in "$RELEASES_DIR"/*.exe; do
+              [ -e "$f" ] || continue
+              name=$(basename "$f")
+              hash=$(sha256sum "$f" | cut -d' ' -f1 | tr '[:lower:]' '[:upper:]')
+              echo "| Windows installer | [$name](https://github.com/${{ github.repository }}/releases/download/$RELEASE_TAG/$name) | \`$hash\` |"
+            done
+            echo
+            echo "## Highlights"
+            echo
+            if [ -n "$previous" ]; then
+              git log --pretty='%H %s' "$previous"..HEAD | while IFS=' ' read -r sha subject; do
+                echo "- $subject in [${sha:0:7}](https://github.com/${{ github.repository }}/commit/$sha)"
+              done
+            else
+              echo "- First WinUI 3 release of the Windows frontend."
+            fi
+          } > "$notes"
+
+          gh release edit "$RELEASE_TAG" --notes-file "$notes"
