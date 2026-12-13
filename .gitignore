@@ -1,3 +1,11 @@
 target/
 .tools/
 .DS_Store
+
+# Documentation build output and local Zensical environment
+site/
+.venv-docs/
+
+# Windows release output
+apps/windows/publish/
+apps/windows/Releases/

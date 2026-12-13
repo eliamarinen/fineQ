@@ -1,0 +1,94 @@
+[project]
+site_name = "fineQ"
+site_url = "https://fineq.puriteum.com/"
+site_description = "Native macOS show-control application with a Rust core, plus an in-progress Windows frontend."
+site_author = "eliamarinen"
+copyright = "&copy; 2026 eliamarinen. Business Source License 1.1."
+
+repo_url = "https://github.com/eliamarinen/fineQ"
+repo_name = "eliamarinen/fineQ"
+edit_uri = "edit/main/docs/"
+
+docs_dir = "docs"
+site_dir = "site"
+
+nav = [
+  { "Home" = "index.md" },
+  { "macOS" = [
+    { "Guide" = "macos.md" },
+    { "Updates" = "macos-updates.md" },
+  ] },
+  { "Windows" = [
+    { "Build and verify" = "windows-build.md" },
+    { "Releases" = "windows-release.md" },
+    { "Parity map" = "windows-parity.md" },
+  ] },
+  { "Download" = "releases.md" },
+  { "GitHub" = "https://github.com/eliamarinen/fineQ" },
+]
+
+extra_css = [
+  "stylesheets/extra.css",
+]
+
+extra_javascript = [
+  { path = "javascripts/releases.js", defer = true },
+]
+
+[project.extra]
+github_repo = "eliamarinen/fineQ"
+releases_api = "https://api.github.com/repos/eliamarinen/fineQ/releases?per_page=20"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/eliamarinen/fineQ"
+
+[project.theme]
+language = "en"
+logo = "assets/logo.svg"
+favicon = "assets/favicon.png"
+features = [
+  "content.action.edit",
+  "content.code.copy",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.tabs",
+  "navigation.tabs.sticky",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+]
+
+[project.theme.icon]
+repo = "fontawesome/brands/github"
+
+[project.theme.font]
+text = "Inter"
+code = "JetBrains Mono"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.highlight.anchor_linenums = true
+pymdownx.superfences = {}
+pymdownx.tabbed.alternate_style = true
+
+[project.plugins.markdownextradata]

@@ -38,9 +38,11 @@ The script:
 2. Runs `cargo build --locked --release -p fineq-ffi --target x86_64-pc-windows-msvc`.
 3. Regenerates `apps/windows/bindings` from
    `target\x86_64-pc-windows-msvc\release\fineq_ffi.dll`.
-4. Runs `dotnet build apps\windows\FineQ.csproj -c Release`.
+4. Runs `dotnet build apps\windows\FineQ.csproj -c Release`, or `dotnet publish` when
+   `-Publish` is provided.
 5. Copies `fineq_ffi.dll` next to `FineQ.exe` in
-   `apps\windows\bin\Release\net8.0-windows\`.
+   `apps\windows\bin\Release\net8.0-windows\` (build mode) or `apps\windows\publish\`
+   (publish mode).
 
 Equivalent manual steps:
 
@@ -52,6 +54,10 @@ dotnet build apps/windows/FineQ.csproj -c Release
 Copy-Item target/x86_64-pc-windows-msvc/release/fineq_ffi.dll `
     apps/windows/bin/Release/net8.0-windows/ -Force
 ```
+
+For release packaging, use `./apps/windows/scripts/build-windows.ps1 -Publish -Version 0.1.0`
+or add `-Pack` to run `vpk pack` and produce Velopack update artifacts. See
+[Windows release](windows-release.md).
 
 `fineq_ffi.dll` **must** sit beside `FineQ.exe`; the bindings load it by name at runtime.
 
@@ -108,6 +114,6 @@ composition block in `App.xaml.cs` (and this document) rather than adding adapte
 
 ## Package dependencies
 
-`NAudio 2.2.1` is the single NuGet reference. It supplies WASAPI playback, device
-enumeration and MIDI output for `FineQ.Windows.Platform`. No other packages are added by
-the application shell.
+`NAudio 2.2.1` supplies WASAPI playback, device enumeration and MIDI output for
+`FineQ.Windows.Platform`. `Velopack 1.2.161` supplies installer packaging and in-app
+updates for the WPF app. No other NuGet packages are added by the application shell.

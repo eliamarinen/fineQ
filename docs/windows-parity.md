@@ -10,9 +10,9 @@ this document is a substitute for compiling and running the app on Windows.
 - Last reviewed: 2026-12-13, against the Windows source tree at that revision.
   The tree is being written in parallel, so `bash apps/windows/tests/verify-port.sh`
   is the authoritative check for what exists now.
-- Source of truth for the Windows public surface: [`apps/windows/CONTRACT.md`](../apps/windows/CONTRACT.md).
-- Static checks: [`apps/windows/tests/verify-port.sh`](../apps/windows/tests/verify-port.sh).
-- Runtime smoke test (compile on Windows): [`apps/windows/tests/SmokeTests.cs`](../apps/windows/tests/SmokeTests.cs).
+- Source of truth for the Windows public surface: [`apps/windows/CONTRACT.md`](https://github.com/eliamarinen/fineQ/blob/main/apps/windows/CONTRACT.md).
+- Static checks: [`apps/windows/tests/verify-port.sh`](https://github.com/eliamarinen/fineQ/blob/main/apps/windows/tests/verify-port.sh).
+- Runtime smoke test (compile on Windows): [`apps/windows/tests/SmokeTests.cs`](https://github.com/eliamarinen/fineQ/blob/main/apps/windows/tests/SmokeTests.cs).
 
 ## Status vocabulary
 
@@ -378,7 +378,7 @@ The test uses no QLab, no audio device and no MIDI hardware:
 
 The two Windows-only helpers are probed by reflection because their exact API is not
 fixed by the contract. The expected minimum surface is documented in
-[`apps/windows/tests/README.md`](../apps/windows/tests/README.md). If the probe fails
+[`apps/windows/tests/README.md`](https://github.com/eliamarinen/fineQ/blob/main/apps/windows/tests/README.md). If the probe fails
 because a member is named differently, adapt the helper or the probe rather than
 weakening the assertion.
 

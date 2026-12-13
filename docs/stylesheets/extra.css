@@ -1,0 +1,67 @@
+.md-grid {
+  max-width: 1440px;
+}
+
+.fineq-release-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0 1.5rem;
+}
+
+.fineq-release {
+  border-top: 1px solid var(--md-default-fg-color--lightest);
+  padding: 1rem 0 0.5rem;
+}
+
+.fineq-release h2 {
+  margin: 0 0 0.15rem;
+  font-size: 1.15rem;
+}
+
+.fineq-release__meta {
+  margin: 0 0 0.75rem;
+  color: var(--md-default-fg-color--light);
+  font-size: 0.75rem;
+}
+
+.fineq-badge {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.4rem;
+  padding: 0 0.35rem;
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.fineq-assets {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fineq-asset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.2rem;
+}
+
+.fineq-asset__platform {
+  font-weight: 700;
+}
+
+.fineq-asset__meta {
+  margin-left: auto;
+  color: var(--md-default-fg-color--light);
+  font-size: 0.7rem;
+}
+
+.fineq-empty {
+  color: var(--md-default-fg-color--light);
+}
