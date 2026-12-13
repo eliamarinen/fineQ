@@ -1,0 +1,10 @@
+[package]
+name = "fineq-io"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+fineq-model = { path = "../fineq-model" }
+thiserror.workspace = true
+tracing.workspace = true

@@ -1,0 +1,13 @@
+[package]
+name = "fineq-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+fineq-audio = { path = "../fineq-audio" }
+fineq-io = { path = "../fineq-io" }
+fineq-model = { path = "../fineq-model" }
+thiserror.workspace = true
+tracing.workspace = true
+uuid.workspace = true
