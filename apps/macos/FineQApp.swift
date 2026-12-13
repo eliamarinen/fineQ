@@ -28,7 +28,17 @@ struct FineQApp: App {
         Window("Welcome to fineQ", id: "welcome") {
             WelcomeView(workspace: workspace)
                 .modifier(WelcomeWindowTransition(workspace: workspace))
-                .onAppear { delegate.workspace = workspace }
+                .onAppear {
+                    delegate.workspace = workspace
+                    ErrorCenter.shared.windowDidAppear()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .fineQLaunchScreenFinished)) { _ in
+                    ErrorCenter.shared.windowDidAppear()
+                }
+                .onChange(of: workspace.lastFailure) { failure in
+                    guard let failure else { return }
+                    ErrorCenter.shared.reportFailure(code: failure.code, cueKind: failure.cueKind)
+                }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 760, height: 500)
@@ -44,6 +54,10 @@ struct FineQApp: App {
                     if LaunchScreenController.shared.hasFinished {
                         workspace.showsWelcome = false
                     }
+                    ErrorCenter.shared.windowDidAppear()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .fineQLaunchScreenFinished)) { _ in
+                    ErrorCenter.shared.windowDidAppear()
                 }
         }
         .windowStyle(.hiddenTitleBar)
@@ -569,7 +583,7 @@ private struct CueListView: View {
             if faulted {
                 guard !engineFaultReported else { return }
                 engineFaultReported = true
-                CrashReporter.shared.report(code: "ENGINE_FAULTED", cueKind: "other")
+                ErrorCenter.shared.reportFailure(code: ErrorCode.engineFaulted)
             } else {
                 engineFaultReported = false
             }
@@ -581,9 +595,15 @@ private struct CueListView: View {
             }
             guard error != lastReportedOutputError else { return }
             lastReportedOutputError = error
-            // The message itself is never handed to the reporter: only a typed error code
-            // and cue kind are allowed into a payload.
-            CrashReporter.shared.report(code: "OUTPUT_ERROR", cueKind: "other")
+            // The message itself is never handed to the reporter or the log: only the
+            // stable code chosen here is allowed through.
+            if let code = ErrorCenter.classifyOutputError(error) {
+                ErrorCenter.shared.reportFailure(code: code)
+            }
+        }
+        .onChange(of: workspace.lastFailure) { failure in
+            guard let failure else { return }
+            ErrorCenter.shared.reportFailure(code: failure.code, cueKind: failure.cueKind)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             // Devices can be plugged or unplugged while fineQ is in the background.
@@ -605,6 +625,11 @@ private struct CueListView: View {
             workspace.presentedSheet = nil
             if workspace.selectedCueID == nil {
                 workspace.selectedCueID = workspace.snapshot.playhead
+            }
+            // A restored faulted show reports once; the notice waits until a window is up.
+            if workspace.snapshot.engineFaulted, !engineFaultReported {
+                engineFaultReported = true
+                ErrorCenter.shared.reportFailure(code: ErrorCode.engineFaulted)
             }
             tableFocused = true
             guard keyMonitor == nil else { return }

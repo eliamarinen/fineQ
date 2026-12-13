@@ -11,7 +11,8 @@
 #   3. every contract ViewModel property, command and method is declared,
 #   4. every contract View exists,
 #   5. Platform.WindowsOutputSink implements the generated OutputSink,
-#   6. no macOS-only API leaked into Windows sources.
+#   6. no macOS-only API leaked into Windows sources,
+#   7. the error and crash report windows, the structured app log and their wiring exist.
 #
 # "Documented interop" is a source line that contains the marker
 #     macos-interop: <reason>
@@ -592,6 +593,170 @@ if [ -f "$ROOT/docs/windows-release.md" ]; then
 else
     fail "docs/windows-release.md is missing"
 fi
+
+# ---------------------------------------------------------------------------
+section "Error and crash windows"
+
+error_window_xaml=$(file_named ErrorWindow xaml)
+error_window_code=$(find "$APP" -type f -name 'ErrorWindow.xaml.cs' \
+    -not -path '*/obj/*' -not -path '*/tests/*' -print -quit 2>/dev/null)
+crash_window_xaml=$(file_named CrashReportWindow xaml)
+crash_window_code=$(find "$APP" -type f -name 'CrashReportWindow.xaml.cs' \
+    -not -path '*/obj/*' -not -path '*/tests/*' -print -quit 2>/dev/null)
+app_log_code=$(find "$APP" -type f -name 'AppLog.cs' \
+    -not -path '*/obj/*' -not -path '*/tests/*' -print -quit 2>/dev/null)
+crash_reporter_code=$(find "$APP" -type f -name 'CrashReporter.cs' \
+    -not -path '*/obj/*' -not -path '*/tests/*' -print -quit 2>/dev/null)
+
+for pair in \
+    "error window XAML:$error_window_xaml" \
+    "error window code-behind:$error_window_code" \
+    "crash report window XAML:$crash_window_xaml" \
+    "crash report window code-behind:$crash_window_code" \
+    "app log service:$app_log_code"; do
+    label=${pair%%:*}
+    path=${pair#*:}
+    if [ -n "$path" ]; then
+        pass "$label exists ($(rel "$path"))"
+    else
+        fail "$label is missing"
+    fi
+done
+
+if [ -n "$error_window_xaml" ]; then
+    for expected in "Copy details" "Open logs folder" "Send report" "Recent events (redacted)"; do
+        if grep -Fq "$expected" "$error_window_xaml"; then
+            pass "ErrorWindow offers '$expected'"
+        else
+            fail "ErrorWindow is missing '$expected'"
+        fi
+    done
+
+    if grep -Fq "CodeText" "$error_window_xaml" && grep -Fq "MessageText" "$error_window_xaml"; then
+        pass "ErrorWindow shows a code and a plain-language message"
+    else
+        fail "ErrorWindow does not show both the error code and the message"
+    fi
+fi
+
+if [ -n "$error_window_code" ]; then
+    if grep -Fq "AppLog.ReadExcerpt" "$error_window_code"; then
+        pass "ErrorWindow shows the redacted log excerpt"
+    else
+        fail "ErrorWindow does not read the redacted log excerpt"
+    fi
+
+    if grep -Fq "RequestSend" "$error_window_code" &&
+        grep -Fq "ConsentEnabled" "$error_window_code"; then
+        pass "ErrorWindow sends only through opt-in consent"
+    else
+        fail "ErrorWindow send path is missing the consent check"
+    fi
+
+    if grep -Fq "Quit fineQ" "$error_window_code"; then
+        pass "fatal errors offer Quit"
+    else
+        fail "fatal errors do not offer Quit"
+    fi
+fi
+
+if [ -n "$crash_window_xaml" ]; then
+    for expected in "Copy details" "Open logs folder" "Send report" "Continue"; do
+        if grep -Fq "$expected" "$crash_window_xaml"; then
+            pass "CrashReportWindow offers '$expected'"
+        else
+            fail "CrashReportWindow is missing '$expected'"
+        fi
+    done
+
+    if grep -Fq "WhenText" "$crash_window_xaml" && grep -Fq "VersionText" "$crash_window_xaml"; then
+        pass "CrashReportWindow shows when it happened and the version/build"
+    else
+        fail "CrashReportWindow does not show time/version details"
+    fi
+fi
+
+if [ -n "$crash_window_code" ]; then
+    if grep -Fq "AppLog.ReadExcerpt" "$crash_window_code"; then
+        pass "CrashReportWindow shows the redacted log excerpt"
+    else
+        fail "CrashReportWindow does not read the redacted log excerpt"
+    fi
+
+    if grep -Fq "RequestSend" "$crash_window_code" &&
+        grep -Fq "ConsentEnabled" "$crash_window_code"; then
+        pass "CrashReportWindow sends only through opt-in consent"
+    else
+        fail "CrashReportWindow send path is missing the consent check"
+    fi
+fi
+
+if [ -n "$app_log_code" ]; then
+    if grep -Fq "SpecialFolder.LocalApplicationData" "$app_log_code" &&
+        grep -Fq '"FineQ"' "$app_log_code" &&
+        grep -Fq '"logs"' "$app_log_code"; then
+        pass "app log lives under %LOCALAPPDATA%\\FineQ\\logs"
+    else
+        fail "app log path is not %LOCALAPPDATA%\\FineQ\\logs"
+    fi
+
+    if grep -Fq "NormalizeDetail" "$app_log_code" && grep -Fq "LinePattern" "$app_log_code"; then
+        pass "app log accepts only token details and re-validates excerpts"
+    else
+        fail "app log does not restrict entries to structured tokens"
+    fi
+fi
+
+if [ -n "$crash_reporter_code" ]; then
+    if grep -Fq "TakeCrashReportNotice" "$crash_reporter_code" &&
+        grep -Fq "RequestSend" "$crash_reporter_code"; then
+        pass "CrashReporter exposes the next-launch notice and send request"
+    else
+        fail "CrashReporter is missing the crash notice or send request"
+    fi
+fi
+
+if [ -z "$app_code" ]; then
+    fail "App.xaml.cs is missing; cannot verify error window wiring"
+else
+    if grep -Fq "new ErrorWindow(" "$app_code" && grep -Fq "new CrashReportWindow(" "$app_code"; then
+        pass "App shows both error and crash report windows"
+    else
+        fail "App does not show the error and crash report windows"
+    fi
+
+    if grep -Fq "ErrorWindowDedupe" "$app_code"; then
+        pass "App deduplicates repeated error codes"
+    else
+        fail "App has no error window dedupe; a fault loop would stack windows"
+    fi
+
+    if grep -Fq "nameof(WorkspaceViewModel.OutputError)" "$app_code" &&
+        grep -Fq "ENGINE_FAULTED" "$app_code"; then
+        pass "workspace output errors and engine faults reach the error window"
+    else
+        fail "workspace output error or engine fault path is not wired"
+    fi
+
+    if grep -Fq "TakeCrashReportNotice" "$app_code"; then
+        pass "App checks for a previous crash report on launch"
+    else
+        fail "App never checks for a previous crash report"
+    fi
+fi
+
+# The Windows style rules forbid U+2014 outside the main window title.
+em_dash=$(printf '\342\200\224')
+em_dash_count=0
+for new_source in "$error_window_xaml" "$error_window_code" "$crash_window_xaml" \
+    "$crash_window_code" "$app_log_code"; do
+    [ -n "$new_source" ] || continue
+    if grep -Fq "$em_dash" "$new_source"; then
+        fail "$(rel "$new_source") contains U+2014"
+        em_dash_count=$((em_dash_count + 1))
+    fi
+done
+[ "$em_dash_count" -eq 0 ] && pass "new error and log sources contain no U+2014"
 
 # ---------------------------------------------------------------------------
 section "macOS-only API leakage"

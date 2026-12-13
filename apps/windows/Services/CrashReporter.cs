@@ -65,6 +65,7 @@ internal sealed class CrashReporter
     private static readonly string StatePath = Path.Combine(RootDirectory, "reporting.json");
     private static readonly string HeartbeatPath = Path.Combine(RootDirectory, "reporting-heartbeat.json");
     private static readonly string SentPath = Path.Combine(RootDirectory, "reporting-sent.json");
+    private static readonly string NotifiedPath = Path.Combine(RootDirectory, "reporting-notified.json");
     private static readonly string FallbackKeyPath = Path.Combine(RootDirectory, "reporting-key.bin");
 
     private static readonly JsonSerializerOptions ReportJson = new()
@@ -95,6 +96,7 @@ internal sealed class CrashReporter
     private readonly object _heartbeatGate = new();
     private readonly SemaphoreSlim _flushGate = new(1, 1);
     private readonly HashSet<string> _sentIds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _notifiedIds = new(StringComparer.Ordinal);
     private readonly DateTime _processStartedUtc = DateTime.UtcNow;
     private readonly string _sessionId = Guid.NewGuid().ToString("D");
     private readonly Lazy<HttpClient> _http = new(() => new HttpClient
@@ -117,6 +119,7 @@ internal sealed class CrashReporter
             EnsureDirectory();
             LoadState();
             LoadSent();
+            LoadNotified();
         }
         catch (Exception error)
         {
@@ -140,6 +143,7 @@ internal sealed class CrashReporter
             EnsureDirectory();
             LoadState();
             LoadSent();
+            LoadNotified();
             DetectUnexpectedTermination();
             CleanupReports();
 
@@ -228,6 +232,19 @@ internal sealed class CrashReporter
         }
     }
 
+    /// <summary>Current app version, matching the value stored in a report.</summary>
+    internal static string AppVersion => AppVersionValue;
+
+    /// <summary>Current app build number, matching the value stored in a report.</summary>
+    internal static string AppBuild => AppBuildValue;
+
+    /// <summary>
+    /// Maps any caller string to the stable uppercase code used in reports and logs. Shared
+    /// by the error window, the crash report window and the app log so a code is spelled the
+    /// same everywhere.
+    /// </summary>
+    internal static string NormalizeErrorCode(string? code) => NormalizeCode(code);
+
     /// <summary>Short, non-secret enrollment status for the privacy settings page.</summary>
     internal string EnrollmentStatus
     {
@@ -293,6 +310,92 @@ internal sealed class CrashReporter
     internal void CaptureException(Exception? exception, string kind, string code, string cueKind)
     {
         WriteReport(kind, code, cueKind, exception);
+    }
+
+    /// <summary>
+    /// Asks for an upload attempt of the queued local reports. Only has an effect when the
+    /// operator enabled consent; delivery happens in the background, so callers must not
+    /// present this as a completed upload.
+    /// </summary>
+    internal void RequestSend()
+    {
+        if (!ConsentEnabled)
+        {
+            return;
+        }
+
+        ScheduleFlush();
+    }
+
+    /// <summary>
+    /// The newest local crash or hang report from an earlier run that this PC has not shown
+    /// yet. Marks every earlier-run crash report as shown so the same report does not open a
+    /// window on every launch. Returns null when the current run has no old crash report.
+    /// </summary>
+    internal CrashReportNotice? TakeCrashReportNotice()
+    {
+        try
+        {
+            EnsureDirectory();
+            LoadNotified();
+
+            var pending = new List<(string ReportId, CrashReportNotice Notice)>();
+            foreach (var path in Directory.GetFiles(CrashDirectory, "report-*.json")
+                         .OrderByDescending(path => Path.GetFileName(path), StringComparer.Ordinal))
+            {
+                try
+                {
+                    using var stream = File.OpenRead(path);
+                    using var document = JsonDocument.Parse(stream);
+                    var root = document.RootElement;
+
+                    var reportId = ReadString(root, "report_id") ?? "";
+                    if (reportId.Length == 0 || IsNotified(reportId))
+                    {
+                        continue;
+                    }
+
+                    var kind = ReadString(root, "kind") ?? "";
+                    if (!string.Equals(kind, "crash", StringComparison.Ordinal)
+                        && !string.Equals(kind, "hang", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    // A crash captured by this run is handled by the fatal error window, not
+                    // by the next-launch report.
+                    var sessionId = ReadString(root, "session_id") ?? "";
+                    if (string.Equals(sessionId, _sessionId, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    pending.Add((reportId, new CrashReportNotice(
+                        ErrorCode: NormalizeCode(ReadString(root, "error_code")),
+                        OccurredAt: Cap(ReadString(root, "occurred_at"), 64),
+                        AppVersion: Cap(ReadString(root, "app_version"), 64),
+                        AppBuild: Cap(ReadString(root, "app_build"), 32),
+                        ReportId: reportId,
+                        Kind: kind)));
+                }
+                catch (Exception)
+                {
+                    // A partially written or tampered report is skipped.
+                }
+            }
+
+            foreach (var entry in pending)
+            {
+                MarkNotified(entry.ReportId);
+            }
+
+            return pending.Count == 0 ? null : pending[0].Notice;
+        }
+        catch (Exception error)
+        {
+            Debug.WriteLine("Could not read the previous crash report: " + error.Message);
+            return null;
+        }
     }
 
     /// <summary>
@@ -1616,6 +1719,39 @@ internal sealed class CrashReporter
         }
     }
 
+    private void LoadNotified()
+    {
+        try
+        {
+            if (!File.Exists(NotifiedPath))
+            {
+                return;
+            }
+
+            var ids = JsonSerializer.Deserialize<List<string>>(File.ReadAllText(NotifiedPath), StateJson);
+            if (ids is null)
+            {
+                return;
+            }
+
+            lock (_gate)
+            {
+                _notifiedIds.Clear();
+                foreach (var id in ids.Take(MaxSentIds))
+                {
+                    if (!string.IsNullOrWhiteSpace(id))
+                    {
+                        _notifiedIds.Add(id);
+                    }
+                }
+            }
+        }
+        catch (Exception error)
+        {
+            Debug.WriteLine("Could not read the shown-crash bookkeeping: " + error.Message);
+        }
+    }
+
     private void SaveStateLocked()
     {
         try
@@ -1642,6 +1778,19 @@ internal sealed class CrashReporter
         }
     }
 
+    private void SaveNotifiedLocked()
+    {
+        try
+        {
+            EnsureDirectory();
+            WriteTextAtomic(NotifiedPath, JsonSerializer.Serialize(_notifiedIds.Take(MaxSentIds).ToArray(), StateJson));
+        }
+        catch (Exception error)
+        {
+            Debug.WriteLine("Could not save the shown-crash bookkeeping: " + error.Message);
+        }
+    }
+
     private bool IsSent(string reportId)
     {
         lock (_gate)
@@ -1657,6 +1806,25 @@ internal sealed class CrashReporter
             if (_sentIds.Add(reportId))
             {
                 SaveSentLocked();
+            }
+        }
+    }
+
+    private bool IsNotified(string reportId)
+    {
+        lock (_gate)
+        {
+            return _notifiedIds.Contains(reportId);
+        }
+    }
+
+    private void MarkNotified(string reportId)
+    {
+        lock (_gate)
+        {
+            if (_notifiedIds.Add(reportId))
+            {
+                SaveNotifiedLocked();
             }
         }
     }
@@ -2357,6 +2525,18 @@ internal sealed class CrashReporter
     }
 
     private sealed record LocalReportFile(string Path, string ReportId, string OccurredAt);
+
+    /// <summary>
+    /// Redacted summary of a local crash report written by an earlier run. Used by the crash
+    /// report window; it holds no path, show name or exception text.
+    /// </summary>
+    internal sealed record CrashReportNotice(
+        string ErrorCode,
+        string OccurredAt,
+        string AppVersion,
+        string AppBuild,
+        string ReportId,
+        string Kind);
 
     private sealed record HttpResult(bool Success, int StatusCode, string Body);
 

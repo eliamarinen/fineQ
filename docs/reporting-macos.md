@@ -76,12 +76,91 @@ crash framework is used.
 
 ```swift
 CrashReporter.shared.report(code: "ENGINE_FAULTED", cueKind: "other")
-CrashReporter.shared.report(code: "OUTPUT_ERROR", cueKind: "audio")
+CrashReporter.shared.report(code: "AUDIO_OUTPUT_FAILED", cueKind: "audio")
 ```
 
-`FineQApp` wires this to transitions of `snapshot.engineFaulted` and `workspace.outputError`.
-The API only accepts a typed code and one of the protocol's cue kinds; callers cannot attach
-a message.
+`FineQApp` wires this to transitions of `snapshot.engineFaulted`, `workspace.outputError` and
+`workspace.lastFailure`. The API only accepts a typed code and one of the protocol's cue
+kinds; callers cannot attach a message.
+
+### Error window
+
+`apps/macos/ErrorWindow.swift` owns one native window for nonfatal failures:
+
+| Code | Meaning |
+| --- | --- |
+| `AUDIO_DEVICE_LOST` | The selected output device stopped responding. |
+| `AUDIO_OUTPUT_FAILED` | A cue could not be played through the audio output. |
+| `ENGINE_FAULTED` | The audio engine reported a fault. |
+| `SHOW_LOAD_FAILED` | A show could not be opened or read. |
+| `SHOW_SAVE_FAILED` | A show could not be written. |
+| `INVALID_OPERATION` | The current command or input operation could not complete. |
+| `STARTUP_FAILED` | A required part of the app did not load. |
+| `UNEXPECTED` | Any other unexpected condition. |
+
+The window shows the stable uppercase code, a short plain-language title and message, the
+version and build, and the redacted log excerpt. The raw engine, file or service message is
+only inspected to choose the code; it is never shown, copied or logged.
+
+Buttons are **Copy Details**, **Show Logs in Finder**, **Send Report** (only while anonymous
+reporting is on), and **Close**. A fatal notice labels the last button **Quit fineQ** and ends
+the process after it is dismissed.
+
+The same code inside 30 seconds is ignored, so a failing device cannot stack windows. Every
+presented failure also writes one local report, so the Send Report button acts on the report
+the operator is reading. A notice raised before the launch screen has handed over to a real
+window is queued and shown after that window is visible.
+
+### Crash report window
+
+`apps/macos/CrashReportWindow.swift` runs on the next launch when `CrashReporter` finds an
+unshown `crash` or `hang` report from an earlier session, including the missed-heartbeat
+report. It shows the stable code, the local event time, the version and build recorded in the
+report, the report kind, and the same redacted log excerpt.
+
+Shown report IDs are persisted in `UserDefaults` under
+`fineq.reports.shownCrashReports`. The newest unshown report opens once; every earlier-run
+crash report is marked as shown at the same time so the window does not return on every
+launch. A crash captured during the current run is not presented by the startup scan; it
+stays in the local queue.
+
+Buttons are **Copy Details**, **Show Logs in Finder**, **Send Report** (only while anonymous
+reporting is on), and **Continue**. Requesting a send only queues or retries the background
+upload; the window never says the report was delivered.
+
+### Local application log
+
+`apps/macos/AppLog.swift` writes a small structured log to:
+
+```text
+~/Library/Application Support/fineQ/logs/app-YYYY-MM-DD.log
+```
+
+Each line has exactly this shape:
+
+```text
+2026-12-13T12:34:56.789Z ERROR AUDIO_DEVICE_LOST audio
+```
+
+The fields are a UTC timestamp, a level (`INFO`, `WARN`, `ERROR`), a normalized uppercase code
+made of `[A-Z0-9_]`, and an optional cue-kind token. The only accepted detail tokens are
+`audio`, `fade`, `group`, `wait`, `control`, `network`, `midi`, `memo` and `other`. A caller
+cannot attach a path, show or cue name, URL, user name, exception message or free text.
+
+The log holds at most 2 MB per daily file, keeps the newest five files, and deletes files
+older than seven days. Repeated identical events within five seconds collapse to one line.
+
+Before a line appears in the error or crash report window, `readExcerpt` re-reads it and
+checks it again against the exact write pattern and the cue-kind allow-list. A hand-edited or
+foreign line, or one longer than 160 characters, is skipped. Only the newest three daily files,
+at most 40 lines and 4000 characters, are shown.
+
+### Fatal startup notices
+
+A fatal startup notice (code `STARTUP_FAILED`) is written as a `crash` report and shown in the
+error window with the dismiss button labelled **Quit fineQ**. Dismissing it calls `exit(1)`
+after the local report has been written, so a broken UI or a dirty show cannot leave a
+half-dead process running.
 
 ## Device key and signatures
 

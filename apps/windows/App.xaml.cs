@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
@@ -25,10 +27,23 @@ public partial class App : Application
 
     private static readonly TimeSpan LaunchScreenMinimum = TimeSpan.FromMilliseconds(1300);
 
+    /// <summary>
+    /// A repeated identifier inside this window is almost always one fault firing from the
+    /// same cue or device. The error window opens once per code in this interval instead of
+    /// stacking a window per event.
+    /// </summary>
+    private static readonly TimeSpan ErrorWindowDedupe = TimeSpan.FromSeconds(30);
+
     private Core? _core;
     private WindowsOutputSink? _sink;
     private WorkspaceViewModel? _workspace;
     private LaunchScreen? _launchScreen;
+    private ErrorWindow? _errorWindow;
+    private CrashReportWindow? _crashReportWindow;
+
+    private readonly Dictionary<string, DateTime> _errorWindowShownUtc = new(StringComparer.Ordinal);
+    private readonly List<string> _pendingErrorCodes = new();
+    private bool _shellReady;
 
     private bool _updateCheckStarted;
     private UpdateManager? _pendingUpdateManager;
@@ -37,6 +52,7 @@ public partial class App : Application
     private bool _lastEngineFaulted;
     private string? _lastOutputErrorKey;
     private DateTime _lastOutputErrorReportUtc = DateTime.MinValue;
+    private DateTime _lastOutputErrorHandledUtc = DateTime.MinValue;
 
     /// <summary>
     /// Custom entry point installed through &lt;StartupObject&gt;. Velopack must handle its
@@ -95,6 +111,7 @@ public partial class App : Application
             // Starts the local heartbeat and detects a previous run that never shut down.
             // This never uploads anything unless the operator has already opted in.
             CrashReporter.Current.Initialize();
+            AppLog.Info("APP_START");
 
             // The sink is created first because the live core owns it for its lifetime.
             // It must queue output work and never call back into Core from Enqueue().
@@ -129,6 +146,8 @@ public partial class App : Application
             if (_lastEngineFaulted)
             {
                 CrashReporter.Current.Report("ENGINE_FAULTED", CurrentCueKind());
+                AppLog.Error("ENGINE_FAULTED", CurrentCueKind());
+                ShowErrorWindow("ENGINE_FAULTED");
             }
 
             var window = new MainWindow
@@ -159,6 +178,13 @@ public partial class App : Application
             window.Show();
             ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose;
 
+            // The shell exists now, so deferred startup faults and the previous run's crash
+            // report can open on top of a real main window instead of behind the launch
+            // screen.
+            _shellReady = true;
+            DrainPendingErrors();
+            ShowCrashReportIfAny();
+
             _workspace.StartPolling();
 
             // Check only after the window is visible and polling has started. The task is
@@ -180,6 +206,7 @@ public partial class App : Application
         // A normal exit must delete the heartbeat before any cleanup can throw, otherwise the
         // next launch would report this run as an unexpected termination.
         CrashReporter.Current.Shutdown();
+        AppLog.Info("APP_EXIT");
 
         try
         {
@@ -357,15 +384,9 @@ public partial class App : Application
     private void ReportStartupFailure(Exception error)
     {
         CloseLaunchScreen();
-        CrashReporter.Current.CaptureException(error, "crash", "UNEXPECTED", "other");
-
-        MessageBox.Show(
-            $"fineQ could not start.\n\n{error.Message}",
-            "fineQ",
-            MessageBoxButton.OK,
-            MessageBoxImage.Error);
-
-        Shutdown(1);
+        CrashReporter.Current.CaptureException(error, "crash", "STARTUP_FAILED", "other");
+        AppLog.Error("STARTUP_FAILED");
+        ShowFatalError(ErrorNotice.For("STARTUP_FAILED", fatal: true));
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
@@ -374,14 +395,61 @@ public partial class App : Application
         CloseLaunchScreen();
 
         CrashReporter.Current.CaptureException(e.Exception, "crash", "UNEXPECTED", CurrentCueKind());
+        AppLog.Error("UNEXPECTED");
+        ShowFatalError(ErrorNotice.For("UNEXPECTED", fatal: true));
+    }
 
-        MessageBox.Show(
-            $"fineQ encountered an unexpected error and will close.\n\n{e.Exception.Message}",
-            "fineQ",
-            MessageBoxButton.OK,
-            MessageBoxImage.Error);
+    /// <summary>
+    /// Shows a fatal notice and ends the process once it is dismissed. The window and the
+    /// shutdown are both guarded: the UI may already be in a broken state, and it must not
+    /// leave a half-dead process running.
+    /// </summary>
+    private void ShowFatalError(ErrorNotice notice)
+    {
+        try
+        {
+            _errorWindow?.Close();
+            _errorWindow = null;
 
-        Shutdown(1);
+            var window = new ErrorWindow(notice)
+            {
+                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            };
+
+            window.ShowDialog();
+        }
+        catch (Exception error)
+        {
+            Debug.WriteLine($"Could not show the fatal error window: {error}");
+
+            // A broken UI must still tell the operator why the app is closing, without
+            // printing an exception message that may contain a path or a show name.
+            try
+            {
+                MessageBox.Show(
+                    notice.Code == "STARTUP_FAILED"
+                        ? "fineQ could not start.\n\nPress OK to quit."
+                        : "fineQ has to close.\n\nPress OK to quit.",
+                    "fineQ",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            catch (Exception)
+            {
+                // Nothing else can be shown; the shutdown below still runs.
+            }
+        }
+        finally
+        {
+            try
+            {
+                Shutdown(1);
+            }
+            catch (Exception)
+            {
+                // Shutdown may already be in progress; nothing else to do.
+            }
+        }
     }
 
     private void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
@@ -395,20 +463,23 @@ public partial class App : Application
             CrashReporter.Current.Report("UNEXPECTED", "other", "crash");
         }
 
+        AppLog.Error("UNEXPECTED");
         Debug.WriteLine($"Unhandled exception: {e.ExceptionObject}");
     }
 
     private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
     {
         CrashReporter.Current.CaptureException(e.Exception, "error", "UNEXPECTED", CurrentCueKind());
+        AppLog.Warn("UNEXPECTED");
         e.SetObserved();
         Debug.WriteLine($"Unobserved task exception: {e.Exception}");
     }
 
     /// <summary>
-    /// Forwards output/engine faults to the local reporter. The sink worker may call this
-    /// from a background thread, so the cue lookup is marshalled to the dispatcher and the
-    /// message itself is only inspected for a stable code, never stored.
+    /// Forwards output/engine faults to the local reporter and the error window. The sink
+    /// worker may call this from a background thread, so the cue lookup is marshalled to the
+    /// dispatcher and the message itself is only inspected for a stable code, never stored or
+    /// displayed.
     /// </summary>
     private void OnOutputError(string cueId, string message)
     {
@@ -426,14 +497,12 @@ public partial class App : Application
             return;
         }
 
-        var text = message ?? string.Empty;
-        var code = text.IndexOf("device", StringComparison.OrdinalIgnoreCase) >= 0
-                   || text.IndexOf("offline", StringComparison.OrdinalIgnoreCase) >= 0
-                   || text.IndexOf("audio output", StringComparison.OrdinalIgnoreCase) >= 0
-            ? "AUDIO_DEVICE_LOST"
-            : text.IndexOf("engine", StringComparison.OrdinalIgnoreCase) >= 0
-                ? "ENGINE_FAULTED"
-                : "UNEXPECTED";
+        var code = ClassifyOutputError(message);
+        var cueKind = CueKindForCueId(cueId);
+
+        // The view model mirrors this event into OutputError, whose banner text would
+        // otherwise open a second window with a different code.
+        _lastOutputErrorHandledUtc = DateTime.UtcNow;
 
         var key = code + "\n" + (cueId ?? string.Empty);
         var now = DateTime.UtcNow;
@@ -445,11 +514,47 @@ public partial class App : Application
 
         _lastOutputErrorKey = key;
         _lastOutputErrorReportUtc = now;
-        CrashReporter.Current.Report(code, CueKindForCueId(cueId));
+        CrashReporter.Current.Report(code, cueKind);
+        AppLog.Error(code, cueKind);
+        ShowErrorWindow(code);
     }
 
     private void OnWorkspacePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(WorkspaceViewModel.OutputError))
+        {
+            var message = _workspace?.OutputError;
+            if (string.IsNullOrWhiteSpace(message))
+            {
+                return;
+            }
+
+            // An output fault mirrors into the same banner right after OnOutputError has
+            // already classified and shown it. Do not open a second window for that.
+            if (DateTime.UtcNow - _lastOutputErrorHandledUtc < TimeSpan.FromSeconds(3))
+            {
+                return;
+            }
+
+            var code = ClassifyWorkspaceError(message);
+            if (code.Length == 0)
+            {
+                // Validation prompts and file notices stay in the inline banner; only real
+                // failures get a window.
+                return;
+            }
+
+            AppLog.Error(code);
+            if (ShowErrorWindow(code))
+            {
+                // Every presented error has a local report, so the window's Send report
+                // button acts on the report the operator is reading.
+                CrashReporter.Current.Report(code, "other");
+            }
+
+            return;
+        }
+
         if (e.PropertyName is not nameof(WorkspaceViewModel.Snapshot))
         {
             return;
@@ -459,9 +564,219 @@ public partial class App : Application
         if (faulted && !_lastEngineFaulted)
         {
             CrashReporter.Current.Report("ENGINE_FAULTED", CurrentCueKind());
+            AppLog.Error("ENGINE_FAULTED", CurrentCueKind());
+            ShowErrorWindow("ENGINE_FAULTED");
         }
 
         _lastEngineFaulted = faulted;
+    }
+
+    /// <summary>
+    /// Opens the native error window for a nonfatal failure and returns true when the notice
+    /// was presented (or replaced the content of an open window). Only one window is kept,
+    /// and the same code inside the dedupe interval is ignored so a failing device cannot
+    /// stack windows. Before the shell is visible, codes are queued and shown after the main
+    /// window appears; those calls return false because nothing was presented yet.
+    /// </summary>
+    private bool ShowErrorWindow(string? code)
+    {
+        var normalized = CrashReporter.NormalizeErrorCode(code);
+        if (!_shellReady || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+        {
+            if (!_pendingErrorCodes.Contains(normalized))
+            {
+                _pendingErrorCodes.Add(normalized);
+            }
+
+            return false;
+        }
+
+        if (!Dispatcher.CheckAccess())
+        {
+            try
+            {
+                Dispatcher.BeginInvoke(new Action(() => ShowErrorWindow(normalized)));
+            }
+            catch (InvalidOperationException)
+            {
+                // The dispatcher is shutting down.
+            }
+
+            return false;
+        }
+
+        var now = DateTime.UtcNow;
+        if (_errorWindowShownUtc.TryGetValue(normalized, out var shownUtc)
+            && now - shownUtc < ErrorWindowDedupe)
+        {
+            return false;
+        }
+
+        _errorWindowShownUtc[normalized] = now;
+        PruneErrorDedupe(now);
+
+        var notice = ErrorNotice.For(normalized);
+        try
+        {
+            if (_errorWindow is { IsVisible: true } open)
+            {
+                open.Present(notice);
+                open.Activate();
+                return true;
+            }
+
+            var window = new ErrorWindow(notice)
+            {
+                Owner = MainWindow is { IsVisible: true } ? MainWindow : null,
+            };
+
+            window.Closed += (_, _) =>
+            {
+                if (ReferenceEquals(_errorWindow, window))
+                {
+                    _errorWindow = null;
+                }
+            };
+
+            _errorWindow = window;
+            window.Show();
+            window.Activate();
+            return true;
+        }
+        catch (Exception error)
+        {
+            Debug.WriteLine($"Could not show the error window: {error}");
+            return false;
+        }
+    }
+
+    private void DrainPendingErrors()
+    {
+        if (_pendingErrorCodes.Count == 0)
+        {
+            return;
+        }
+
+        var codes = _pendingErrorCodes.ToArray();
+        _pendingErrorCodes.Clear();
+        foreach (var code in codes)
+        {
+            ShowErrorWindow(code);
+        }
+    }
+
+    private void PruneErrorDedupe(DateTime nowUtc)
+    {
+        if (_errorWindowShownUtc.Count < 16)
+        {
+            return;
+        }
+
+        foreach (var code in _errorWindowShownUtc
+                     .Where(entry => nowUtc - entry.Value > TimeSpan.FromMinutes(5))
+                     .Select(entry => entry.Key)
+                     .ToArray())
+        {
+            _errorWindowShownUtc.Remove(code);
+        }
+    }
+
+    /// <summary>
+    /// Shows the crash report window when the previous run left a crash report or a missed
+    /// heartbeat. Taking the notice marks it as shown so later launches stay quiet.
+    /// </summary>
+    private void ShowCrashReportIfAny()
+    {
+        try
+        {
+            var notice = CrashReporter.Current.TakeCrashReportNotice();
+            if (notice is null)
+            {
+                return;
+            }
+
+            AppLog.Info("CRASH_REPORT_SHOWN");
+            if (_crashReportWindow is { IsVisible: true } open)
+            {
+                open.Activate();
+                return;
+            }
+
+            var window = new CrashReportWindow(notice)
+            {
+                Owner = MainWindow is { IsVisible: true } ? MainWindow : null,
+            };
+
+            window.Closed += (_, _) =>
+            {
+                if (ReferenceEquals(_crashReportWindow, window))
+                {
+                    _crashReportWindow = null;
+                }
+            };
+
+            _crashReportWindow = window;
+            window.Show();
+            window.Activate();
+        }
+        catch (Exception error)
+        {
+            Debug.WriteLine($"Could not show the crash report window: {error}");
+        }
+    }
+
+    /// <summary>
+    /// Maps an output fault message to a stable code. The message is inspected only for a
+    /// coarse category; it is never displayed or logged.
+    /// </summary>
+    private static string ClassifyOutputError(string? message)
+    {
+        var text = message ?? string.Empty;
+        if (text.Contains("device", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("offline", StringComparison.OrdinalIgnoreCase))
+        {
+            return "AUDIO_DEVICE_LOST";
+        }
+
+        if (text.Contains("engine", StringComparison.OrdinalIgnoreCase))
+        {
+            return "ENGINE_FAULTED";
+        }
+
+        return "AUDIO_OUTPUT_FAILED";
+    }
+
+    /// <summary>
+    /// Maps the workspace banner text to an error code, or returns an empty string for the
+    /// validation prompts and file notices that belong in the banner only. The show name in
+    /// those sentences is never copied anywhere.
+    /// </summary>
+    private static string ClassifyWorkspaceError(string message)
+    {
+        // Only the "Couldn't ..." command failures deserve a window. Messages that start
+        // with "Cue N:" come from the output sink and are already handled by
+        // OnOutputError, and validation prompts must stay in the inline banner.
+        var text = message.TrimStart();
+
+        // Covers "Couldn't" and the typographic apostrophe the view model uses.
+        if (!text.StartsWith("Couldn", StringComparison.OrdinalIgnoreCase))
+        {
+            return "";
+        }
+
+        if (text.Contains("save", StringComparison.OrdinalIgnoreCase))
+        {
+            return "SHOW_SAVE_FAILED";
+        }
+
+        if (text.Contains("open", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("refresh", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("create a new show", StringComparison.OrdinalIgnoreCase))
+        {
+            return "SHOW_LOAD_FAILED";
+        }
+
+        return "INVALID_OPERATION";
     }
 
     private string CurrentCueKind()
