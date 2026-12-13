@@ -17,6 +17,11 @@ on:
         required: false
         default: '0.1.0'
         type: string
+      tag:
+        description: 'Existing release tag to attach to (defaults to v<version> when empty)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
@@ -58,12 +63,21 @@ jobs:
         shell: bash
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
 
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             raw="$GITHUB_REF_NAME"
             tag="$GITHUB_REF_NAME"
+          elif [ -n "${INPUT_TAG:-}" ]; then
+            # A dispatched release can attach to the tag its counterpart created.
+            tag="$INPUT_TAG"
+            case "$tag" in
+              v*) ;;
+              *) tag="v$tag" ;;
+            esac
+            raw="${tag#v}"
           else
             raw="${INPUT_VERSION:-0.1.0}"
             tag=""
