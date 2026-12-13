@@ -38,8 +38,10 @@
     <Compile Include="..\apps\windows\Services\CrashReporter.cs" Link="Services\CrashReporter.cs" />
     <Compile Include="..\apps\windows\Services\RecentShows.cs" Link="Services\RecentShows.cs" />
     <Compile Include="..\apps\windows\Services\FineQCoreService.cs" Link="Services\FineQCoreService.cs" />
-    <None Include="fineq_ffi.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="VCRUNTIME140.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Local development copies. In CI the Rust build supplies fineq_ffi.dll and
+         Velopack bootstraps the VC++ runtime, so neither file exists in the checkout. -->
+    <None Include="fineq_ffi.dll" Condition="Exists('$(MSBuildThisFileDirectory)fineq_ffi.dll')" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="VCRUNTIME140.dll" Condition="Exists('$(MSBuildThisFileDirectory)VCRUNTIME140.dll')" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
