@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
@@ -416,7 +418,7 @@ public partial class App : Application
 
     /// <summary>
     /// Last-resort path for a failure before the App instance exists. Once App exists,
-    /// Main uses ReportStartupFailure, which can also present the native ErrorWindow.
+    /// Main uses ReportStartupFailure, which uses the same native fatal dialog.
     /// Nothing here may throw: the process is already terminating and there is no
     /// dispatcher or main window left to report to.
     /// </summary>
@@ -434,15 +436,11 @@ public partial class App : Application
 
         try
         {
-            MessageBox.Show(
-                "fineQ could not start.\n\nPress OK to quit.",
-                "fineQ",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            ShowNativeFatalError(ErrorNotice.For("STARTUP_FAILED", fatal: true));
         }
         catch (Exception)
         {
-            // No window can be presented; the shutdown below still runs.
+            // No dialog can be presented; the shutdown below still runs.
         }
         finally
         {
@@ -478,9 +476,60 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Shows a fatal notice and ends the process once it is dismissed. The window and the
-    /// shutdown are both guarded: the UI may already be in a broken state, and it must not
+    /// Presents a fatal notice in a native Windows error dialog and ends the process once
+    /// it is dismissed. A WPF ErrorWindow is deliberately not used here: a startup failure
+    /// may have been caused by the same runtime or resources that window depends on. The
+    /// dialog, the clipboard copy and the shutdown are all guarded so a broken UI cannot
     /// leave a half-dead process running.
+    /// </summary>
+    private static void ShowNativeFatalError(ErrorNotice notice)
+    {
+        var meta = "Version " + CrashReporter.AppVersion
+                   + " (build " + CrashReporter.AppBuild + ")  \u00b7  "
+                   + DateTime.Now.ToString("f", CultureInfo.CurrentCulture);
+        var reporting = "Reporting: " + (CrashReporter.Current.ConsentEnabled ? "on" : "off");
+        var events = AppLog.ReadExcerpt(10);
+
+        var details = new StringBuilder();
+        details.AppendLine("fineQ error");
+        details.AppendLine("Code: " + notice.Code);
+        details.AppendLine("Title: " + notice.Title);
+        details.AppendLine("Detail: " + notice.Message);
+        details.AppendLine(meta);
+        details.AppendLine(reporting);
+        details.AppendLine();
+        details.AppendLine("Recent events (redacted):");
+        details.AppendLine(events);
+
+        try
+        {
+            Clipboard.SetText(details.ToString());
+        }
+        catch (Exception error)
+        {
+            Debug.WriteLine($"Could not copy the error details: {error}");
+        }
+
+        var text = notice.Title + "\n\n"
+                   + notice.Message + "\n\n"
+                   + "Code: " + notice.Code + "\n"
+                   + meta + "\n"
+                   + reporting + "\n\n"
+                   + events + "\n\n"
+                   + "The details were copied to the clipboard. Press OK to quit fineQ.";
+
+        try
+        {
+            MessageBox.Show(text, notice.Title, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        catch (Exception error)
+        {
+            Debug.WriteLine($"Could not show the fatal error dialog: {error}");
+        }
+    }
+
+    /// <summary>
+    /// Shows a fatal notice and ends the process once it is dismissed.
     /// </summary>
     private void ShowFatalError(ErrorNotice notice)
     {
@@ -488,34 +537,11 @@ public partial class App : Application
         {
             _errorWindow?.Close();
             _errorWindow = null;
-
-            var window = new ErrorWindow(notice)
-            {
-                WindowStartupLocation = WindowStartupLocation.CenterScreen,
-            };
-
-            window.ShowDialog();
+            ShowNativeFatalError(notice);
         }
         catch (Exception error)
         {
-            Debug.WriteLine($"Could not show the fatal error window: {error}");
-
-            // A broken UI must still tell the operator why the app is closing, without
-            // printing an exception message that may contain a path or a show name.
-            try
-            {
-                MessageBox.Show(
-                    notice.Code == "STARTUP_FAILED"
-                        ? "fineQ could not start.\n\nPress OK to quit."
-                        : "fineQ has to close.\n\nPress OK to quit.",
-                    "fineQ",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
-            }
-            catch (Exception)
-            {
-                // Nothing else can be shown; the shutdown below still runs.
-            }
+            Debug.WriteLine($"Could not present the fatal error: {error}");
         }
         finally
         {
