@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Console smoke test for the Windows port. Build/run on Windows only.
+
+    The generated bindings declare their types as `internal`, so they are linked into
+    this assembly rather than referenced from the app assembly. The app project is
+    referenced for reflection-based probes of the frontend helpers; it is optional so
+    the core tests remain runnable while the UI is still being written.
+
+    The SmokeTests.cs source is guarded by FINEQ_WINDOWS_SMOKE_TEST, so the app
+    project's default source glob compiles an empty file and never gains a second
+    entry point.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>12</LangVersion>
+    <AssemblyName>FineQ.Windows.SmokeTests</AssemblyName>
+    <RootNamespace>FineQ.Windows.Smoke</RootNamespace>
+    <StartupObject>FineQ.Windows.Smoke.Program</StartupObject>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>$(DefineConstants);FINEQ_WINDOWS_SMOKE_TEST</DefineConstants>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="SmokeTests.cs" />
+    <Compile Include="../bindings/fineq_ffi.cs" Link="bindings/fineq_ffi.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('../FineQ.csproj')">
+    <ProjectReference Include="../FineQ.csproj" />
+  </ItemGroup>
+
+</Project>

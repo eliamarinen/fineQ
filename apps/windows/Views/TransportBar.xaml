@@ -1,0 +1,385 @@
+<UserControl x:Class="FineQ.Windows.Views.TransportBar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:FineQ.Windows.Views"
+             x:Name="TransportRoot"
+             Height="72"
+             Focusable="False"
+             AutomationProperties.Name="Transport bar">
+    <UserControl.Resources>
+        <Style x:Key="GlyphText" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="BarButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="Margin" Value="1,0" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#1FFFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#29FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Chrome" Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource BarButton}">
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+
+        <Style x:Key="GoButton" TargetType="Button">
+            <Setter Property="Width" Value="84" />
+            <Setter Property="Height" Value="48" />
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="3" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Opacity" Value="0.9" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Opacity" Value="0.8" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Chrome" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <!-- Double-GO protection: QLab draws a red GO border while a GO is suppressed. -->
+                <DataTrigger Binding="{Binding Live.GoBlocked}" Value="True">
+                    <Setter Property="BorderBrush" Value="#D13438" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Live.Panicking}" Value="True">
+                    <Setter Property="BorderBrush" Value="#D13438" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="StandbyLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
+            <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
+        </Style>
+
+        <Style x:Key="ShowModeToggle" TargetType="ToggleButton">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Margin" Value="2,0" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#1FFFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#330A84FF" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#660A84FF" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Chrome" Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="WarningDot" TargetType="Ellipse">
+            <Setter Property="Width" Value="8" />
+            <Setter Property="Height" Value="8" />
+            <Setter Property="Fill" Value="#D13438" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Margin" Value="0,-2,-2,0" />
+        </Style>
+    </UserControl.Resources>
+
+    <Border Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"
+            BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}"
+            BorderThickness="0,0,0,1"
+            Padding="10,8">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- GO -->
+            <Button Grid.Column="0"
+                    Style="{StaticResource GoButton}"
+                    Command="{Binding GoCommand}"
+                    Content="GO"
+                    Margin="0,0,10,0"
+                    ToolTip="GO — start the cue on standby"
+                    AutomationProperties.Name="GO"
+                    AutomationProperties.HelpText="Starts the cue shown on standby." />
+
+            <!-- Standby -->
+            <Border Grid.Column="1"
+                    MinWidth="150"
+                    MaxWidth="240"
+                    Padding="10,3"
+                    Margin="0,0,10,0"
+                    VerticalAlignment="Stretch"
+                    Background="#0D000000"
+                    BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    ToolTip="Cue currently on standby"
+                    AutomationProperties.Name="Standby cue">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="STANDBY" Style="{StaticResource StandbyLabel}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                        <TextBlock Text="{Binding StandbyNumber, ElementName=TransportRoot}"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,6,0"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding StandbyName, ElementName=TransportRoot}"
+                                   FontSize="12"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Transport-cue creation. ToolBar gives native, compact overflow on narrow windows. -->
+            <ToolBarTray Grid.Column="2" IsLocked="True" Background="Transparent" VerticalAlignment="Center">
+                <ToolBar Background="Transparent"
+                         BorderBrush="Transparent"
+                         BorderThickness="0"
+                         Padding="0"
+                         ToolBarTray.IsLocked="True"
+                         AutomationProperties.Name="Create transport cue">
+                    <Button Style="{StaticResource IconButton}"
+                            Command="{Binding AddTransportCueCommand}"
+                            CommandParameter="{x:Static local:TransportCueParameters.Start}"
+                            ToolTip="Add Start transport cue"
+                            AutomationProperties.Name="Add Start transport cue">
+                        <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconTransportStart}" />
+                    </Button>
+                    <Button Style="{StaticResource IconButton}"
+                            Command="{Binding AddTransportCueCommand}"
+                            CommandParameter="{x:Static local:TransportCueParameters.Stop}"
+                            ToolTip="Add Stop transport cue"
+                            AutomationProperties.Name="Add Stop transport cue">
+                        <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconTransportStop}" />
+                    </Button>
+                    <Button Style="{StaticResource IconButton}"
+                            Command="{Binding AddTransportCueCommand}"
+                            CommandParameter="{x:Static local:TransportCueParameters.Pause}"
+                            ToolTip="Add Pause transport cue"
+                            AutomationProperties.Name="Add Pause transport cue">
+                        <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconTransportPause}" />
+                    </Button>
+                    <Button Style="{StaticResource IconButton}"
+                            Command="{Binding AddTransportCueCommand}"
+                            CommandParameter="{x:Static local:TransportCueParameters.Load}"
+                            ToolTip="Add Load transport cue"
+                            AutomationProperties.Name="Add Load transport cue">
+                        <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconTransportLoad}" />
+                    </Button>
+                    <Button Style="{StaticResource IconButton}"
+                            Command="{Binding AddTransportCueCommand}"
+                            CommandParameter="{x:Static local:TransportCueParameters.Reset}"
+                            ToolTip="Add Reset transport cue"
+                            AutomationProperties.Name="Add Reset transport cue">
+                        <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconTransportReset}" />
+                    </Button>
+                    <Button Style="{StaticResource IconButton}"
+                            Command="{Binding AddTransportCueCommand}"
+                            CommandParameter="{x:Static local:TransportCueParameters.GoTo}"
+                            ToolTip="Add Go To transport cue"
+                            AutomationProperties.Name="Add Go To transport cue">
+                        <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconTransportGoTo}" />
+                    </Button>
+                    <Button Style="{StaticResource IconButton}"
+                            Command="{Binding AddTransportCueCommand}"
+                            CommandParameter="{x:Static local:TransportCueParameters.Arm}"
+                            ToolTip="Add Arm transport cue"
+                            AutomationProperties.Name="Add Arm transport cue">
+                        <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconTransportArm}" />
+                    </Button>
+                    <Button Style="{StaticResource IconButton}"
+                            Command="{Binding AddTransportCueCommand}"
+                            CommandParameter="{x:Static local:TransportCueParameters.Disarm}"
+                            ToolTip="Add Disarm transport cue"
+                            AutomationProperties.Name="Add Disarm transport cue">
+                        <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconTransportDisarm}" />
+                    </Button>
+                    <Button Style="{StaticResource IconButton}"
+                            Command="{Binding AddTransportCueCommand}"
+                            CommandParameter="{x:Static local:TransportCueParameters.Devamp}"
+                            ToolTip="Add Devamp transport cue"
+                            AutomationProperties.Name="Add Devamp transport cue">
+                        <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconTransportDevamp}" />
+                    </Button>
+                    <Button Style="{StaticResource IconButton}"
+                            Command="{Binding AddTransportCueCommand}"
+                            CommandParameter="{x:Static local:TransportCueParameters.Target}"
+                            ToolTip="Add Target transport cue"
+                            AutomationProperties.Name="Add Target transport cue">
+                        <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconTransportTarget}" />
+                    </Button>
+                    <Separator />
+                    <Button Style="{StaticResource IconButton}"
+                            Command="{Binding AddCueCommand}"
+                            CommandParameter="{x:Static local:CueKindParameters.Control}"
+                            ToolTip="Add Control cue"
+                            AutomationProperties.Name="Add Control cue">
+                        <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconTransportControl}" />
+                    </Button>
+                </ToolBar>
+            </ToolBarTray>
+
+            <!-- Transport utilities -->
+            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                <Button Style="{StaticResource BarButton}"
+                        Command="{Binding StopAllCommand}"
+                        ToolTip="Stop All — immediate stop of every running cue"
+                        AutomationProperties.Name="Stop All">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconTransportStop}" Margin="0,0,6,0" />
+                        <TextBlock Text="Stop All" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource BarButton}"
+                        Command="{Binding PanicCommand}"
+                        Foreground="#C42B1C"
+                        ToolTip="Panic — fade everything out, then hard stop on a second press"
+                        AutomationProperties.Name="Panic">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconWarning}" Foreground="#C42B1C" Margin="0,0,6,0" />
+                        <TextBlock Text="Panic" VerticalAlignment="Center" Foreground="#C42B1C" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource IconButton}"
+                        Command="{Binding PauseAllCommand}"
+                        ToolTip="Pause All running cues"
+                        AutomationProperties.Name="Pause All">
+                    <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconTransportPause}" />
+                </Button>
+                <Button Style="{StaticResource IconButton}"
+                        Command="{Binding ResumeAllCommand}"
+                        ToolTip="Resume All paused cues"
+                        AutomationProperties.Name="Resume All">
+                    <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconTransportStart}" />
+                </Button>
+                <Button Style="{StaticResource IconButton}"
+                        Command="{Binding ResetAllCommand}"
+                        ToolTip="Reset All cues"
+                        AutomationProperties.Name="Reset All">
+                    <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconTransportReset}" />
+                </Button>
+            </StackPanel>
+
+            <!-- Running state, Show Mode, warnings and settings -->
+            <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                <TextBlock Text="{Binding RunningLabel, ElementName=TransportRoot}"
+                           FontSize="11"
+                           Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                           VerticalAlignment="Center"
+                           Margin="0,0,10,0"
+                           AutomationProperties.Name="Running cues" />
+
+                <ToggleButton Style="{StaticResource ShowModeToggle}"
+                              IsChecked="{Binding ShowMode, Mode=OneWay}"
+                              Command="{Binding ToggleShowModeCommand}"
+                              ToolTip="Show Mode — hide editing affordances during a performance"
+                              AutomationProperties.Name="Show Mode">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconShowMode}" Margin="0,0,6,0" />
+                        <TextBlock Text="Show Mode" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ToggleButton>
+
+                <Button Style="{StaticResource IconButton}"
+                        Command="{Binding ShowWarningsCommand}"
+                        ToolTip="Warnings"
+                        AutomationProperties.Name="Warnings">
+                    <Grid Width="18" Height="18">
+                        <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconWarning}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Ellipse Style="{StaticResource WarningDot}"
+                                 Visibility="{Binding WarningsVisibility, ElementName=TransportRoot}" />
+                    </Grid>
+                </Button>
+
+                <Button Style="{StaticResource IconButton}"
+                        Command="{Binding ShowSettingsCommand}"
+                        ToolTip="Settings"
+                        AutomationProperties.Name="Settings">
+                    <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconSettings}" FontSize="15" />
+                </Button>
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

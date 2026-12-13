@@ -1,0 +1,20 @@
+<Project>
+
+  <!--
+    Keep the smoke test's generated files out of apps/windows/ entirely.
+
+    apps/windows/FineQ.csproj is an SDK project whose default Compile glob walks every
+    .cs file below apps/windows except its own obj/bin. If this test project generated
+    AssemblyInfo.cs under tests/obj, the next app build would compile that file too.
+    Routing all intermediate/output files to the repository target/ directory avoids
+    that collision without changing the app project (which this agent does not own).
+  -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)../../../target/windows-smoke/obj/FineQ.Windows.SmokeTests/</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>$(BaseIntermediateOutputPath)</MSBuildProjectExtensionsPath>
+    <IntermediateOutputPath>$(BaseIntermediateOutputPath)build/</IntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)../../../target/windows-smoke/bin/FineQ.Windows.SmokeTests/</BaseOutputPath>
+    <OutputPath>$(BaseOutputPath)build/</OutputPath>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,17 @@
+<UserControl x:Class="FineQ.Windows.Views.InspectorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:FineQ.Windows.Views"
+             x:Name="Root">
+    <Grid Background="#FFFCFCFC">
+        <local:CueEditorView x:Name="Editor" Visibility="Collapsed" />
+        <TextBlock x:Name="EmptyText"
+                   Text="Select a cue to inspect and edit."
+                   Foreground="#FF888888"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"
+                   Margin="24" />
+    </Grid>
+</UserControl>

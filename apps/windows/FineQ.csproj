@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>FineQ.Windows</RootNamespace>
+    <AssemblyName>FineQ</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- The generated UniFFI bindings use unsafe blocks and LibraryImport source generators. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationIcon>Assets\fineq.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app-icon-256.png" />
+    <Resource Include="Assets\fineq.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Windows audio playback, WASAPI devices and MIDI output for the platform layer. -->
+    <PackageReference Include="NAudio" Version="2.2.1" />
+  </ItemGroup>
+
+  <!--
+    Source inclusion is left to the .NET SDK default globs, which compile every .cs file
+    under this project (bin/ and obj/ excluded). That covers App.xaml.cs, AssemblyInfo.cs,
+    bindings/**/*.cs (generated UniFFI bindings, namespace uniffi.fineq_ffi) and every file
+    added later under Services/, ViewModels/, Views/, Platform/, Resources/, Controls/ and
+    Assets/. Do not switch to EnableDefaultCompileItems=false without re-adding all of them.
+  -->
+
+</Project>

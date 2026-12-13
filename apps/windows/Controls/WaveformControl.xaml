@@ -1,0 +1,84 @@
+<UserControl x:Class="FineQ.Windows.Controls.WaveformControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Name="Root"
+             MinHeight="96"
+             FontSize="12"
+             MouseMove="Root_MouseMove"
+             MouseLeftButtonUp="Root_MouseUp">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="TitleText"
+                       Grid.Column="0"
+                       Text="No audio file"
+                       TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <TextBlock x:Name="SelectionText"
+                           Foreground="#FF666666"
+                           Margin="0,0,10,0"
+                           FontFamily="Consolas"
+                           VerticalAlignment="Center" />
+                <TextBlock x:Name="MetaText"
+                           Foreground="#FF666666"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+
+        <Border Grid.Row="1"
+                Background="#FFF8F8F8"
+                BorderBrush="#FFD9D9D9"
+                BorderThickness="1"
+                CornerRadius="4"
+                ClipToBounds="True">
+            <Grid>
+                <Canvas x:Name="Surface" ClipToBounds="True" Background="Transparent">
+                    <Path x:Name="WavePath"
+                          Stroke="#FF2D7FF9"
+                          StrokeThickness="1.2"
+                          IsHitTestVisible="False" />
+                    <Rectangle x:Name="ShadeLeft"
+                               Fill="#33000000"
+                               Width="0"
+                               IsHitTestVisible="False" />
+                    <Rectangle x:Name="ShadeRight"
+                               Fill="#33000000"
+                               Width="0"
+                               IsHitTestVisible="False" />
+                    <Border x:Name="StartHandle"
+                            Width="10"
+                            Background="#FF2D7FF9"
+                            CornerRadius="2"
+                            Cursor="SizeWE"
+                            MouseLeftButtonDown="Handle_MouseLeftButtonDown"
+                            ToolTip="Drag to set the start time" />
+                    <Border x:Name="EndHandle"
+                            Width="10"
+                            Background="#FF2D7FF9"
+                            CornerRadius="2"
+                            Cursor="SizeWE"
+                            MouseLeftButtonDown="Handle_MouseLeftButtonDown"
+                            ToolTip="Drag to set the end time" />
+                </Canvas>
+                <TextBlock x:Name="StatusText"
+                           Foreground="#FF777777"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           Margin="16,0"
+                           IsHitTestVisible="False" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

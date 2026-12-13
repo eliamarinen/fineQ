@@ -1,0 +1,2411 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Threading;
+using FineQ.Windows.Platform;
+using FineQ.Windows.Services;
+using uniffi.fineq_ffi;
+
+namespace FineQ.Windows.ViewModels;
+
+/// <summary>
+/// Parameter for <c>WorkspaceViewModel.MoveCueToCommand</c>. <see cref="TargetId"/> is the cue
+/// the source should be placed before; null appends to the source's own container. When
+/// <see cref="AsChild"/> is true, the target must be a Group and the source must already be one
+/// of its children (the engine has no reparent operation yet).
+/// </summary>
+internal sealed record CueMoveRequest(string SourceId, string? TargetId, bool AsChild = false);
+
+/// <summary>
+/// The single shared view model behind every Windows view.
+///
+/// The full snapshot is rebuilt only when the show's structure or transport flags change.
+/// Playback progress is polled through <see cref="Core.LiveState"/> at 10 Hz so a running show
+/// does not make each tick clone the show and rebuild every cue DTO (the macOS CPU fix).
+/// </summary>
+internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
+{
+    private const int PollIntervalMilliseconds = 100;
+    private const long DoublePanicWindowMilliseconds = 600;
+
+    private readonly FineQCoreService _service;
+    private readonly Dispatcher _dispatcher;
+    private readonly DispatcherTimer _pollTimer;
+    private readonly List<RelayCommand> _commands = new();
+    private readonly bool _ownsService;
+
+    private readonly Dictionary<string, double> _mediaLengths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _requestedMediaPaths = new(StringComparer.OrdinalIgnoreCase);
+    private WindowsOutputSink? _outputSink;
+
+    private Dictionary<string, CueDto> _cueById = new(StringComparer.Ordinal);
+    private Dictionary<string, List<CueDto>> _childrenByParent = new(StringComparer.Ordinal);
+    private Dictionary<string, RunningDto> _runningById = new(StringComparer.Ordinal);
+
+    private Snapshot _snapshot = null!;
+    private Snapshot _savedSnapshot = null!;
+    private LiveState _live = null!;
+
+    private CueRowViewModel? _selectedCue;
+    private CueRowViewModel? _standbyRow;
+    private CueDto? _editingCue;
+
+    private bool _showMode;
+    private bool _showsWelcome = true;
+    private string? _outputError;
+    private string _title = "Untitled Show";
+    private bool _isDirty;
+    private bool _isPanicking;
+    private int _runningCount;
+    private string? _auditionDevice;
+    private bool _disposed;
+    private long _lastPanicTick;
+    private string _commandStateKey = string.Empty;
+
+    /// <summary>Creates the live core and starts polling. Used by the app shell and XAML design tools.</summary>
+    public WorkspaceViewModel()
+        : this(
+            new FineQCoreService(),
+            new global::FineQ.Windows.Services.RecentShows(),
+            new KeyboardBindings(),
+            ownsService: true)
+    {
+    }
+
+    /// <summary>
+    /// App.xaml.cs constructs the sink and core during startup and then hands them to the view
+    /// model. The caller keeps ownership of the core, so this instance does not dispose it.
+    /// </summary>
+    public WorkspaceViewModel(Core core, WindowsOutputSink sink)
+        : this(
+            new FineQCoreService(core),
+            new global::FineQ.Windows.Services.RecentShows(),
+            new KeyboardBindings(),
+            ownsService: false)
+    {
+        _outputSink = sink;
+        sink.AttachCore(core);
+        sink.OutputError += OnOutputSinkError;
+        ConfigureOscListener(_snapshot.OscEnabled, _snapshot.OscListenPort);
+    }
+
+    public WorkspaceViewModel(
+        FineQCoreService service,
+        RecentShows recentShows,
+        KeyboardBindings keyboardBindings,
+        bool ownsService = false,
+        WorkspaceSettings? settings = null)
+    {
+        _service = service ?? throw new ArgumentNullException(nameof(service));
+        RecentShows = recentShows ?? throw new ArgumentNullException(nameof(recentShows));
+        Keyboard = keyboardBindings ?? throw new ArgumentNullException(nameof(keyboardBindings));
+        Settings = settings ?? new WorkspaceSettings();
+        _ownsService = ownsService;
+        _dispatcher = Dispatcher.CurrentDispatcher;
+        Core = service.Core;
+
+        Settings.PropertyChanged += OnSettingsPropertyChanged;
+
+        if (service.OutputSink is { } outputSink)
+        {
+            _outputSink = outputSink;
+            outputSink.OutputError += OnOutputSinkError;
+            outputSink.AttachCore(Core);
+        }
+
+        Cues = new ObservableCollection<CueRowViewModel>();
+        _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(PollIntervalMilliseconds) };
+        _pollTimer.Tick += OnPollTick;
+
+        InitializeCommands();
+
+        // A shell may replace this with its own native prompt. The fallback keeps New/Open
+        // safe even when MainWindow only handles the window-close path.
+        ConfirmDiscardChanges ??= ConfirmDiscardWithDialog;
+
+        var initial = service.ReadSnapshot();
+        if (initial is null)
+        {
+            throw new InvalidOperationException(
+                service.LastError ?? "The fineQ core did not return an initial snapshot.");
+        }
+
+        _snapshot = initial;
+        _savedSnapshot = initial;
+        _live = service.ReadLiveState()
+                ?? new LiveState(Array.Empty<RunningDto>(), initial.GoBlocked, initial.Panicking);
+
+        ApplySnapshot(initial);
+        _savedSnapshot = _snapshot;
+        UpdateDirty();
+        RefreshDeviceLists();
+
+        StartPolling();
+    }
+
+    // MARK: - Contract properties
+
+    public Core Core { get; }
+
+    public Snapshot Snapshot => _snapshot;
+
+    public LiveState Live => _live;
+
+    public ObservableCollection<CueRowViewModel> Cues { get; }
+
+    public CueRowViewModel? SelectedCue
+    {
+        get => _selectedCue;
+        set
+        {
+            if (ReferenceEquals(_selectedCue, value))
+            {
+                return;
+            }
+
+            _selectedCue = value;
+            _editingCue = value?.Cue;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(EditingCue));
+            RaiseCommandStates(force: true);
+        }
+    }
+
+    /// <summary>
+    /// The cue shown in the inline inspector. It follows the selection unless a view explicitly
+    /// puts a different cue here. Record updates are applied through <see cref="UpdateCue"/>.
+    /// </summary>
+    public CueDto? EditingCue
+    {
+        get => _editingCue;
+        set
+        {
+            if (ReferenceEquals(_editingCue, value))
+            {
+                return;
+            }
+
+            _editingCue = value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>The cue on standby (the playhead), also exposed for the transport header.</summary>
+    public CueRowViewModel? Standby => _standbyRow;
+
+    public CueDto? StandbyCue
+    {
+        get
+        {
+            var playhead = _snapshot.Playhead;
+            return !string.IsNullOrEmpty(playhead) && _cueById.TryGetValue(playhead, out var cue)
+                ? cue
+                : null;
+        }
+    }
+
+    public bool ShowMode
+    {
+        get => _showMode;
+        set
+        {
+            if (SetProperty(ref _showMode, value))
+            {
+                RaiseCommandStates(force: true);
+            }
+        }
+    }
+
+    public bool ShowsWelcome
+    {
+        get => _showsWelcome;
+        set => SetProperty(ref _showsWelcome, value);
+    }
+
+    public string? OutputError
+    {
+        get => _outputError;
+        set => SetProperty(ref _outputError, value);
+    }
+
+    public string Title
+    {
+        get => _title;
+        private set => SetProperty(ref _title, value);
+    }
+
+    public bool IsDirty
+    {
+        get => _isDirty;
+        private set => SetProperty(ref _isDirty, value);
+    }
+
+    public bool IsPanicking
+    {
+        get => _isPanicking;
+        private set => SetProperty(ref _isPanicking, value);
+    }
+
+    public int RunningCount
+    {
+        get => _runningCount;
+        private set => SetProperty(ref _runningCount, value);
+    }
+
+    public string? AuditionDevice
+    {
+        get => _auditionDevice;
+        private set => SetProperty(ref _auditionDevice, value);
+    }
+
+    public bool GoBlocked => _live.GoBlocked;
+
+    // MARK: - Shell services and hooks
+
+    public RecentShows RecentShows { get; }
+
+    public ObservableCollection<RecentShowEntry> RecentShowEntries => RecentShows.Entries;
+
+    public KeyboardBindings Keyboard { get; }
+
+    /// <summary>
+    /// Friendly names of the available audio outputs, in DeviceRegistry order (System Default
+    /// first). Audio cues store the name or the matching <see cref="AudioDeviceIds"/> value;
+    /// both resolve through <c>DeviceRegistry.TryResolveAudioDevice</c>.
+    /// </summary>
+    public IReadOnlyList<string> AudioDevices { get; private set; } = Array.Empty<string>();
+
+    /// <summary>Stable device ids parallel to <see cref="AudioDevices"/> (empty = default).</summary>
+    public IReadOnlyList<string> AudioDeviceIds { get; private set; } = Array.Empty<string>();
+
+    /// <summary>Alias used by inspectors that bind a generic device-choice list.</summary>
+    public IReadOnlyList<string> DeviceChoices => AudioDevices;
+
+    /// <summary>MIDI output destination names (MIDI cues store the destination by name).</summary>
+    public IReadOnlyList<string> MidiDestinations { get; private set; } = Array.Empty<string>();
+
+    /// <summary>Persisted application preferences, including the MIDI input switch.</summary>
+    public WorkspaceSettings Settings { get; }
+
+    /// <summary>
+    /// MIDI input preference. The Windows port has no MIDI input service yet; a future platform
+    /// implementation should subscribe to <see cref="MidiInputEnabledChanged"/> and open/close
+    /// its input port. The value is persisted either way, so Settings can bind it now without
+    /// silently forgetting the operator's choice.
+    /// </summary>
+    public bool MidiInputEnabled
+    {
+        get => Settings.MidiInputEnabled;
+        set
+        {
+            if (Settings.MidiInputEnabled == value)
+            {
+                return;
+            }
+
+            // Never let a locked/missing settings profile break a settings toggle.
+            try
+            {
+                Settings.MidiInputEnabled = value;
+            }
+            catch (Exception)
+            {
+                // Persistence is best-effort; the property change is still reported below.
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>Raised when <see cref="MidiInputEnabled"/> changes (platform input hook).</summary>
+    public event EventHandler<bool>? MidiInputEnabledChanged;
+
+    /// <summary>
+    /// Called by New/Open when the current show has unsaved changes. The view supplies the
+    /// native save/discard/cancel prompt; returning false cancels the replacement. When unset,
+    /// replacement proceeds.
+    /// </summary>
+    public Func<string, bool>? ConfirmDiscardChanges { get; set; }
+
+    /// <summary>Raised by Edit Selected so the cue list can focus the inline name editor.</summary>
+    public event EventHandler<string>? EditCueRequested;
+
+    /// <summary>
+    /// Raised by <see cref="ShowSettingsCommand"/>. MainWindow is expected to subscribe and
+    /// open SettingsView (or the settings window) without changing Show Mode.
+    /// </summary>
+    public event EventHandler? ShowSettingsRequested;
+
+    /// <summary>
+    /// Raised by <see cref="ShowWarningsCommand"/>. MainWindow is expected to subscribe and
+    /// open the warnings dialog/sheet; the view model does not own that window.
+    /// </summary>
+    public event EventHandler? ShowWarningsRequested;
+
+    /// <summary>
+    /// Raised once per new audio file so the platform audio layer can decode its length and call
+    /// <see cref="SetMediaDuration"/>. The model does not decode media itself.
+    /// </summary>
+    public event EventHandler<string>? MediaDurationRequested;
+
+    // MARK: - Commands
+
+    public ICommand GoCommand { get; private set; } = null!;
+    public ICommand PanicCommand { get; private set; } = null!;
+    public ICommand StopAllCommand { get; private set; } = null!;
+    public ICommand PauseAllCommand { get; private set; } = null!;
+    public ICommand ResumeAllCommand { get; private set; } = null!;
+    public ICommand ResetAllCommand { get; private set; } = null!;
+    public ICommand PreviewCommand { get; private set; } = null!;
+    public ICommand AuditionCommand { get; private set; } = null!;
+    public ICommand StartSelectedCommand { get; private set; } = null!;
+    public ICommand PauseSelectedCommand { get; private set; } = null!;
+    public ICommand StopSelectedCommand { get; private set; } = null!;
+    public ICommand SetStandbyCommand { get; private set; } = null!;
+    public ICommand EditSelectedCommand { get; private set; } = null!;
+    public ICommand DeleteSelectedCommand { get; private set; } = null!;
+    public ICommand MoveCueUpCommand { get; private set; } = null!;
+    public ICommand MoveCueDownCommand { get; private set; } = null!;
+    public ICommand AddCueCommand { get; private set; } = null!;
+    public ICommand AddTransportCueCommand { get; private set; } = null!;
+    public ICommand SaveCommand { get; private set; } = null!;
+    public ICommand OpenCommand { get; private set; } = null!;
+    public ICommand NewCommand { get; private set; } = null!;
+    public ICommand ShowSettingsCommand { get; private set; } = null!;
+    public ICommand ShowWarningsCommand { get; private set; } = null!;
+    public ICommand ToggleShowModeCommand { get; private set; } = null!;
+
+    // Extra commands used by the Welcome view and the error banner.
+    public ICommand OpenRecentCommand { get; private set; } = null!;
+    public ICommand DismissErrorCommand { get; private set; } = null!;
+
+    /// <summary>
+    /// Drag/drop reorder entry point. Parameter is a <see cref="CueMoveRequest"/>. Reordering
+    /// uses the only ordering FFI available (<c>Core.MoveCue</c>); reparenting is rejected with a
+    /// message until the Rust core exposes a move-to-parent operation.
+    /// </summary>
+    public ICommand MoveCueToCommand { get; private set; } = null!;
+
+    // MARK: - Polling
+
+    /// <summary>Cheap live-state refresh, called from the 10 Hz timer.</summary>
+    public void StartPolling()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (!_pollTimer.IsEnabled)
+        {
+            _pollTimer.Start();
+        }
+    }
+
+    public void StopPolling() => _pollTimer.Stop();
+
+    private void OnPollTick(object? sender, EventArgs e) => PollLive();
+
+    private void PollLive()
+    {
+        if (_disposed || !_dispatcher.CheckAccess())
+        {
+            return;
+        }
+
+        var live = _service.ReadLiveState();
+        if (live is null)
+        {
+            return;
+        }
+
+        ApplyLive(live);
+
+        // A cue starting/finishing, a phase change, a pause, audition or GO protection toggle
+        // still needs the full snapshot for guards, selection and standby display.
+        if (!SameRunningStructure(live.Running, _snapshot.Running)
+            || live.GoBlocked != _snapshot.GoBlocked
+            || live.Panicking != _snapshot.Panicking)
+        {
+            Refresh();
+        }
+    }
+
+    private void ApplyLive(LiveState live)
+    {
+        var previous = _live;
+        var flagsChanged = live.Panicking != previous.Panicking
+                           || live.GoBlocked != previous.GoBlocked;
+        var runningChanged = !SameRunningStructure(live.Running, previous.Running);
+
+        var runningById = new Dictionary<string, RunningDto>(live.Running.Length, StringComparer.Ordinal);
+        foreach (var running in live.Running)
+        {
+            runningById[running.CueId] = running;
+        }
+
+        foreach (var row in Cues)
+        {
+            row.SetLive(
+                _snapshot.Playhead,
+                runningById.TryGetValue(row.Cue.Id, out var running) ? running : null);
+        }
+
+        _runningById = runningById;
+        _live = live;
+
+        if (flagsChanged || runningChanged)
+        {
+            OnPropertyChanged(nameof(Live), nameof(GoBlocked));
+        }
+
+        IsPanicking = live.Panicking;
+        RunningCount = live.Running.Length;
+        RaiseCommandStates(force: false);
+    }
+
+    /// <summary>
+    /// Compares everything about the running set except continuously changing progress. This is
+    /// what keeps the 10 Hz pump from rebuilding the full snapshot.
+    /// </summary>
+    private static bool SameRunningStructure(RunningDto[] left, RunningDto[] right)
+    {
+        if (ReferenceEquals(left, right))
+        {
+            return true;
+        }
+
+        if (left.Length != right.Length)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < left.Length; index++)
+        {
+            var lhs = left[index];
+            var rhs = right[index];
+            if (lhs.CueId != rhs.CueId
+                || lhs.Phase != rhs.Phase
+                || lhs.Paused != rhs.Paused
+                || lhs.Audition != rhs.Audition
+                || !lhs.PlaylistOrder.SequenceEqual(rhs.PlaylistOrder)
+                || !lhs.FadingOut.SequenceEqual(rhs.FadingOut)
+                || (lhs.Progress < 0) != (rhs.Progress < 0))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // MARK: - Refresh
+
+    /// <summary>Reads a full snapshot and updates the cue list. Safe to call from any thread.</summary>
+    public void Refresh()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (!_dispatcher.CheckAccess())
+        {
+            _dispatcher.BeginInvoke(new Action(Refresh));
+            return;
+        }
+
+        var updated = _service.ReadSnapshot();
+        if (updated is null)
+        {
+            if (OutputError is null)
+            {
+                OutputError = "Couldn’t refresh the show: " + (_service.LastError ?? "unknown error");
+            }
+
+            return;
+        }
+
+        ApplySnapshot(updated);
+    }
+
+    private void ApplySnapshot(Snapshot snapshot)
+    {
+        var previousSelectionId = _selectedCue?.Cue.Id;
+        var previousEditingId = _editingCue?.Id;
+
+        _snapshot = snapshot;
+        RebuildIndexes(snapshot);
+
+        _runningById = new Dictionary<string, RunningDto>(snapshot.Running.Length, StringComparer.Ordinal);
+        foreach (var running in snapshot.Running)
+        {
+            _runningById[running.CueId] = running;
+        }
+
+        SyncRows(snapshot, previousSelectionId, previousEditingId);
+
+        Title = DisplayTitle(snapshot);
+        AuditionDevice = snapshot.AuditionDevice;
+        _live = new LiveState(snapshot.Running, snapshot.GoBlocked, snapshot.Panicking);
+        IsPanicking = snapshot.Panicking;
+        RunningCount = snapshot.Running.Length;
+
+        OnPropertyChanged(
+            nameof(Snapshot),
+            nameof(Live),
+            nameof(GoBlocked),
+            nameof(Standby),
+            nameof(StandbyCue),
+            nameof(EditingCue));
+
+        UpdateDirty();
+        RequestMissingMediaDurations(snapshot);
+        SyncOutputConfiguration();
+        RaiseCommandStates(force: true);
+    }
+
+    private void RebuildIndexes(Snapshot snapshot)
+    {
+        _cueById = new Dictionary<string, CueDto>(snapshot.Cues.Length, StringComparer.Ordinal);
+        _childrenByParent = new Dictionary<string, List<CueDto>>(StringComparer.Ordinal);
+
+        foreach (var cue in snapshot.Cues)
+        {
+            _cueById[cue.Id] = cue;
+            if (cue.ParentId is { } parentId)
+            {
+                if (!_childrenByParent.TryGetValue(parentId, out var children))
+                {
+                    children = new List<CueDto>();
+                    _childrenByParent[parentId] = children;
+                }
+
+                children.Add(cue);
+            }
+        }
+    }
+
+    private void SyncRows(Snapshot snapshot, string? selectionId, string? editingId)
+    {
+        var rows = new List<CueRowViewModel>(snapshot.Cues.Length);
+        var existing = new Dictionary<string, CueRowViewModel>(Cues.Count, StringComparer.Ordinal);
+        foreach (var row in Cues)
+        {
+            existing[row.Cue.Id] = row;
+        }
+
+        foreach (var cue in snapshot.Cues)
+        {
+            if (!existing.TryGetValue(cue.Id, out var row))
+            {
+                row = new CueRowViewModel(cue, TargetText, Duration);
+            }
+            else
+            {
+                row.Update(
+                    cue,
+                    snapshot.Playhead,
+                    _runningById.TryGetValue(cue.Id, out var running) ? running : null,
+                    TargetText(cue));
+            }
+
+            rows.Add(row);
+        }
+
+        var keep = rows.Select(row => row.Cue.Id).ToHashSet(StringComparer.Ordinal);
+        for (var index = Cues.Count - 1; index >= 0; index--)
+        {
+            if (!keep.Contains(Cues[index].Cue.Id))
+            {
+                Cues.RemoveAt(index);
+            }
+        }
+
+        for (var index = 0; index < rows.Count; index++)
+        {
+            if (index < Cues.Count && ReferenceEquals(Cues[index], rows[index]))
+            {
+                continue;
+            }
+
+            var existingIndex = Cues.IndexOf(rows[index]);
+            if (existingIndex >= 0)
+            {
+                Cues.Move(existingIndex, index);
+            }
+            else
+            {
+                Cues.Insert(index, rows[index]);
+            }
+        }
+
+        while (Cues.Count > rows.Count)
+        {
+            Cues.RemoveAt(Cues.Count - 1);
+        }
+
+        CueRowViewModel? selected = null;
+        if (!string.IsNullOrEmpty(selectionId))
+        {
+            selected = rows.FirstOrDefault(
+                row => string.Equals(row.Cue.Id, selectionId, StringComparison.Ordinal));
+        }
+
+        if (!ReferenceEquals(_selectedCue, selected))
+        {
+            _selectedCue = selected;
+            OnPropertyChanged(nameof(SelectedCue));
+        }
+
+        CueDto? editing = null;
+        if (!string.IsNullOrEmpty(editingId) && _cueById.TryGetValue(editingId, out var found))
+        {
+            editing = found;
+        }
+
+        editing ??= selected?.Cue;
+        if (!ReferenceEquals(_editingCue, editing))
+        {
+            _editingCue = editing;
+            OnPropertyChanged(nameof(EditingCue));
+        }
+
+        var playhead = snapshot.Playhead;
+        _standbyRow = string.IsNullOrEmpty(playhead)
+            ? null
+            : rows.FirstOrDefault(
+                row => string.Equals(row.Cue.Id, playhead, StringComparison.Ordinal));
+    }
+
+    private void UpdateDirty()
+    {
+        var dirty = !SnapshotsEqual(_snapshot, _savedSnapshot);
+        IsDirty = dirty;
+    }
+
+    /// <summary>
+    /// Dirty comparison mirrors the macOS app: derived fields must not mark a show dirty.
+    /// Arrays are compared by content instead of record reference equality.
+    /// </summary>
+    private static bool SnapshotsEqual(Snapshot left, Snapshot right)
+    {
+        if (!string.Equals(left.Title, right.Title, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (left.Cues.Length != right.Cues.Length)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < left.Cues.Length; index++)
+        {
+            if (!EditableFieldsMatch(left.Cues[index], right.Cues[index]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool EditableFieldsMatch(CueDto left, CueDto right)
+    {
+        var audioDurationMatches = left.Kind == KindDto.Audio
+                                   || left.DurationSecs == right.DurationSecs;
+
+        return left.Id == right.Id
+               && left.ParentId == right.ParentId
+               && left.Depth == right.Depth
+               && left.Kind == right.Kind
+               && left.Number == right.Number
+               && left.Name == right.Name
+               && left.Notes == right.Notes
+               && left.Hotkey == right.Hotkey
+               && left.OscTrigger == right.OscTrigger
+               && left.MidiTrigger == right.MidiTrigger
+               && left.TriggerChannel == right.TriggerChannel
+               && left.TriggerCc == right.TriggerCc
+               && left.Color == right.Color
+               && left.Armed == right.Armed
+               && left.Flagged == right.Flagged
+               && left.AutoLoad == right.AutoLoad
+               && left.SkipIfDisarmed == right.SkipIfDisarmed
+               && left.PreWaitSecs == right.PreWaitSecs
+               && left.PostWaitSecs == right.PostWaitSecs
+               && left.ContinueMode == right.ContinueMode
+               && left.SecondTriggerAction == right.SecondTriggerAction
+               && left.SecondTriggerOnRelease == right.SecondTriggerOnRelease
+               && left.Warnings.SequenceEqual(right.Warnings)
+               && left.FilePath == right.FilePath
+               && left.MasterDb == right.MasterDb
+               && left.Looping == right.Looping
+               && left.StartSecs == right.StartSecs
+               && left.EndSecs == right.EndSecs
+               && left.Rate == right.Rate
+               && left.DeviceUid == right.DeviceUid
+               && left.Pan == right.Pan
+               && left.Repeats == right.Repeats
+               && left.PreservePitch == right.PreservePitch
+               && left.IntegratedFade == right.IntegratedFade
+               && left.IntegratedFadeCurve == right.IntegratedFadeCurve
+               && left.IntegratedFadeLocked == right.IntegratedFadeLocked
+               && left.AudioPatchId == right.AudioPatchId
+               && MatrixEquals(left.LevelMatrix, right.LevelMatrix)
+               && left.TargetCueId == right.TargetCueId
+               && audioDurationMatches
+               && left.Curve == right.Curve
+               && left.FadeToDb == right.FadeToDb
+               && left.Relative == right.Relative
+               && left.StopTargetWhenDone == right.StopTargetWhenDone
+               && left.GroupMode == right.GroupMode
+               && left.Shuffle == right.Shuffle
+               && left.LoopPlaylist == right.LoopPlaylist
+               && left.Crossfade == right.Crossfade
+               && left.CrossfadeSecs == right.CrossfadeSecs
+               && left.CrossfadeFadeOutCurve == right.CrossfadeFadeOutCurve
+               && left.CrossfadeFadeInCurve == right.CrossfadeFadeInCurve
+               && left.ControlAction == right.ControlAction
+               && left.LoadTime == right.LoadTime
+               && left.AssignedNumber == right.AssignedNumber
+               && left.OscAddress == right.OscAddress
+               && left.OscHost == right.OscHost
+               && left.OscPort == right.OscPort
+               && ArgumentsEqual(left.Arguments, right.Arguments)
+               && left.MidiDestination == right.MidiDestination
+               && left.MidiCommand == right.MidiCommand
+               && left.Channel == right.Channel
+               && left.ByteOne == right.ByteOne
+               && left.ByteTwo == right.ByteTwo
+               && left.MscNumber == right.MscNumber;
+    }
+
+    private static bool MatrixEquals(float[][] left, float[][] right)
+    {
+        if (left.Length != right.Length)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < left.Length; index++)
+        {
+            if (!left[index].SequenceEqual(right[index]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool ArgumentsEqual(Argument[] left, Argument[] right) =>
+        left.SequenceEqual(right);
+
+    // MARK: - Projection helpers
+
+    public bool Armed(CueDto cue) =>
+        _snapshot.ArmOverrides.TryGetValue(cue.Id, out var armed) ? armed : cue.Armed;
+
+    /// <summary>Target column text for a cue, including Control action and target overrides.</summary>
+    public string TargetText(CueDto cue)
+    {
+        switch (cue.Kind)
+        {
+            case KindDto.Audio:
+            case KindDto.Network:
+            case KindDto.Midi:
+            case KindDto.Group:
+                return cue.Summary;
+
+            case KindDto.Fade:
+            case KindDto.Control:
+                var targetId = _snapshot.TargetOverrides.TryGetValue(cue.Id, out var overridden)
+                    ? overridden
+                    : cue.TargetCueId;
+                if (string.IsNullOrEmpty(targetId))
+                {
+                    return "No target";
+                }
+
+                var name = _cueById.TryGetValue(targetId, out var target)
+                    ? (string.IsNullOrEmpty(target.Name) ? "Untitled cue" : target.Name)
+                    : "Missing cue";
+                return cue.Kind == KindDto.Control
+                    ? $"{ControlActionTitle(cue.ControlAction)} \u2192 {name}"
+                    : name;
+
+            default:
+                return string.Empty;
+        }
+    }
+
+    private static string ControlActionTitle(ControlActionDto action) => action switch
+    {
+        ControlActionDto.Start => "Start",
+        ControlActionDto.Stop => "Stop",
+        ControlActionDto.Pause => "Pause",
+        ControlActionDto.Load => "Load",
+        ControlActionDto.Reset => "Reset",
+        ControlActionDto.GoTo => "GoTo",
+        ControlActionDto.Arm => "Arm",
+        ControlActionDto.Disarm => "Disarm",
+        ControlActionDto.Devamp => "Devamp",
+        ControlActionDto.Target => "Target",
+        _ => action.ToString(),
+    };
+
+    /// <summary>
+    /// Action duration used by the cue list: decoded media length for Audio when available,
+    /// otherwise the model's scheduled duration; Timeline/Playlist groups derive from children.
+    /// </summary>
+    public double Duration(CueDto cue) => DurationImpl(cue, depth: 0);
+
+    private double DurationImpl(CueDto cue, int depth)
+    {
+        if (cue.Kind == KindDto.Audio)
+        {
+            var filePath = cue.FilePath;
+            if (!cue.Looping
+                && !string.IsNullOrWhiteSpace(filePath)
+                && _mediaLengths.TryGetValue(filePath, out var length))
+            {
+                var end = cue.EndSecs ?? length;
+                var span = Math.Max(0, Math.Min(length, end) - cue.StartSecs);
+                return span * (1 + cue.Repeats) / Math.Max(0.01, cue.Rate);
+            }
+
+            return Math.Max(0, cue.ScheduledDurationSecs);
+        }
+
+        if (!cue.IsGroup || depth > 16)
+        {
+            return Math.Max(0, cue.ScheduledDurationSecs);
+        }
+
+        if (!_childrenByParent.TryGetValue(cue.Id, out var children) || children.Count == 0)
+        {
+            return 0;
+        }
+
+        switch (cue.GroupMode)
+        {
+            case GroupModeDto.Timeline:
+                return children.Max(
+                    child => Math.Max(0, child.PreWaitSecs) + DurationImpl(child, depth + 1));
+
+            case GroupModeDto.Playlist:
+                return children.Sum(
+                    child => Math.Max(0, child.PreWaitSecs) + DurationImpl(child, depth + 1));
+
+            default:
+                return Math.Max(0, cue.ScheduledDurationSecs);
+        }
+    }
+
+    private string DisplayTitle(Snapshot snapshot)
+    {
+        var filePath = snapshot.FilePath;
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return string.IsNullOrWhiteSpace(snapshot.Title) ? "Untitled Show" : snapshot.Title;
+        }
+
+        var path = filePath.TrimEnd(
+            Path.DirectorySeparatorChar,
+            Path.AltDirectorySeparatorChar);
+
+        if (string.Equals(Path.GetFileName(path), "show.json", StringComparison.OrdinalIgnoreCase))
+        {
+            path = Path.GetDirectoryName(path) ?? path;
+        }
+
+        var name = Path.GetFileNameWithoutExtension(path);
+        return string.IsNullOrWhiteSpace(name)
+            ? (string.IsNullOrWhiteSpace(snapshot.Title) ? "Untitled Show" : snapshot.Title)
+            : name;
+    }
+
+    // MARK: - Media durations (platform hook)
+
+    /// <summary>
+    /// Reports the decoded length of an audio file. The platform audio layer calls this after
+    /// decoding a new media file; rows showing that file refresh their timing columns.
+    /// </summary>
+    public void SetMediaDuration(string path, double seconds)
+    {
+        if (string.IsNullOrWhiteSpace(path)
+            || double.IsNaN(seconds)
+            || double.IsInfinity(seconds)
+            || seconds <= 0)
+        {
+            return;
+        }
+
+        EnsureUi(() =>
+        {
+            _mediaLengths[path] = seconds;
+            foreach (var row in Cues)
+            {
+                if (row.Cue.Kind == KindDto.Audio
+                    && string.Equals(row.Cue.FilePath, path, StringComparison.OrdinalIgnoreCase))
+                {
+                    row.RefreshTiming();
+                }
+            }
+        });
+    }
+
+    public void ReportMediaDuration(string path, double seconds) =>
+        SetMediaDuration(path, seconds);
+
+    private void RequestMissingMediaDurations(Snapshot snapshot)
+    {
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var cue in snapshot.Cues)
+        {
+            var filePath = cue.FilePath;
+            if (cue.Kind == KindDto.Audio && !string.IsNullOrWhiteSpace(filePath))
+            {
+                paths.Add(filePath);
+            }
+        }
+
+        foreach (var stale in _mediaLengths.Keys.Where(path => !paths.Contains(path)).ToArray())
+        {
+            _mediaLengths.Remove(stale);
+        }
+
+        _requestedMediaPaths.RemoveWhere(path => !paths.Contains(path));
+
+        var handler = MediaDurationRequested;
+        if (handler is null)
+        {
+            return;
+        }
+
+        foreach (var path in paths)
+        {
+            if (_mediaLengths.ContainsKey(path) || !_requestedMediaPaths.Add(path))
+            {
+                continue;
+            }
+
+            handler(this, path);
+        }
+    }
+
+    // MARK: - File commands
+
+    /// <summary>Opens a show after the unsaved-changes hook has approved replacing the show.</summary>
+    public bool OpenShow(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        if (!CanReplaceShow())
+        {
+            return false;
+        }
+
+        if (!_service.Open(path))
+        {
+            OutputError =
+                $"Couldn’t open “{Path.GetFileName(path)}”: {_service.LastError ?? "unknown error"}";
+            return false;
+        }
+
+        DidReplaceShow();
+        RecentShows.Add(path);
+        return true;
+    }
+
+    public bool NewShow()
+    {
+        if (!CanReplaceShow())
+        {
+            return false;
+        }
+
+        if (!_service.NewShow())
+        {
+            OutputError = "Couldn’t create a new show: " + (_service.LastError ?? "unknown error");
+            return false;
+        }
+
+        DidReplaceShow();
+        return true;
+    }
+
+    private void DidReplaceShow()
+    {
+        OutputError = null;
+        SelectedCue = null;
+        EditingCue = null;
+        ShowsWelcome = false;
+        _mediaLengths.Clear();
+        _requestedMediaPaths.Clear();
+        _lastPanicTick = 0;
+
+        Refresh();
+        _savedSnapshot = _snapshot;
+        UpdateDirty();
+    }
+
+    /// <summary>
+    /// Confirms an unsaved show before replacing it. The view supplies the native prompt through
+    /// <see cref="ConfirmDiscardChanges"/>; a missing hook proceeds without a prompt.
+    /// </summary>
+    public bool CanReplaceShow()
+    {
+        Refresh();
+        return !IsDirty || ConfirmDiscardChanges?.Invoke(Title) != false;
+    }
+
+    /// <summary>
+    /// Fallback unsaved-changes prompt for New/Open when the shell has not installed its own
+    /// <see cref="ConfirmDiscardChanges"/> handler. MainWindow's close path uses its own prompt.
+    /// </summary>
+    private bool ConfirmDiscardWithDialog(string title)
+    {
+        var choice = MessageBox.Show(
+            $"Save changes to “{title}”?\n\nUnsaved changes will be lost if you don’t save.",
+            "fineQ",
+            MessageBoxButton.YesNoCancel,
+            MessageBoxImage.Warning,
+            MessageBoxResult.Yes);
+
+        switch (choice)
+        {
+            case MessageBoxResult.Yes:
+                SaveCommand.Execute(null);
+                return !IsDirty;
+
+            case MessageBoxResult.No:
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    private void Save()
+    {
+        var path = _snapshot.FilePath;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            path = FileImportService.ChooseShowToSave(Title, CurrentShowDirectory);
+            if (string.IsNullOrEmpty(path))
+            {
+                return;
+            }
+
+            if (!_service.Save(path))
+            {
+                OutputError = $"Couldn’t save “{Title}”: {_service.LastError ?? "unknown error"}";
+                return;
+            }
+        }
+        else if (!_service.SaveCurrent())
+        {
+            OutputError = $"Couldn’t save “{Title}”: {_service.LastError ?? "unknown error"}";
+            return;
+        }
+
+        Refresh();
+        _savedSnapshot = _snapshot;
+        UpdateDirty();
+
+        var savedPath = _snapshot.FilePath;
+        if (!string.IsNullOrWhiteSpace(savedPath))
+        {
+            RecentShows.Add(savedPath);
+        }
+        else if (!string.IsNullOrWhiteSpace(path))
+        {
+            RecentShows.Add(path);
+        }
+    }
+
+    private void Open()
+    {
+        var path = FileImportService.ChooseShowToOpen(CurrentShowDirectory);
+        if (!string.IsNullOrEmpty(path))
+        {
+            OpenShow(path);
+        }
+    }
+
+    private string? CurrentShowDirectory
+    {
+        get
+        {
+            var path = _snapshot.FilePath;
+            return string.IsNullOrWhiteSpace(path) ? null : Path.GetDirectoryName(path);
+        }
+    }
+
+    public void OpenRecentShow(string path) => OpenShow(path);
+
+    public void ForgetRecentShow(string path) => RecentShows.Remove(path);
+
+    public void ClearRecentShows() => RecentShows.Clear();
+
+    // MARK: - Import
+
+    /// <summary>
+    /// Handles a drop or an "Open With" request. A single show bundle opens the show; audio
+    /// files become one Audio cue per file in a single Rust undo step (or in a new show when
+    /// Welcome is on screen); unsupported files are reported without becoming junk cues.
+    /// </summary>
+    public void ImportFiles(IEnumerable<string> paths) => ImportFiles(paths, targetCueId: null);
+
+    public void ImportFiles(IEnumerable<string> paths, string? targetCueId)
+    {
+        if (paths is null)
+        {
+            return;
+        }
+
+        if (ShowMode)
+        {
+            OutputError = "Exit Show Mode before opening or importing files.";
+            return;
+        }
+
+        var list = paths.Where(path => !string.IsNullOrWhiteSpace(path)).ToArray();
+        if (list.Length == 0)
+        {
+            return;
+        }
+
+        var dropped = FileImportService.Classify(list);
+        if (dropped.IsEmpty)
+        {
+            return;
+        }
+
+        if (dropped.Shows.Count == 1 && dropped.Audio.Count == 0)
+        {
+            var opened = OpenShow(dropped.Shows[0]);
+            if (opened && dropped.Unsupported.Count > 0)
+            {
+                OutputError = $"Skipped {FileImportService.FileList(dropped.Unsupported)}.";
+            }
+
+            return;
+        }
+
+        var imported = false;
+        if (dropped.Audio.Count > 0)
+        {
+            if (ShowsWelcome && !NewShow())
+            {
+                return;
+            }
+
+            var parentId = targetCueId is not null
+                           && _cueById.TryGetValue(targetCueId, out var target)
+                           && target.IsGroup
+                ? target.Id
+                : null;
+            var afterId = parentId is null
+                ? (targetCueId ?? _selectedCue?.Cue.Id)
+                : null;
+
+            var first = _service.ImportAudioFiles(dropped.Audio, parentId, afterId);
+            if (first is null)
+            {
+                OutputError = "Couldn’t add audio cues for the dropped files. "
+                              + (_service.LastError ?? string.Empty);
+            }
+            else
+            {
+                Refresh();
+                SelectCueById(first);
+                imported = true;
+            }
+        }
+
+        var messages = new List<string>();
+        if (dropped.Unsupported.Count > 0)
+        {
+            messages.Add(
+                $"Skipped {FileImportService.FileList(dropped.Unsupported)}. "
+                + "Drop audio files (WAV, MP3, AIFF, FLAC, M4A) or a fineQ show (.fineq).");
+        }
+
+        if (dropped.Shows.Count > 1)
+        {
+            messages.Add("Only one fineQ show can be opened at a time.");
+        }
+        else if (dropped.Shows.Count == 1 && imported)
+        {
+            messages.Add(
+                $"Drop “{Path.GetFileName(dropped.Shows[0])}” by itself to open that show.");
+        }
+
+        if (messages.Count > 0)
+        {
+            OutputError = string.Join(" ", messages);
+        }
+    }
+
+    /// <summary>Adds one Audio cue per path in one Rust edit and returns the first new id.</summary>
+    public string? ImportAudioFiles(
+        IEnumerable<string> paths,
+        string? parentId = null,
+        string? afterId = null)
+    {
+        if (ShowMode)
+        {
+            OutputError = "Exit Show Mode before importing files.";
+            return null;
+        }
+
+        if (paths is null)
+        {
+            return null;
+        }
+
+        var audio = paths.Where(FileImportService.IsAudioFile).ToArray();
+        if (audio.Length == 0)
+        {
+            return null;
+        }
+
+        var first = _service.ImportAudioFiles(audio, parentId, afterId);
+        if (first is null)
+        {
+            OutputError = "Couldn’t add audio cues: " + (_service.LastError ?? "unknown error");
+            return null;
+        }
+
+        Refresh();
+        SelectCueById(first);
+        return first;
+    }
+
+    // MARK: - Transport commands
+
+    private bool CanGo()
+    {
+        return !string.IsNullOrEmpty(_snapshot.Playhead)
+               && !_snapshot.Panicking
+               && !_snapshot.EngineFaulted;
+    }
+
+    private void Go()
+    {
+        var playhead = _snapshot.Playhead;
+        if (string.IsNullOrEmpty(playhead) || _snapshot.Panicking || _snapshot.EngineFaulted)
+        {
+            return;
+        }
+
+        _service.TryRun(core => { core.KeyGoIfOnStandby(playhead); });
+        Refresh();
+    }
+
+    private bool CanPanic() => RunningCount > 0 || IsPanicking;
+
+    private void Panic()
+    {
+        var now = Environment.TickCount64;
+        if (IsPanicking || (now - _lastPanicTick < DoublePanicWindowMilliseconds && _lastPanicTick != 0))
+        {
+            // Panic again (or double-tap) hard-stops immediately, like the macOS Escape rule.
+            _lastPanicTick = 0;
+            StopAll();
+            return;
+        }
+
+        _lastPanicTick = now;
+        _service.TryRun(core => core.Panic());
+        Refresh();
+    }
+
+    private void StopAll()
+    {
+        _service.TryRun(core => core.StopAll());
+        Refresh();
+    }
+
+    private void PauseAll()
+    {
+        _service.TryRun(core => core.PauseAll());
+        Refresh();
+    }
+
+    private void ResumeAll()
+    {
+        _service.TryRun(core => core.ResumeAll());
+        Refresh();
+    }
+
+    private void ResetAll()
+    {
+        _service.TryRun(core => core.ResetAll());
+        Refresh();
+        SelectCueById(_snapshot.Playhead);
+    }
+
+    private bool CanPreview()
+    {
+        var cue = _selectedCue?.Cue;
+        return cue is not null && Armed(cue) && !cue.Broken && !IsPanicking;
+    }
+
+    private void Preview()
+    {
+        var cue = _selectedCue?.Cue;
+        if (cue is null || !Armed(cue) || cue.Broken || IsPanicking)
+        {
+            return;
+        }
+
+        _service.TryRun(core => core.Preview(cue.Id));
+        Refresh();
+    }
+
+    private bool CanAudition()
+    {
+        var cue = _selectedCue?.Cue;
+        return cue is not null
+               && cue.Kind == KindDto.Audio
+               && Armed(cue)
+               && !cue.Broken
+               && !IsPanicking;
+    }
+
+    private void Audition()
+    {
+        var cue = _selectedCue?.Cue;
+        if (cue is null
+            || cue.Kind != KindDto.Audio
+            || !Armed(cue)
+            || cue.Broken
+            || IsPanicking)
+        {
+            return;
+        }
+
+        if (_runningById.TryGetValue(cue.Id, out var running) && running.Audition)
+        {
+            _service.TryRun(core => core.StopCue(cue.Id));
+        }
+        else
+        {
+            _service.TryRun(core => core.AuditionCue(cue.Id));
+        }
+
+        Refresh();
+    }
+
+    private bool CanStartSelected()
+    {
+        var cue = _selectedCue?.Cue;
+        return cue is not null && Armed(cue) && !cue.Broken && !IsPanicking;
+    }
+
+    private void StartSelected()
+    {
+        var cue = _selectedCue?.Cue;
+        if (cue is null || !Armed(cue) || cue.Broken || IsPanicking)
+        {
+            return;
+        }
+
+        _service.TryRun(core => core.StartCue(cue.Id));
+        Refresh();
+    }
+
+    private bool CanPauseSelected()
+    {
+        var cue = _selectedCue?.Cue;
+        return cue is not null && _runningById.ContainsKey(cue.Id);
+    }
+
+    private void PauseSelected()
+    {
+        var cue = _selectedCue?.Cue;
+        if (cue is null || !_runningById.TryGetValue(cue.Id, out var running))
+        {
+            return;
+        }
+
+        _service.TryRun(core =>
+        {
+            if (running.Paused)
+            {
+                core.ResumeCue(cue.Id);
+            }
+            else
+            {
+                core.PauseCue(cue.Id);
+            }
+        });
+        Refresh();
+    }
+
+    private bool CanStopSelected()
+    {
+        var cue = _selectedCue?.Cue;
+        return cue is not null && _runningById.ContainsKey(cue.Id);
+    }
+
+    private void StopSelected()
+    {
+        var cue = _selectedCue?.Cue;
+        if (cue is null)
+        {
+            return;
+        }
+
+        _service.TryRun(core => core.StopCue(cue.Id));
+        Refresh();
+    }
+
+    // MARK: - Selection and editing commands
+
+    private void SetStandby()
+    {
+        var cue = _selectedCue?.Cue;
+        if (cue is null)
+        {
+            return;
+        }
+
+        _service.TryRun(core => core.SetPlayhead(cue.Id));
+        Refresh();
+    }
+
+    private void EditSelected()
+    {
+        var cue = _selectedCue?.Cue;
+        if (ShowMode || cue is null)
+        {
+            return;
+        }
+
+        EditingCue = cue;
+        EditCueRequested?.Invoke(this, cue.Id);
+    }
+
+    private bool CanDeleteSelected() =>
+        !ShowMode && _selectedCue is not null && RunningCount == 0;
+
+    private void DeleteSelected()
+    {
+        var cue = _selectedCue?.Cue;
+        if (ShowMode || cue is null || RunningCount > 0)
+        {
+            return;
+        }
+
+        _service.TryRun(core => core.DeleteCue(cue.Id));
+        SelectedCue = null;
+        Refresh();
+    }
+
+    private bool CanMoveSelected() => !ShowMode && _selectedCue is not null;
+
+    private void MoveSelected(int delta)
+    {
+        var cue = _selectedCue?.Cue;
+        if (ShowMode || cue is null)
+        {
+            return;
+        }
+
+        _service.TryRun(core => core.MoveCue(cue.Id, delta));
+        Refresh();
+    }
+
+    private void AddCue(KindDto kind)
+    {
+        if (ShowMode)
+        {
+            return;
+        }
+
+        var afterId = _selectedCue?.Cue.Id;
+        if (!_service.TryRun(core => core.AddCue(kind, afterId), out var newId))
+        {
+            OutputError = "Couldn’t add the cue: " + (_service.LastError ?? "unknown error");
+            return;
+        }
+
+        Refresh();
+        SelectCueById(newId);
+    }
+
+    private void AddControlCue(ControlActionDto action)
+    {
+        if (ShowMode)
+        {
+            return;
+        }
+
+        var afterId = _selectedCue?.Cue.Id;
+        if (!_service.TryRun(core => core.AddControlCue(action, afterId), out var newId))
+        {
+            OutputError = "Couldn’t add the control cue: " + (_service.LastError ?? "unknown error");
+            return;
+        }
+
+        Refresh();
+        SelectCueById(newId);
+    }
+
+    /// <summary>
+    /// Adds a child cue to a Group and selects it. Blocked in Show Mode and while any cue is
+    /// running; the inspector uses this instead of calling <c>Core.AddChild</c> directly so the
+    /// cue list, selection and guards stay coherent.
+    /// </summary>
+    public void AddChild(string parentId, KindDto kind)
+    {
+        if (ShowMode)
+        {
+            OutputError = "Exit Show Mode before adding cues.";
+            return;
+        }
+
+        if (RunningCount > 0)
+        {
+            OutputError = "Stop all cues before adding a child cue.";
+            return;
+        }
+
+        if (string.IsNullOrEmpty(parentId)
+            || !_cueById.TryGetValue(parentId, out var parent)
+            || !parent.IsGroup)
+        {
+            OutputError = "Choose a Group cue for the new child.";
+            return;
+        }
+
+        if (!_service.TryRun(core => core.AddChild(parentId, kind), out var newId)
+            || string.IsNullOrEmpty(newId))
+        {
+            OutputError = "Couldn’t add the child cue: " + (_service.LastError ?? "unknown error");
+            return;
+        }
+
+        Refresh();
+        SelectCueById(newId);
+    }
+
+    /// <summary>Applies one coherent inspector edit and refreshes on return.</summary>
+    public bool UpdateCue(CueDto dto)
+    {
+        if (ShowMode)
+        {
+            return false;
+        }
+
+        if (!_service.TryUpdateCue(dto, out var accepted))
+        {
+            OutputError = "Couldn’t update the cue: " + (_service.LastError ?? "unknown error");
+            return false;
+        }
+
+        if (!accepted)
+        {
+            OutputError = "Cue numbers must be non-empty and unique.";
+        }
+
+        Refresh();
+        return accepted;
+    }
+
+    public void SetTitle(string title)
+    {
+        if (ShowMode)
+        {
+            return;
+        }
+
+        _service.TryRun(core => core.SetTitle(title ?? string.Empty));
+        Refresh();
+    }
+
+    // MARK: - Direct cue actions (row context menus and keyboard agent)
+
+    public void SelectCue(string cueId) => SelectCueById(cueId);
+
+    public void SetStandby(string cueId)
+    {
+        if (!_cueById.ContainsKey(cueId))
+        {
+            return;
+        }
+
+        _service.TryRun(core => core.SetPlayhead(cueId));
+        Refresh();
+    }
+
+    public void StartCue(string cueId)
+    {
+        if (!_cueById.TryGetValue(cueId, out var cue)
+            || !Armed(cue)
+            || cue.Broken
+            || IsPanicking)
+        {
+            return;
+        }
+
+        _service.TryRun(core => core.StartCue(cueId));
+        Refresh();
+    }
+
+    public void StopCue(string cueId)
+    {
+        _service.TryRun(core => core.StopCue(cueId));
+        Refresh();
+    }
+
+    public void PauseCue(string cueId)
+    {
+        _service.TryRun(core => core.PauseCue(cueId));
+        Refresh();
+    }
+
+    public void ResumeCue(string cueId)
+    {
+        _service.TryRun(core => core.ResumeCue(cueId));
+        Refresh();
+    }
+
+    public void TogglePauseCue(string cueId)
+    {
+        if (!_runningById.TryGetValue(cueId, out var running))
+        {
+            return;
+        }
+
+        _service.TryRun(core =>
+        {
+            if (running.Paused)
+            {
+                core.ResumeCue(cueId);
+            }
+            else
+            {
+                core.PauseCue(cueId);
+            }
+        });
+        Refresh();
+    }
+
+    public void PanicCue(string cueId)
+    {
+        _service.TryRun(core => core.PanicCue(cueId));
+        Refresh();
+    }
+
+    public void PreviewCue(string cueId)
+    {
+        if (!_cueById.TryGetValue(cueId, out var cue)
+            || !Armed(cue)
+            || cue.Broken
+            || IsPanicking)
+        {
+            return;
+        }
+
+        _service.TryRun(core => core.Preview(cueId));
+        Refresh();
+    }
+
+    public void AuditionCue(string cueId)
+    {
+        if (!_cueById.TryGetValue(cueId, out var cue)
+            || cue.Kind != KindDto.Audio
+            || !Armed(cue)
+            || cue.Broken
+            || IsPanicking)
+        {
+            return;
+        }
+
+        if (_runningById.TryGetValue(cueId, out var running) && running.Audition)
+        {
+            _service.TryRun(core => core.StopCue(cueId));
+        }
+        else
+        {
+            _service.TryRun(core => core.AuditionCue(cueId));
+        }
+
+        Refresh();
+    }
+
+    public void LoadCue(string cueId)
+    {
+        _service.TryRun(core => core.LoadCue(cueId, 0));
+        Refresh();
+    }
+
+    public void ResetCue(string cueId)
+    {
+        _service.TryRun(core => core.ResetCue(cueId));
+        Refresh();
+    }
+
+    public void GotoCue(string cueId)
+    {
+        _service.TryRun(core => core.GotoCue(cueId));
+        Refresh();
+    }
+
+    public void DeleteCue(string cueId)
+    {
+        if (ShowMode || RunningCount > 0)
+        {
+            return;
+        }
+
+        _service.TryRun(core => core.DeleteCue(cueId));
+        if (string.Equals(_selectedCue?.Cue.Id, cueId, StringComparison.Ordinal))
+        {
+            SelectedCue = null;
+        }
+
+        Refresh();
+    }
+
+    public void MoveCue(string cueId, int delta)
+    {
+        if (ShowMode)
+        {
+            return;
+        }
+
+        _service.TryRun(core => core.MoveCue(cueId, delta));
+        Refresh();
+    }
+
+    /// <summary>
+    /// Reorders a cue for drag/drop. The target is the cue the source should be placed before;
+    /// null moves the source to the end of its current container. Returns true when the order
+    /// changed.
+    ///
+    /// The FFI exposes only <c>Core.MoveCue(cueId, delta)</c>, which nudges within the cue's
+    /// current parent, so a long drag is performed as adjacent nudges. Reparenting (moving a cue
+    /// into a different Group) has no engine operation yet and is reported through
+    /// <see cref="OutputError"/>. Show Mode and any running cue block reordering.
+    /// </summary>
+    public bool ReorderCue(string sourceId, string? targetId, bool asChild = false)
+    {
+        if (ShowMode)
+        {
+            OutputError = "Exit Show Mode before reordering cues.";
+            return false;
+        }
+
+        if (RunningCount > 0)
+        {
+            OutputError = "Stop all cues before reordering the cue list.";
+            return false;
+        }
+
+        if (string.IsNullOrEmpty(sourceId)
+            || !_cueById.TryGetValue(sourceId, out var source)
+            || string.Equals(sourceId, targetId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (asChild)
+        {
+            if (string.IsNullOrEmpty(targetId)
+                || !_cueById.TryGetValue(targetId, out var parent)
+                || !parent.IsGroup)
+            {
+                OutputError = "Drop a cue on a Group to add it to that group.";
+                return false;
+            }
+
+            if (!string.Equals(source.ParentId, parent.Id, StringComparison.Ordinal))
+            {
+                // No FFI remove/reinsert or move-to-parent operation exists yet; never fake a
+                // reparent by duplicating (that would lose IDs, triggers and undo history).
+                OutputError =
+                    "Moving a cue into another Group is not supported by the audio engine yet.";
+                return false;
+            }
+
+            // Already a child: dropping on the group appends it.
+            targetId = null;
+        }
+
+        var siblings = SiblingsOf(source);
+        var sourceIndex = siblings.FindIndex(cue => cue.Id == sourceId);
+        if (sourceIndex < 0)
+        {
+            return false;
+        }
+
+        int desiredIndex;
+        if (string.IsNullOrEmpty(targetId))
+        {
+            desiredIndex = siblings.Count - 1;
+        }
+        else
+        {
+            if (!_cueById.TryGetValue(targetId, out var target)
+                || !string.Equals(source.ParentId, target.ParentId, StringComparison.Ordinal))
+            {
+                OutputError =
+                    "Moving a cue into another Group is not supported by the audio engine yet.";
+                return false;
+            }
+
+            var targetIndex = siblings.FindIndex(cue => cue.Id == targetId);
+            if (targetIndex < 0)
+            {
+                return false;
+            }
+
+            // Insert before the drop target. When dragging down, the target has already
+            // shifted by one after the source is lifted out.
+            desiredIndex = sourceIndex < targetIndex ? targetIndex - 1 : targetIndex;
+        }
+
+        if (desiredIndex == sourceIndex)
+        {
+            return false;
+        }
+
+        var step = desiredIndex > sourceIndex ? 1 : -1;
+        var moved = false;
+        var current = sourceIndex;
+        while (current != desiredIndex)
+        {
+            if (!_service.TryRun(core => core.MoveCue(sourceId, step)))
+            {
+                OutputError = "Couldn’t reorder the cue: " + (_service.LastError ?? "unknown error");
+                break;
+            }
+
+            current += step;
+            moved = true;
+        }
+
+        Refresh();
+        SelectCueById(sourceId);
+        return moved;
+    }
+
+    private List<CueDto> SiblingsOf(CueDto cue)
+    {
+        if (cue.ParentId is { } parentId
+            && _childrenByParent.TryGetValue(parentId, out var children))
+        {
+            return children;
+        }
+
+        return _snapshot.Cues
+            .Where(candidate => candidate.ParentId is null)
+            .ToList();
+    }
+
+    public void DuplicateCue(string? cueId = null)
+    {
+        if (ShowMode)
+        {
+            return;
+        }
+
+        var id = cueId ?? _selectedCue?.Cue.Id;
+        if (string.IsNullOrEmpty(id))
+        {
+            return;
+        }
+
+        if (!_service.TryRun(core => core.DuplicateCue(id), out var newId)
+            || string.IsNullOrEmpty(newId))
+        {
+            return;
+        }
+
+        Refresh();
+        SelectCueById(newId);
+    }
+
+    public void LoadSelectedCue()
+    {
+        var cue = _selectedCue?.Cue;
+        if (cue is null)
+        {
+            return;
+        }
+
+        _service.TryRun(core => core.SetPlayhead(cue.Id));
+        _service.TryRun(core => core.LoadCue(cue.Id, 0));
+        Refresh();
+    }
+
+    // MARK: - Show settings (settings view)
+
+    /// <summary>
+    /// Settings reflection entry point for the MIDI input switch. Safe no-op when no platform
+    /// MIDI input service exists; the preference is still persisted and exposed.
+    /// </summary>
+    public void SetMidiInputEnabled(bool enabled)
+    {
+        try
+        {
+            MidiInputEnabled = enabled;
+        }
+        catch (Exception)
+        {
+            // See MidiInputEnabled: settings toggles must never crash the Settings view.
+        }
+    }
+
+    /// <summary>
+    /// Sets or clears the audition output device (null = use each Audio cue's own output).
+    /// </summary>
+    public void SetAuditionDevice(string? device)
+    {
+        _service.TryRun(core => core.SetAuditionDevice(string.IsNullOrWhiteSpace(device) ? null : device));
+        Refresh();
+    }
+
+    /// <summary>
+    /// Re-enumerates Windows audio/MIDI endpoints and reports them so broken-cue flags refresh.
+    /// Safe when the platform sink has not been attached yet.
+    /// </summary>
+    public void RefreshDevices()
+    {
+        if (!_service.RefreshDevices())
+        {
+            _outputSink?.ReportDevices();
+        }
+
+        RefreshDeviceLists();
+        Refresh();
+    }
+
+    private void RefreshDeviceLists()
+    {
+        try
+        {
+            var audio = DeviceRegistry.AudioDevices();
+            AudioDevices = audio
+                .Select(device => device.Name)
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            AudioDeviceIds = audio.Select(device => device.Id).ToArray();
+        }
+        catch (Exception)
+        {
+            AudioDevices = Array.Empty<string>();
+            AudioDeviceIds = Array.Empty<string>();
+        }
+
+        try
+        {
+            MidiDestinations = DeviceRegistry.MidiDestinations()
+                .Select(destination => destination.Name)
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+        catch (Exception)
+        {
+            MidiDestinations = Array.Empty<string>();
+        }
+
+        OnPropertyChanged(
+            nameof(AudioDevices),
+            nameof(AudioDeviceIds),
+            nameof(DeviceChoices),
+            nameof(MidiDestinations));
+    }
+
+    /// <summary>
+    /// Configures the platform OSC sender's view of fineQ's own listener. This is the guarded
+    /// helper used by Settings and by <see cref="SyncOutputConfiguration"/>; it is safe before
+    /// the sink is attached (it becomes a no-op).
+    /// </summary>
+    public void ConfigureOscListener(bool enabled, int port)
+    {
+        var safePort = port <= 0 ? 53001 : Math.Min(port, ushort.MaxValue);
+        if (_service.ConfigureOscListener(enabled, (ushort)safePort))
+        {
+            return;
+        }
+
+        _outputSink?.ConfigureOscListener(enabled, (ushort)safePort);
+    }
+
+    private void SyncOutputConfiguration()
+    {
+        ConfigureOscListener(_snapshot.OscEnabled, _snapshot.OscListenPort);
+    }
+
+    private void OnSettingsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(WorkspaceSettings.MidiInputEnabled))
+        {
+            return;
+        }
+
+        OnPropertyChanged(nameof(MidiInputEnabled));
+        MidiInputEnabledChanged?.Invoke(this, Settings.MidiInputEnabled);
+    }
+
+    public void SetOscEnabled(bool enabled)
+    {
+        _service.TryRun(core => core.SetOscEnabled(enabled));
+        Refresh();
+        ConfigureOscListener(enabled, _snapshot.OscListenPort);
+    }
+
+    public void SetOscListenPort(ushort port)
+    {
+        var listenPort = port == 0 ? (ushort)53001 : port;
+        _service.TryRun(core => core.SetOscListenPort(listenPort));
+        Refresh();
+        ConfigureOscListener(_snapshot.OscEnabled, listenPort);
+    }
+
+    public void SetMinGoInterval(double seconds)
+    {
+        _service.TryRun(core => core.SetMinGoInterval(Math.Max(0, seconds)));
+        Refresh();
+    }
+
+    public void SetRequireKeyUpBeforeRearm(bool required)
+    {
+        _service.TryRun(core => core.SetRequireKeyUpBeforeRearm(required));
+        Refresh();
+    }
+
+    public void SetPanicDuration(double seconds)
+    {
+        _service.TryRun(core => core.SetPanicDuration(Math.Max(0, seconds)));
+        Refresh();
+    }
+
+    public void SetAutoNumberNewCues(bool enabled)
+    {
+        _service.TryRun(core => core.SetAutoNumberNewCues(enabled));
+        Refresh();
+    }
+
+    public void SetAutoLoadNewCues(bool enabled)
+    {
+        _service.TryRun(core => core.SetAutoLoadNewCues(enabled));
+        Refresh();
+    }
+
+    public void SetLockPlayheadToSelection(bool locked)
+    {
+        _service.TryRun(core => core.SetLockPlayheadToSelection(locked));
+        Refresh();
+    }
+
+    /// <summary>The keyboard agent releases GO to re-arm double-GO protection.</summary>
+    public void RearmGo() => _service.TryRun(core => core.RearmGo());
+
+    /// <summary>
+    /// Keyboard GO with the stale-display guard: fires only while <paramref name="cueId"/> is
+    /// still the standby cue. Returns true when the GO fired.
+    /// </summary>
+    public bool KeyGo(string? cueId)
+    {
+        if (string.IsNullOrEmpty(cueId) || IsPanicking)
+        {
+            return false;
+        }
+
+        var fired = _service.TryRun(core => core.KeyGoIfOnStandby(cueId), out var result) && result;
+        Refresh();
+        return fired;
+    }
+
+    public void ToggleFlag(string? cueId = null)
+    {
+        if (ShowMode)
+        {
+            return;
+        }
+
+        var cue = ResolveCue(cueId);
+        if (cue is not null)
+        {
+            UpdateCue(cue with { Flagged = !cue.Flagged });
+        }
+    }
+
+    public void CycleContinueMode(string? cueId = null)
+    {
+        if (ShowMode)
+        {
+            return;
+        }
+
+        var cue = ResolveCue(cueId);
+        if (cue is null)
+        {
+            return;
+        }
+
+        var next = cue.ContinueMode switch
+        {
+            ContinueDto.DoNotContinue => ContinueDto.AutoContinue,
+            ContinueDto.AutoContinue => ContinueDto.AutoFollow,
+            _ => ContinueDto.DoNotContinue,
+        };
+        UpdateCue(cue with { ContinueMode = next });
+    }
+
+    public void PlayheadNextSequence()
+    {
+        _service.TryRun(core => core.PlayheadNextSequence());
+        Refresh();
+        if (_snapshot.LockPlayheadToSelection)
+        {
+            SelectCueById(_snapshot.Playhead);
+        }
+    }
+
+    public void PlayheadPreviousSequence()
+    {
+        _service.TryRun(core => core.PlayheadPrevSequence());
+        Refresh();
+        if (_snapshot.LockPlayheadToSelection)
+        {
+            SelectCueById(_snapshot.Playhead);
+        }
+    }
+
+    public void SelectPlayhead() => SelectCueById(_snapshot.Playhead);
+
+    private CueDto? ResolveCue(string? cueId)
+    {
+        if (!string.IsNullOrEmpty(cueId) && _cueById.TryGetValue(cueId, out var target))
+        {
+            return target;
+        }
+
+        return _selectedCue?.Cue;
+    }
+
+    // MARK: - Command wiring
+
+    private void InitializeCommands()
+    {
+        GoCommand = Track(new RelayCommand(Go, CanGo));
+        PanicCommand = Track(new RelayCommand(Panic, CanPanic));
+        StopAllCommand = Track(new RelayCommand(StopAll));
+        PauseAllCommand = Track(new RelayCommand(PauseAll));
+        ResumeAllCommand = Track(new RelayCommand(ResumeAll));
+        ResetAllCommand = Track(new RelayCommand(ResetAll));
+        PreviewCommand = Track(new RelayCommand(Preview, CanPreview));
+        AuditionCommand = Track(new RelayCommand(Audition, CanAudition));
+        StartSelectedCommand = Track(new RelayCommand(StartSelected, CanStartSelected));
+        PauseSelectedCommand = Track(new RelayCommand(PauseSelected, CanPauseSelected));
+        StopSelectedCommand = Track(new RelayCommand(StopSelected, CanStopSelected));
+        SetStandbyCommand = Track(new RelayCommand(SetStandby, () => SelectedCue is not null));
+        EditSelectedCommand = Track(new RelayCommand(
+            EditSelected,
+            () => !ShowMode && SelectedCue is not null));
+        DeleteSelectedCommand = Track(new RelayCommand(DeleteSelected, CanDeleteSelected));
+        MoveCueUpCommand = Track(new RelayCommand(
+            () => MoveSelected(-1),
+            CanMoveSelected));
+        MoveCueDownCommand = Track(new RelayCommand(
+            () => MoveSelected(1),
+            CanMoveSelected));
+        MoveCueToCommand = Track(new RelayCommand(
+            parameter =>
+            {
+                if (parameter is CueMoveRequest request)
+                {
+                    ReorderCue(request.SourceId, request.TargetId, request.AsChild);
+                }
+            },
+            _ => !ShowMode && RunningCount == 0));
+        AddCueCommand = Track(new RelayCommand(
+            parameter =>
+            {
+                if (CommandParameters.AsEnum<KindDto>(parameter) is { } kind)
+                {
+                    AddCue(kind);
+                }
+            },
+            _ => !ShowMode));
+        AddTransportCueCommand = Track(new RelayCommand(
+            parameter =>
+            {
+                if (CommandParameters.AsEnum<ControlActionDto>(parameter) is { } action)
+                {
+                    AddControlCue(action);
+                }
+            },
+            _ => !ShowMode));
+        SaveCommand = Track(new RelayCommand(Save));
+        OpenCommand = Track(new RelayCommand(Open));
+        NewCommand = Track(new RelayCommand(() => NewShow()));
+        ShowSettingsCommand = Track(new RelayCommand(
+            () => ShowSettingsRequested?.Invoke(this, EventArgs.Empty)));
+        ShowWarningsCommand = Track(new RelayCommand(
+            () => ShowWarningsRequested?.Invoke(this, EventArgs.Empty)));
+        ToggleShowModeCommand = Track(new RelayCommand(() => ShowMode = !ShowMode));
+        OpenRecentCommand = Track(new RelayCommand(
+            parameter =>
+            {
+                if (parameter is string path)
+                {
+                    OpenRecentShow(path);
+                }
+            }));
+        DismissErrorCommand = Track(new RelayCommand(() => OutputError = null));
+    }
+
+    private ICommand Track(RelayCommand command)
+    {
+        _commands.Add(command);
+        return command;
+    }
+
+    private void RaiseCommandStates(bool force)
+    {
+        var key = BuildCommandStateKey();
+        if (!force && string.Equals(key, _commandStateKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _commandStateKey = key;
+        foreach (var command in _commands)
+        {
+            command.RaiseCanExecuteChanged();
+        }
+    }
+
+    private string BuildCommandStateKey()
+    {
+        var text = new StringBuilder(128);
+        text.Append(SelectedCue?.Cue.Id)
+            .Append('|').Append(ShowMode)
+            .Append('|').Append(IsPanicking)
+            .Append('|').Append(_snapshot.Playhead)
+            .Append('|').Append(_snapshot.EngineFaulted)
+            .Append('|').Append(_snapshot.Cues.Length);
+
+        if (_selectedCue is { } selected)
+        {
+            text.Append('|').Append(Armed(selected.Cue)).Append(selected.Cue.Broken);
+        }
+
+        foreach (var running in _runningById.Values.OrderBy(
+                     value => value.CueId,
+                     StringComparer.Ordinal))
+        {
+            text.Append('|')
+                .Append(running.CueId)
+                .Append(running.Paused ? '+' : '-')
+                .Append(running.Audition ? 'a' : 'n');
+        }
+
+        return text.ToString();
+    }
+
+    private void SelectCueById(string? cueId)
+    {
+        if (string.IsNullOrEmpty(cueId))
+        {
+            return;
+        }
+
+        var row = Cues.FirstOrDefault(
+            candidate => string.Equals(candidate.Cue.Id, cueId, StringComparison.Ordinal));
+        if (row is not null)
+        {
+            SelectedCue = row;
+        }
+    }
+
+    // MARK: - Lifetime
+
+    private void EnsureUi(Action action)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (_dispatcher.CheckAccess())
+        {
+            action();
+            return;
+        }
+
+        try
+        {
+            _dispatcher.BeginInvoke(action);
+        }
+        catch (InvalidOperationException)
+        {
+            // The dispatcher is shutting down; the process is exiting.
+        }
+    }
+
+    private void OnOutputSinkError(string cueId, string message)
+    {
+        EnsureUi(() =>
+        {
+            if (!string.IsNullOrEmpty(cueId)
+                && _cueById.TryGetValue(cueId, out var cue)
+                && !string.IsNullOrEmpty(cue.Number))
+            {
+                OutputError = $"Cue {cue.Number}: {message}";
+            }
+            else
+            {
+                OutputError = message;
+            }
+        });
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _pollTimer.Stop();
+        _pollTimer.Tick -= OnPollTick;
+
+        if (_outputSink is not null)
+        {
+            _outputSink.OutputError -= OnOutputSinkError;
+            _outputSink = null;
+        }
+
+        Settings.PropertyChanged -= OnSettingsPropertyChanged;
+
+        if (_ownsService)
+        {
+            _service.Dispose();
+        }
+    }
+}

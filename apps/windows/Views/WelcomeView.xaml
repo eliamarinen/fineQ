@@ -1,0 +1,247 @@
+<UserControl x:Class="FineQ.Windows.Views.WelcomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Name="Root"
+             MinWidth="740"
+             MinHeight="480"
+             AllowDrop="True"
+             Drop="OnDrop"
+             DragOver="OnDragOver"
+             DragLeave="OnDragLeave"
+             AutomationProperties.Name="Welcome">
+    <UserControl.Style>
+        <Style TargetType="UserControl">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ShowsWelcome}" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Style>
+
+    <UserControl.Resources>
+        <Style x:Key="GlyphText" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="HintText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <Style x:Key="SectionHeader" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+
+        <Style x:Key="RecentItem" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding DisplayName}" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="3*" />
+            <ColumnDefinition Width="2*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Brand / actions -->
+        <Border Grid.Column="0"
+                Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"
+                BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}"
+                BorderThickness="0,0,1,0">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="340" Margin="32">
+                <Border Width="104" Height="104"
+                        CornerRadius="24"
+                        Background="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"
+                        HorizontalAlignment="Center">
+                    <TextBlock Style="{StaticResource GlyphText}"
+                               Text="{StaticResource IconTransportStart}"
+                               FontSize="46"
+                               Foreground="White" />
+                </Border>
+
+                <TextBlock Text="fineQ"
+                           FontSize="38"
+                           FontWeight="Bold"
+                           HorizontalAlignment="Center"
+                           Margin="0,16,0,0"
+                           AutomationProperties.HeadingLevel="Level1" />
+
+                <TextBlock x:Name="VersionText"
+                           Text="Version"
+                           HorizontalAlignment="Center"
+                           Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                           FontSize="12" />
+
+                <TextBlock Text="Drop audio files or a fineQ show (.fineq) anywhere in this window."
+                           Style="{StaticResource HintText}"
+                           TextAlignment="Center"
+                           Margin="0,16,0,0" />
+
+                <Button Command="{Binding DataContext.NewCommand, ElementName=Root}"
+                        Margin="0,24,0,0"
+                        Height="40"
+                        HorizontalContentAlignment="Center"
+                        IsDefault="True"
+                        AutomationProperties.Name="New Show"
+                        ToolTip="Create an empty show">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconNew}" Margin="0,0,8,0" />
+                        <TextBlock Text="New Show" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+
+                <Button Command="{Binding DataContext.OpenCommand, ElementName=Root}"
+                        Margin="0,8,0,0"
+                        Height="40"
+                        HorizontalContentAlignment="Center"
+                        AutomationProperties.Name="Browse Shows"
+                        ToolTip="Browse for a .fineq show or audio files">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconBrowse}" Margin="0,0,8,0" />
+                        <TextBlock Text="Browse Shows…" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <!-- Recent shows -->
+        <Grid Grid.Column="1" Margin="24,28,24,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0"
+                       Text="RECENT SHOWS"
+                       Style="{StaticResource SectionHeader}" />
+
+            <ListBox Grid.Row="1"
+                     x:Name="RecentList"
+                     ItemsSource="{Binding Recents, ElementName=Root}"
+                     Visibility="{Binding RecentsVisibility, ElementName=Root}"
+                     ItemContainerStyle="{StaticResource RecentItem}"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     HorizontalContentAlignment="Stretch"
+                     MouseDoubleClick="OnRecentDoubleClick"
+                     PreviewKeyDown="OnRecentKeyDown"
+                     AutomationProperties.Name="Recent Shows">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Style="{StaticResource GlyphText}"
+                                       Text="{StaticResource IconDocument}"
+                                       FontSize="20"
+                                       Margin="0,0,12,0"
+                                       Foreground="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="{Binding DisplayName}"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Path=Path}"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <Grid.ContextMenu>
+                                <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                    <MenuItem Header="Open" Click="OnOpenRecentMenu" />
+                                    <MenuItem Header="Show in Explorer" Click="OnRevealRecentMenu" />
+                                    <Separator />
+                                    <MenuItem Header="Remove from Recents" Click="OnRemoveRecentMenu" />
+                                    <MenuItem Header="Clear Recents" Click="OnClearRecentsMenu" />
+                                </ContextMenu>
+                            </Grid.ContextMenu>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <TextBlock Grid.Row="1"
+                       Text="Recent shows will appear here"
+                       Style="{StaticResource HintText}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       Visibility="{Binding RecentsEmptyVisibility, ElementName=Root}" />
+        </Grid>
+
+        <!-- Non-blocking feedback for skipped files, open failures and import errors. -->
+        <StackPanel Grid.ColumnSpan="2"
+                    VerticalAlignment="Bottom"
+                    HorizontalAlignment="Center"
+                    Margin="16,0,16,18">
+            <Border Visibility="{Binding StatusVisibility, ElementName=Root}"
+                    Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+                    BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="12,8"
+                    Margin="0,0,0,6">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconInfo}" Margin="0,0,8,0" />
+                    <TextBlock Text="{Binding StatusMessage, ElementName=Root}"
+                               MaxWidth="620"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center" />
+                    <Button Content="Dismiss"
+                            Margin="12,0,0,0"
+                            Padding="8,2"
+                            Command="{Binding DismissStatusCommand, ElementName=Root}"
+                            AutomationProperties.Name="Dismiss message" />
+                </StackPanel>
+            </Border>
+
+            <Border Visibility="{Binding ErrorVisibility, ElementName=Root}"
+                    Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+                    BorderBrush="#D13438"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="12,8">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource GlyphText}" Text="{StaticResource IconWarning}" Foreground="#C42B1C" Margin="0,0,8,0" />
+                    <TextBlock Text="{Binding DataContext.OutputError, ElementName=Root}"
+                               MaxWidth="620"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center" />
+                    <Button Content="Dismiss"
+                            Margin="12,0,0,0"
+                            Padding="8,2"
+                            Command="{Binding DataContext.DismissErrorCommand, ElementName=Root}"
+                            AutomationProperties.Name="Dismiss error" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <!-- Drop target highlight -->
+        <Rectangle x:Name="DropOverlay"
+                   Grid.ColumnSpan="2"
+                   Margin="6"
+                   RadiusX="10"
+                   RadiusY="10"
+                   Stroke="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"
+                   StrokeThickness="3"
+                   StrokeDashArray="4 3"
+                   Visibility="Collapsed"
+                   IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <SolidColorBrush Color="#0A84FF" Opacity="0.06" />
+            </Rectangle.Fill>
+        </Rectangle>
+    </Grid>
+</UserControl>
