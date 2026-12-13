@@ -5870,7 +5870,7 @@ internal record OutputEvent {
         double Duration,
         CurveDto Curve,
         bool Relative,
-        bool Stop,
+        bool StopAtEnd,
         float? FromDb
     ) : OutputEvent {}
 
@@ -6008,7 +6008,7 @@ class FfiConverterTypeOutputEvent : FfiConverterRustBuffer<OutputEvent>{
                     + FfiConverterDouble.INSTANCE.AllocationSize(variant_value.Duration)
                     + FfiConverterTypeCurveDto.INSTANCE.AllocationSize(variant_value.Curve)
                     + FfiConverterBoolean.INSTANCE.AllocationSize(variant_value.Relative)
-                    + FfiConverterBoolean.INSTANCE.AllocationSize(variant_value.Stop)
+                    + FfiConverterBoolean.INSTANCE.AllocationSize(variant_value.StopAtEnd)
                     + FfiConverterOptionalFloat.INSTANCE.AllocationSize(variant_value.FromDb);
             case OutputEvent.Pause variant_value:
                 return 4
@@ -6069,7 +6069,7 @@ class FfiConverterTypeOutputEvent : FfiConverterRustBuffer<OutputEvent>{
                 FfiConverterDouble.INSTANCE.Write(variant_value.Duration, stream);
                 FfiConverterTypeCurveDto.INSTANCE.Write(variant_value.Curve, stream);
                 FfiConverterBoolean.INSTANCE.Write(variant_value.Relative, stream);
-                FfiConverterBoolean.INSTANCE.Write(variant_value.Stop, stream);
+                FfiConverterBoolean.INSTANCE.Write(variant_value.StopAtEnd, stream);
                 FfiConverterOptionalFloat.INSTANCE.Write(variant_value.FromDb, stream);
                 break;
             case OutputEvent.Pause variant_value:
