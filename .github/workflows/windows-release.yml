@@ -164,6 +164,8 @@ jobs:
             --channel "$CHANNEL" \
             --outputDir apps/windows/Releases
 
+      # fineq_ffi.dll is an MSVC cdylib and needs VCRUNTIME140.dll. Bootstrap the VC++
+      # runtime so a clean install does not depend on the operator already having it.
       - name: Pack the Velopack release
         shell: bash
         env:
@@ -178,6 +180,7 @@ jobs:
             --icon apps/windows/Assets/fineq.ico \
             --packTitle fineQ \
             --channel "$CHANNEL" \
+            --framework vcredist143-x64 \
             --outputDir apps/windows/Releases
 
       - name: Upload to the release for the tag
