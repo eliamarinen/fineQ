@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml.Controls;
 using FineQ_WinUI.ViewModels;
+using FineQ.Windows.Platform;
 using uniffi.fineq_ffi;
 
 // To learn more about WinUI, the WinUI project structure,
@@ -15,6 +16,7 @@ public sealed partial class MainPage : Page
     public MainPageViewModel ViewModel { get; } = new();
 
     private Core? _core;
+    private WindowsOutputSink? _sink;
 
     public MainPage()
     {
@@ -22,7 +24,9 @@ public sealed partial class MainPage : Page
 
         try
         {
-            _core = Core.Live(new SpikeOutputSink());
+            _sink = new WindowsOutputSink();
+            _core = Core.Live(_sink);
+            _sink.AttachCore(_core);
             var snapshot = _core.Snapshot();
             FfiStatusText.Text = "FFI: Core.Live succeeded";
             SnapshotText.Text = $"Cues: {snapshot.Cues.Length}, title: {snapshot.Title}";
