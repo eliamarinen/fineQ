@@ -274,7 +274,7 @@ internal static class KeyTypeMap
             case VirtualKey.Clear: return KeyType.Clear;
             case VirtualKey.Enter: return KeyType.Return;
             case VirtualKey.Pause: return KeyType.Pause;
-            case VirtualKey.Capital: return KeyType.Capital;
+            case (VirtualKey)0x14: return KeyType.Capital;
             case VirtualKey.Kana: return KeyType.KanaMode;
             case VirtualKey.Junja: return KeyType.JunjaMode;
             case VirtualKey.Final: return KeyType.FinalMode;
@@ -325,17 +325,17 @@ internal static class KeyTypeMap
             case VirtualKey.Search: return KeyType.BrowserSearch;
             case VirtualKey.Favorites: return KeyType.BrowserFavorites;
             case VirtualKey.GoHome: return KeyType.BrowserHome;
-            case VirtualKey.VolumeMute: return KeyType.VolumeMute;
-            case VirtualKey.VolumeDown: return KeyType.VolumeDown;
-            case VirtualKey.VolumeUp: return KeyType.VolumeUp;
-            case VirtualKey.MediaNextTrack: return KeyType.MediaNextTrack;
-            case VirtualKey.MediaPreviousTrack: return KeyType.MediaPreviousTrack;
-            case VirtualKey.MediaStop: return KeyType.MediaStop;
-            case VirtualKey.MediaPlayPause: return KeyType.MediaPlayPause;
-            case VirtualKey.LaunchMail: return KeyType.LaunchMail;
-            case VirtualKey.SelectMedia: return KeyType.SelectMedia;
-            case VirtualKey.LaunchApplication1: return KeyType.LaunchApplication1;
-            case VirtualKey.LaunchApplication2: return KeyType.LaunchApplication2;
+            case (VirtualKey)0xAD: return KeyType.VolumeMute;
+            case (VirtualKey)0xAE: return KeyType.VolumeDown;
+            case (VirtualKey)0xAF: return KeyType.VolumeUp;
+            case (VirtualKey)0xB0: return KeyType.MediaNextTrack;
+            case (VirtualKey)0xB1: return KeyType.MediaPreviousTrack;
+            case (VirtualKey)0xB2: return KeyType.MediaStop;
+            case (VirtualKey)0xB3: return KeyType.MediaPlayPause;
+            case (VirtualKey)0xB4: return KeyType.LaunchMail;
+            case (VirtualKey)0xB5: return KeyType.SelectMedia;
+            case (VirtualKey)0xB6: return KeyType.LaunchApplication1;
+            case (VirtualKey)0xB7: return KeyType.LaunchApplication2;
         }
 
         // OEM punctuation is reported numerically even though the WinRT enum has no names.
@@ -411,7 +411,7 @@ internal static class KeyTypeMap
             KeyType.Clear => VirtualKey.Clear,
             KeyType.Return => VirtualKey.Enter,
             KeyType.Pause => VirtualKey.Pause,
-            KeyType.Capital => VirtualKey.Capital,
+            KeyType.Capital => (VirtualKey)0x14,
             KeyType.KanaMode => VirtualKey.Kana,
             KeyType.JunjaMode => VirtualKey.Junja,
             KeyType.FinalMode => VirtualKey.Final,
@@ -462,17 +462,17 @@ internal static class KeyTypeMap
             KeyType.BrowserSearch => VirtualKey.Search,
             KeyType.BrowserFavorites => VirtualKey.Favorites,
             KeyType.BrowserHome => VirtualKey.GoHome,
-            KeyType.VolumeMute => VirtualKey.VolumeMute,
-            KeyType.VolumeDown => VirtualKey.VolumeDown,
-            KeyType.VolumeUp => VirtualKey.VolumeUp,
-            KeyType.MediaNextTrack => VirtualKey.MediaNextTrack,
-            KeyType.MediaPreviousTrack => VirtualKey.MediaPreviousTrack,
-            KeyType.MediaStop => VirtualKey.MediaStop,
-            KeyType.MediaPlayPause => VirtualKey.MediaPlayPause,
-            KeyType.LaunchMail => VirtualKey.LaunchMail,
-            KeyType.SelectMedia => VirtualKey.SelectMedia,
-            KeyType.LaunchApplication1 => VirtualKey.LaunchApplication1,
-            KeyType.LaunchApplication2 => VirtualKey.LaunchApplication2,
+            KeyType.VolumeMute => (VirtualKey)0xAD,
+            KeyType.VolumeDown => (VirtualKey)0xAE,
+            KeyType.VolumeUp => (VirtualKey)0xAF,
+            KeyType.MediaNextTrack => (VirtualKey)0xB0,
+            KeyType.MediaPreviousTrack => (VirtualKey)0xB1,
+            KeyType.MediaStop => (VirtualKey)0xB2,
+            KeyType.MediaPlayPause => (VirtualKey)0xB3,
+            KeyType.LaunchMail => (VirtualKey)0xB4,
+            KeyType.SelectMedia => (VirtualKey)0xB5,
+            KeyType.LaunchApplication1 => (VirtualKey)0xB6,
+            KeyType.LaunchApplication2 => (VirtualKey)0xB7,
             KeyType.Oem1 => (VirtualKey)0xBA,
             KeyType.OemPlus => (VirtualKey)0xBB,
             KeyType.OemComma => (VirtualKey)0xBC,

@@ -239,6 +239,6 @@ internal sealed class CueRowViewModel : ObservableObject
         };
 
         private static Brush Create(byte red, byte green, byte blue)
-            => new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, red, green, blue));
+            => new SolidColorBrush(global::Windows.UI.Color.FromArgb(0xFF, red, green, blue));
     }
 }

@@ -312,5 +312,5 @@ public sealed partial class CueDurationBar : UserControl
     }
 
     private static Brush CreateBrush(byte red, byte green, byte blue)
-        => new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, red, green, blue));
+        => new SolidColorBrush(global::Windows.UI.Color.FromArgb(0xFF, red, green, blue));
 }
