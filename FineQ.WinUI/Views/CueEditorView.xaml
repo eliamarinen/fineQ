@@ -235,7 +235,7 @@
                 HorizontalContentAlignment="Stretch"
                 VerticalContentAlignment="Stretch">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <Grid Margin="14" IsEnabled="{Binding CanEdit}">
+                    <Grid Margin="14" IsHitTestVisible="{Binding CanEdit}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="176" />
                             <ColumnDefinition Width="*" />
@@ -413,7 +413,7 @@
                 HorizontalContentAlignment="Stretch"
                 VerticalContentAlignment="Stretch">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                    <StackPanel Margin="16" IsHitTestVisible="{Binding CanEdit}">
                         <TextBlock Text="When starting the action of this cue" Style="{StaticResource SectionHeader}" />
 
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
@@ -470,7 +470,7 @@
                                 IsChecked="{Binding HasMidiTrigger, Mode=TwoWay}"
                                 VerticalAlignment="Center"
                                 Margin="0,0,12,0" />
-                            <StackPanel Orientation="Horizontal" IsEnabled="{Binding HasMidiTrigger}">
+                            <StackPanel Orientation="Horizontal" IsHitTestVisible="{Binding HasMidiTrigger}">
                                 <ComboBox
                                     ItemsSource="{Binding TriggerMessageChoices}"
                                     SelectedItem="{Binding TriggerMessage, Mode=TwoWay}"
@@ -532,7 +532,7 @@
                 HorizontalContentAlignment="Stretch"
                 VerticalContentAlignment="Stretch">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                    <StackPanel Margin="16" IsHitTestVisible="{Binding CanEdit}">
                         <TextBlock Text="Audio file" Style="{StaticResource SectionHeader}" />
                         <Grid Margin="0,0,0,4">
                             <Grid.ColumnDefinitions>
@@ -604,7 +604,7 @@
                 HorizontalContentAlignment="Stretch"
                 VerticalContentAlignment="Stretch">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                    <StackPanel Margin="16" IsHitTestVisible="{Binding CanEdit}">
                         <controls:WaveformControl
                             FilePath="{Binding FilePath}"
                             StartSeconds="{Binding WaveformStart, Mode=TwoWay}"
@@ -740,7 +740,7 @@
                 HorizontalContentAlignment="Stretch"
                 VerticalContentAlignment="Stretch">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                    <StackPanel Margin="16" IsHitTestVisible="{Binding CanEdit}">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                             <TextBlock
                                 Text="Level:"
@@ -929,7 +929,7 @@
                 HorizontalContentAlignment="Stretch"
                 VerticalContentAlignment="Stretch">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                    <StackPanel Margin="16" IsHitTestVisible="{Binding CanEdit}">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                             <TextBlock
                                 Text="Duration:"
@@ -968,7 +968,7 @@
                 HorizontalContentAlignment="Stretch"
                 VerticalContentAlignment="Stretch">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                    <StackPanel Margin="16" IsHitTestVisible="{Binding CanEdit}">
                         <CheckBox
                             Content="Relative to current level"
                             IsChecked="{Binding Relative, Mode=TwoWay}"
@@ -1007,7 +1007,7 @@
                 HorizontalContentAlignment="Stretch"
                 VerticalContentAlignment="Stretch">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                    <StackPanel Margin="16" IsHitTestVisible="{Binding CanEdit}">
                         <TextBlock Text="Expansion mode" Style="{StaticResource SectionHeader}" />
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -1088,7 +1088,7 @@
                 HorizontalContentAlignment="Stretch"
                 VerticalContentAlignment="Stretch">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                    <StackPanel Margin="16" IsHitTestVisible="{Binding CanEdit}">
                         <CheckBox
                             Content="Auto-shuffle on load or start"
                             IsChecked="{Binding Shuffle, Mode=TwoWay}"
@@ -1198,7 +1198,7 @@
                 HorizontalContentAlignment="Stretch"
                 VerticalContentAlignment="Stretch">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                    <StackPanel Margin="16" IsHitTestVisible="{Binding CanEdit}">
                         <StackPanel Visibility="{Binding IsTimelineGroup, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="Timeline preview" Style="{StaticResource SectionHeader}" />
                             <ScrollViewer
@@ -1252,7 +1252,7 @@
                 HorizontalContentAlignment="Stretch"
                 VerticalContentAlignment="Stretch">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="16" IsEnabled="{Binding CanEdit}">
+                    <StackPanel Margin="16" IsHitTestVisible="{Binding CanEdit}">
                         <StackPanel Visibility="{Binding IsControlPanel, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="Control action" Style="{StaticResource SectionHeader}" />
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
