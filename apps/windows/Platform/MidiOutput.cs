@@ -98,7 +98,7 @@ namespace FineQ.Windows.Platform
             // system status (SysEx, MIDI Show Control, clock) goes through the long-message API.
             if (packet.Length <= 3 && packet[0] < 0xF0)
             {
-                var message = packet[0];
+                var message = (int)packet[0];
                 if (packet.Length > 1)
                 {
                     message |= packet[1] << 8;
