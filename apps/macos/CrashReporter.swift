@@ -145,14 +145,7 @@ enum ReportSanitizer {
     }
 
     static func errorCode(_ value: String) -> String {
-        var allowed = CharacterSet.uppercaseLetters
-        allowed.insert(charactersIn: "0123456789_")
-        var out = ""
-        for scalar in value.uppercased().unicodeScalars where allowed.contains(scalar) {
-            out.unicodeScalars.append(scalar)
-            if out.count >= 48 { break }
-        }
-        return out.isEmpty ? "OTHER" : out
+        ErrorCode.normalize(value)
     }
 
     static func cueKind(_ value: String?) -> String {
@@ -1104,6 +1097,8 @@ final class CrashReporter: NSObject, ObservableObject {
 
     static let consentKey = "fineq.reports.consentEnabled"
     static let consentVersion = 1
+    private static let shownReportsKey = "fineq.reports.shownCrashReports"
+    private static let maxShownReports = 100
 
     @Published private(set) var consentEnabled: Bool
     @Published private(set) var queueCount = 0
@@ -1129,6 +1124,7 @@ final class CrashReporter: NSObject, ObservableObject {
         guard !started else { return }
         started = true
 
+        AppLog.info("APP_START")
         NSSetUncaughtExceptionHandler(fineQUncaughtExceptionHandler)
 
         let previous = store.beginSession(sessionID: ReportLaunch.sessionID)
@@ -1162,12 +1158,13 @@ final class CrashReporter: NSObject, ObservableObject {
         }
     }
 
-    /// Report an engine fault or output error from app code. Never sends by itself; consent,
-    /// enrollment and retry are handled by the queue.
-    func report(code: String, cueKind: String = "other") {
+    /// Report an engine fault, output error or fatal startup failure from app code. Never
+    /// sends by itself; consent, enrollment and retry are handled by the queue. `kind` is
+    /// either "error" for a recoverable fault or "crash" for a fatal condition.
+    func report(code: String, cueKind: String = "other", kind: String = "error") {
         let lines = Array(Thread.callStackSymbols.dropFirst(2))
         let payload = ReportFactory.payload(
-            kind: "error",
+            kind: kind,
             errorCode: code,
             cueKind: cueKind,
             stack: ReportStackParser.frames(from: Array(lines.prefix(ReportStackParser.maxFrames)))
@@ -1196,6 +1193,49 @@ final class CrashReporter: NSObject, ObservableObject {
     func sendNow() {
         guard consentEnabled else { return }
         scheduleActivation()
+    }
+
+    /// The newest local crash or hang report from an earlier run that this Mac has not shown
+    /// yet. Every earlier-run crash report is marked as shown so the same report does not open
+    /// a window on every launch. Returns nil when the current run has no old crash report.
+    ///
+    /// The missed-heartbeat report written by `start()` carries the previous session ID, so
+    /// it is included here; a crash captured during this run is handled by the fatal notice
+    /// instead and is skipped.
+    func takeCrashReportNotice() -> CrashReportNotice? {
+        var shownList = UserDefaults.standard.stringArray(forKey: Self.shownReportsKey) ?? []
+        var shownSet = Set(shownList)
+        let currentSession = ReportLaunch.sessionID
+
+        let pending = store.pendingReports().filter { report in
+            let payload = report.payload
+            guard payload.kind == "crash" || payload.kind == "hang" else { return false }
+            guard payload.session_id != currentSession else { return false }
+            return !shownSet.contains(payload.report_id)
+        }
+
+        guard !pending.isEmpty else { return nil }
+
+        for report in pending where shownSet.insert(report.payload.report_id).inserted {
+            shownList.append(report.payload.report_id)
+        }
+        if shownList.count > Self.maxShownReports {
+            shownList.removeFirst(shownList.count - Self.maxShownReports)
+        }
+        UserDefaults.standard.set(shownList, forKey: Self.shownReportsKey)
+
+        guard let newest = pending.max(by: { $0.payload.occurred_at < $1.payload.occurred_at }) else {
+            return nil
+        }
+
+        return CrashReportNotice(
+            errorCode: ReportSanitizer.errorCode(newest.payload.error_code),
+            occurredAt: newest.payload.occurred_at,
+            appVersion: ReportSanitizer.token(newest.payload.app_version, limit: 64),
+            appBuild: ReportSanitizer.token(newest.payload.app_build, limit: 32),
+            reportID: newest.payload.report_id,
+            kind: newest.payload.kind
+        )
     }
 
     func deleteLocalReports() {
@@ -1370,6 +1410,7 @@ final class CrashReporter: NSObject, ObservableObject {
         heartbeatTimer?.invalidate()
         heartbeatTimer = nil
         store.markHeartbeatClean()
+        AppLog.info("APP_EXIT")
     }
 
     private func refreshQueueCount() {

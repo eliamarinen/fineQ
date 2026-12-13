@@ -82,6 +82,14 @@ final class RunningModel: ObservableObject {
     }
 }
 
+/// A failure that should open the native error window. It carries only a stable code and a
+/// cue-kind token; the exception text and the show name never leave the caller.
+struct WorkspaceFailure: Equatable {
+    let code: String
+    let cueKind: String
+    let nonce: Int
+}
+
 @MainActor
 final class ShowWorkspace: ObservableObject {
     private static let showType = UTType(exportedAs: "app.fineq.show", conformingTo: .package)
@@ -114,6 +122,10 @@ final class ShowWorkspace: ObservableObject {
     private var syncingSelection = false
     @Published var focusNameID: String?
     @Published var showsWelcome = true
+    /// Show loading and saving failures that the app-level error window presents. A new
+    /// nonce makes every failure observable, even when the code repeats.
+    @Published private(set) var lastFailure: WorkspaceFailure?
+    private var failureCount = 0
     /// Read-only performance mode. Disables editing, context menus and the cue toolbox.
     /// Persisted so relaunching during a show returns to the same safe mode.
     @Published var showMode = UserDefaults.standard.bool(forKey: ShowWorkspace.showModeKey) {
@@ -1003,12 +1015,18 @@ final class ShowWorkspace: ObservableObject {
         return Array(existing.prefix(maxRecentShows))
     }
 
-    private func present(_ error: Error, title: String) {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = title
-        alert.informativeText = error.localizedDescription
-        alert.runModal()
+    private func present(_: Error, title: String) {
+        // The raw exception text can carry a path, a show name or a service message, so it
+        // never reaches the error window, the clipboard or the local log. Only the stable
+        // code is handed to the app-level error window.
+        let code = title.lowercased().contains("save") ? "SHOW_SAVE_FAILED" : "SHOW_LOAD_FAILED"
+        reportFailure(code)
+    }
+
+    /// Raises one app-level failure. The error window deduplicates repeated codes.
+    private func reportFailure(_ code: String, cueKind: String = "other") {
+        failureCount += 1
+        lastFailure = WorkspaceFailure(code: code, cueKind: cueKind, nonce: failureCount)
     }
 }
 
