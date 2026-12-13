@@ -528,6 +528,11 @@ public partial class App : Application
     /// </summary>
     private bool ShowErrorWindow(string? code)
     {
+        if (_shutdownStarted)
+        {
+            return false;
+        }
+
         var normalized = CrashReporter.NormalizeErrorCode(code);
 
         if (!_shellReady || UIDispatcher is null)

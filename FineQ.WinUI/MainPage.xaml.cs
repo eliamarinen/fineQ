@@ -61,7 +61,8 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
     /// True once the shell views exist and the launch surface has been
     /// dismissed. Operator shortcuts are ignored until then.
     /// </summary>
-    internal bool IsShellInteractive => _shellPrepared && _launchDismissed;
+    internal bool IsShellInteractive =>
+        _shellPrepared && _launchDismissed && LaunchLayer.Visibility == Visibility.Collapsed;
 
     /// <summary>
     /// Builds the shell views. Called once by App, after the core, the output
