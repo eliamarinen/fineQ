@@ -38,6 +38,8 @@ The Windows frontend is being developed as a native C# application against the s
 
 ## License
 
-fineQ is released under the [Business Source License 1.1](LICENSE) with an Additional Use Grant: any individual may use, copy, modify, and redistribute it for **personal, non-commercial purposes** at no charge. Commercial use, organizational or internal business use, client work, and distribution as part of a product or service require a separate commercial license — contact the author via [github.com/eliamarinen](https://github.com/eliamarinen).
+fineQ is released under the [Business Source License 1.1](LICENSE) with an Additional Use Grant: any individual may use, copy, modify, and redistribute it for **personal, non-commercial purposes** at no charge. Commercial use, organizational or internal business use, client work, and distribution as part of a product or service require a separate commercial license. 
+
+Contact: eliamarinen [at] puriteum [dot] com
 
 Each version converts to the [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE) license on its Change Date. For the current version that date is **2030-12-13**.
