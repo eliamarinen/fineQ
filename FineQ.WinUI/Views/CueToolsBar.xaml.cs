@@ -5,8 +5,6 @@ using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
 using uniffi.fineq_ffi;
 using FineQ.Windows.ViewModels;
 
@@ -56,6 +54,7 @@ public sealed partial class CueToolsBar : UserControl, INotifyPropertyChanged
 {
     private WorkspaceViewModel? _viewModel;
     private Visibility _warningsVisibility = Visibility.Collapsed;
+    private bool _syncingShowMode;
 
     public CueToolsBar()
     {
@@ -87,7 +86,7 @@ public sealed partial class CueToolsBar : UserControl, INotifyPropertyChanged
         _viewModel.PropertyChanged += OnWorkspacePropertyChanged;
         AssignCommands(viewModel);
         RefreshWarnings();
-        UpdateShowModeToggle(animate: false);
+        UpdateShowModeToggle();
     }
 
     private void DetachFromDataContext()
@@ -121,52 +120,46 @@ public sealed partial class CueToolsBar : UserControl, INotifyPropertyChanged
         }
         else if (e.PropertyName == nameof(WorkspaceViewModel.ShowMode))
         {
-            UpdateShowModeToggle(animate: true);
+            UpdateShowModeToggle();
         }
     }
 
-    private void UpdateShowModeToggle(bool animate)
+    private void UpdateShowModeToggle()
     {
         bool isShowMode = _viewModel?.ShowMode ?? false;
-        double targetX = isShowMode ? 28.0 : 0.0;
-
-        if (animate)
+        _syncingShowMode = true;
+        try
         {
-            var slide = new DoubleAnimation
-            {
-                To = targetX,
-                Duration = TimeSpan.FromMilliseconds(160),
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-            };
-            Storyboard.SetTarget(slide, ShowModeThumbTransform);
-            Storyboard.SetTargetProperty(slide, "X");
-            var storyboard = new Storyboard();
-            storyboard.Children.Add(slide);
-            storyboard.Begin();
+            ShowModeToggle.SelectedIndex = isShowMode ? 1 : 0;
         }
-        else
+        finally
         {
-            ShowModeThumbTransform.X = targetX;
+            _syncingShowMode = false;
         }
-
-        static Brush? ResourceBrush(string key) =>
-            Application.Current.Resources.TryGetValue(key, out var value) ? value as Brush : null;
 
         if (isShowMode)
         {
-            ShowModeThumb.Background = ResourceBrush("AccentBrush") ?? ShowModeThumb.Background;
-            ViewModeGlyph.Foreground = ResourceBrush("TextOnAccentBrush") ?? ViewModeGlyph.Foreground;
-            EditModeGlyph.Foreground = ResourceBrush("TextSecondaryBrush") ?? EditModeGlyph.Foreground;
-            ToolTipService.SetToolTip(ShowModeButton, "Show Mode (view only). Click to edit.");
-            AutomationProperties.SetHelpText(ShowModeButton, "Show Mode active; click to return to Edit Mode.");
+            ToolTipService.SetToolTip(ShowModeToggle, "Show Mode (view only). Switch to Edit Mode to edit.");
+            AutomationProperties.SetHelpText(ShowModeToggle, "Show Mode active; select Edit Mode to edit.");
         }
         else
         {
-            ShowModeThumb.Background = new SolidColorBrush(global::Windows.UI.Color.FromArgb(0x2B, 0xFF, 0xFF, 0xFF));
-            EditModeGlyph.Foreground = ResourceBrush("TextPrimaryBrush") ?? EditModeGlyph.Foreground;
-            ViewModeGlyph.Foreground = ResourceBrush("TextSecondaryBrush") ?? ViewModeGlyph.Foreground;
-            ToolTipService.SetToolTip(ShowModeButton, "Edit Mode. Click to enter Show Mode.");
-            AutomationProperties.SetHelpText(ShowModeButton, "Edit Mode active; click to enter Show Mode.");
+            ToolTipService.SetToolTip(ShowModeToggle, "Edit Mode. Switch to Show Mode for view only.");
+            AutomationProperties.SetHelpText(ShowModeToggle, "Edit Mode active; select Show Mode for view only.");
+        }
+    }
+
+    private void OnShowModeSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingShowMode || _viewModel is null)
+        {
+            return;
+        }
+
+        bool wantShowMode = ShowModeToggle.SelectedIndex == 1;
+        if (_viewModel.ShowMode != wantShowMode)
+        {
+            _viewModel.ShowMode = wantShowMode;
         }
     }
 
@@ -244,7 +237,6 @@ public sealed partial class CueToolsBar : UserControl, INotifyPropertyChanged
         SettingsMenuItem.Command = viewModel.ShowSettingsCommand;
         ShowWarningsMenuItem.Command = viewModel.ShowWarningsCommand;
         WarningsButton.Command = viewModel.ShowWarningsCommand;
-        ShowModeButton.Command = viewModel.ToggleShowModeCommand;
     }
 
     private void ClearCommands()
@@ -268,6 +260,5 @@ public sealed partial class CueToolsBar : UserControl, INotifyPropertyChanged
         SettingsMenuItem.Command = null;
         ShowWarningsMenuItem.Command = null;
         WarningsButton.Command = null;
-        ShowModeButton.Command = null;
     }
 }

@@ -29,8 +29,6 @@ namespace FineQ_WinUI;
 /// </remarks>
 public partial class App : Application
 {
-    private static readonly TimeSpan LaunchScreenMinimum = TimeSpan.FromMilliseconds(1300);
-
     /// <summary>
     /// A repeated identifier is almost always one fault firing from the same
     /// cue or device. The error window opens once per code in this interval
@@ -152,31 +150,19 @@ public partial class App : Application
         }
     }
 
-    protected override async void OnLaunched(LaunchActivatedEventArgs args)
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         base.OnLaunched(args);
 
         try
         {
-            // The launch surface is part of MainPage, so the window comes up
-            // before the engine starts. App hands the window its shell only
-            // after the workspace exists.
-            var window = new MainWindow();
-            Window = window;
-            WindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(window);
             UIDispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
 
-            window.Closed += OnMainWindowClosed;
-            window.Activate();
-
-            var launchStarted = Stopwatch.StartNew();
-
-            // Give the launch surface a frame to paint before the synchronous
-            // engine construction occupies the UI thread. The dwell is measured
-            // from Activate(), so this delay does not extend it.
-            await Task.Delay(60);
-
-            await ComposeAsync(window, launchStarted);
+            // WinUIEx.SplashScreen shows LaunchSplashWindow, awaits OnLoading()
+            // (which calls ComposeCoreAsync), closes itself, and then delivers
+            // the constructed MainWindow here.
+            var splash = new LaunchSplashWindow();
+            splash.Completed += OnSplashCompleted;
         }
         catch (Exception error)
         {
@@ -184,16 +170,49 @@ public partial class App : Application
         }
     }
 
-    private async Task ComposeAsync(MainWindow window, Stopwatch launchStarted)
+    private void OnSplashCompleted(object? sender, Window mainWindow)
+    {
+        try
+        {
+            Window = mainWindow;
+            WindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(mainWindow);
+            UIDispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+
+            mainWindow.Closed += OnMainWindowClosed;
+            if (mainWindow is MainWindow shell)
+            {
+                shell.PrepareShell();
+            }
+
+            mainWindow.Activate();
+
+            _shellReady = true;
+            DrainPendingErrors();
+
+            Workspace?.StartPolling();
+            ShowCrashReportIfAny();
+        }
+        catch (Exception error)
+        {
+            ReportStartupFailure(error);
+        }
+    }
+
+    internal async Task ComposeCoreAsync()
     {
         if (_shutdownStarted)
         {
             return;
         }
 
+        // Yield once so the splash window paints its first frame before
+        // synchronous engine construction runs on the UI thread.
+        await Task.Delay(30);
+
         // Starts the local heartbeat and detects a previous run that never shut
         // down. Nothing is uploaded unless the operator has already opted in.
         CrashReporter.Current.Initialize();
+        BugSplatCrashService.TryInitialize();
         AppLog.Info("APP_START");
 
         // The sink is created first because the live core owns it for its
@@ -248,29 +267,6 @@ public partial class App : Application
 
             ShowErrorWindow("ENGINE_FAULTED");
         }
-
-        // Build the shell views now that Workspace exists, then keep the launch
-        // surface up for the remainder of its minimum dwell.
-        window.PrepareShell();
-
-        var remaining = LaunchScreenMinimum - launchStarted.Elapsed;
-        if (remaining > TimeSpan.Zero)
-        {
-            await Task.Delay(remaining);
-        }
-
-        window.FinishLaunch();
-
-        // Let the launch surface finish its short fade before a deferred error
-        // or crash report window opens on top of the shell.
-        await Task.Delay(220);
-
-        // Deferred startup faults can open on top of a real shell now.
-        _shellReady = true;
-        DrainPendingErrors();
-
-        Workspace.StartPolling();
-        ShowCrashReportIfAny();
     }
 
     private void OnMainWindowClosed(object sender, WindowEventArgs args)
@@ -696,6 +692,7 @@ public partial class App : Application
         try
         {
             CrashReporter.Current.CaptureException(e.Exception, "crash", "UNEXPECTED", "other");
+            BugSplatCrashService.CaptureException(e.Exception);
             AppLog.Error("UNEXPECTED");
         }
         catch (Exception error)
@@ -725,6 +722,7 @@ public partial class App : Application
             if (e.ExceptionObject is Exception exception)
             {
                 CrashReporter.Current.CaptureException(exception, "crash", "UNEXPECTED", "other");
+                BugSplatCrashService.CaptureException(exception);
             }
             else
             {
@@ -757,7 +755,7 @@ public partial class App : Application
         Debug.WriteLine($"Unobserved task exception: {e.Exception}");
     }
 
-    private void ReportStartupFailure(Exception error)
+    internal void ReportStartupFailure(Exception error)
     {
         try
         {

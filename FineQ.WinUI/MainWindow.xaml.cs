@@ -3,6 +3,7 @@ using System.Windows.Input;
 using FineQ.Windows.Services;
 using FineQ.Windows.ViewModels;
 using FineQ.Windows.Views;
+using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -14,8 +15,8 @@ using Windows.System;
 namespace FineQ_WinUI;
 
 /// <summary>
-/// The application window. It extends content into the title bar, hosts the
-/// root frame, and forwards shell lifecycle calls from <see cref="App"/> to
+/// The application window. It uses the native window frame, hosts the root
+/// frame, and forwards shell lifecycle calls from <see cref="App"/> to
 /// <see cref="MainPage"/>. It never creates the workspace or the core.
 /// </summary>
 /// <remarks>
@@ -26,6 +27,10 @@ namespace FineQ_WinUI;
 /// </remarks>
 public sealed partial class MainWindow : Window
 {
+    private const int WelcomeWidth = 680;
+    private const int WelcomeHeight = 420;
+    private const int MinWelcomeWidth = 580;
+    private const int MinWelcomeHeight = 380;
     private const int MaxDefaultWidth = 1280;
     private const int MaxDefaultHeight = 880;
     private const int MinDefaultWidth = 780;
@@ -33,15 +38,26 @@ public sealed partial class MainWindow : Window
     private const int WorkAreaInset = 64;
 
     private bool _initialSizeApplied;
+    private bool _isWelcomeMode = true;
 
     public MainWindow()
     {
         InitializeComponent();
 
-        ExtendsContentIntoTitleBar = true;
-        SetTitleBar(AppTitleBar);
-
         Title = "fineQ";
+        if (MicaController.IsSupported())
+        {
+            SystemBackdrop = new MicaBackdrop();
+        }
+        else if (Application.Current.Resources.TryGetValue(
+                     "ApplicationPageBackgroundThemeBrush",
+                     out var pageBackground)
+                 && pageBackground is Brush brush)
+        {
+            // Windows 10 has no Mica; use the OS theme page background so the
+            // shell stays opaque instead of showing a transparent client area.
+            WindowRoot.Background = brush;
+        }
         // Sizing happens once Loaded supplies a XamlRoot with the real DPI;
         // sizing here too would jump from an unscaled 1.0 size on high-DPI screens.
 
@@ -86,26 +102,36 @@ public sealed partial class MainWindow : Window
     internal void PrepareShell() => Page?.PrepareShell();
 
     /// <summary>
-    /// Ends the launch surface once the minimum dwell has elapsed. Called by
-    /// App after the shell has been prepared.
-    /// </summary>
-    internal void FinishLaunch() => Page?.DismissLaunchScreen();
-
-    /// <summary>
-    /// Updates the extended title bar and the taskbar title. MainPage builds
-    /// the text from the workspace title and its dirty marker.
+    /// Updates the native window and taskbar title. MainPage builds the text
+    /// from the workspace title and its dirty marker.
     /// </summary>
     internal void SetTitle(string title)
     {
-        var value = string.IsNullOrWhiteSpace(title) ? "fineQ" : title;
-        Title = value;
-        TitleText.Text = value;
+        Title = string.IsNullOrWhiteSpace(title) ? "fineQ" : title;
+    }
+
+    /// <summary>
+    /// Switches the window between the compact welcome dimensions and the full
+    /// show workspace dimensions.
+    /// </summary>
+    internal void SetWelcomeMode(bool isWelcome)
+    {
+        if (_isWelcomeMode == isWelcome)
+        {
+            return;
+        }
+
+        _isWelcomeMode = isWelcome;
+        if (!_initialSizeApplied)
+        {
+            return;
+        }
+
+        ApplyWindowSizeForMode();
     }
 
     private void CenterOnPrimaryDisplay()
     {
-        // Match the macOS default: inset the work area by 64 DIPs, then clamp
-        // to 780 x 520 (minimum) and 1280 x 880 (maximum) in DIPs.
         var scale = WindowRoot.XamlRoot?.RasterizationScale ?? 1.0;
         if (scale <= 0)
         {
@@ -117,12 +143,22 @@ public sealed partial class MainWindow : Window
 
         var workWidthDip = work.Width / scale;
         var workHeightDip = work.Height / scale;
-        // The macOS minimum is a design target, not a reason to overflow a small
-        // or high-DPI display: clamp to the work area last.
-        var widthDip = Math.Min(workWidthDip,
-            Math.Min(MaxDefaultWidth, Math.Max(MinDefaultWidth, workWidthDip - WorkAreaInset)));
-        var heightDip = Math.Min(workHeightDip,
-            Math.Min(MaxDefaultHeight, Math.Max(MinDefaultHeight, workHeightDip - WorkAreaInset)));
+        double widthDip;
+        double heightDip;
+        if (_isWelcomeMode)
+        {
+            widthDip = Math.Min(workWidthDip, WelcomeWidth);
+            heightDip = Math.Min(workHeightDip, WelcomeHeight);
+        }
+        else
+        {
+            // The macOS minimum is a design target, not a reason to overflow a small
+            // or high-DPI display: clamp to the work area last.
+            widthDip = Math.Min(workWidthDip,
+                Math.Min(MaxDefaultWidth, Math.Max(MinDefaultWidth, workWidthDip - WorkAreaInset)));
+            heightDip = Math.Min(workHeightDip,
+                Math.Min(MaxDefaultHeight, Math.Max(MinDefaultHeight, workHeightDip - WorkAreaInset)));
+        }
 
         var width = (int)Math.Round(widthDip * scale);
         var height = (int)Math.Round(heightDip * scale);
@@ -141,6 +177,19 @@ public sealed partial class MainWindow : Window
         }
 
         _initialSizeApplied = true;
+        ApplyWindowSizeForMode();
+    }
+
+    private void ApplyWindowSizeForMode()
+    {
+        try
+        {
+            ApplySizeConstraints();
+        }
+        catch (Exception)
+        {
+            // Resize limits are defensive; a presenter/API failure must not stop the shell.
+        }
 
         try
         {
@@ -149,15 +198,6 @@ public sealed partial class MainWindow : Window
         catch (Exception)
         {
             // A size failure must not stop the shell from opening.
-        }
-
-        try
-        {
-            ApplySizeConstraints();
-        }
-        catch (Exception)
-        {
-            // Resize limits are defensive; a presenter/API failure must not stop the shell.
         }
     }
 
@@ -178,8 +218,10 @@ public sealed partial class MainWindow : Window
 
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
         var work = area.WorkArea;
-        var minWidthDip = Math.Min(MinDefaultWidth, (int)Math.Floor(work.Width / scale));
-        var minHeightDip = Math.Min(MinDefaultHeight, (int)Math.Floor(work.Height / scale));
+        var targetMinWidth = _isWelcomeMode ? MinWelcomeWidth : MinDefaultWidth;
+        var targetMinHeight = _isWelcomeMode ? MinWelcomeHeight : MinDefaultHeight;
+        var minWidthDip = Math.Min(targetMinWidth, (int)Math.Floor(work.Width / scale));
+        var minHeightDip = Math.Min(targetMinHeight, (int)Math.Floor(work.Height / scale));
 
         presenter.PreferredMinimumWidth = (int)Math.Ceiling(Math.Max(1, minWidthDip) * scale);
         presenter.PreferredMinimumHeight = (int)Math.Ceiling(Math.Max(1, minHeightDip) * scale);

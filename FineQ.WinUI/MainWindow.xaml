@@ -2,16 +2,15 @@
 <!--
     fineQ main window.
 
-    The window is a plain Microsoft.UI.Xaml.Window. It extends content into the
-    title bar so the shell can draw its own dark chrome, and hosts a root Frame
-    that always navigates to MainPage. Nothing in this window creates the
-    workspace: App composes the core and the view model, then MainPage builds
-    the shell views on top of it.
+    Uses the fully native WinUI 3 / Windows window frame (title bar, icon,
+    caption buttons, and Snap Layouts) and hosts a root Frame that always
+    navigates to MainPage. Nothing in this window creates the workspace: App
+    composes the core and the view model, then MainPage builds the shell views
+    on top of it.
 
-    The 32px extended title bar matches the macOS header height. The initial
-    window size mirrors macOS: the work area is inset by 64 DIPs, then clamped
-    to a 780 x 520..1280 x 880 DIP default and to the work area itself. Only the
-    minimum is enforced on resize; there is no maximum.
+    While the welcome surface is shown, the window opens at a compact 680 x 420
+    DIP size. Once a show opens, it expands to the macOS-matching workspace
+    default: work area inset by 64 DIPs, clamped to 780 x 520..1280 x 880 DIPs.
 -->
 <Window
     x:Class="FineQ_WinUI.MainWindow"
@@ -22,55 +21,7 @@
     Title="fineQ"
     mc:Ignorable="d">
 
-    <Grid x:Name="WindowRoot" Background="{ThemeResource WindowBackgroundBrush}">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="32" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
-        <!--
-            Drag region. SetTitleBar() is called in the constructor. The 32px
-            row matches the macOS header height, and the right padding keeps
-            the show title clear of the system caption buttons, which draw over
-            the extended content.
-        -->
-        <Border
-            Grid.Row="0"
-            Background="{ThemeResource SurfaceBrush}"
-            BorderBrush="{ThemeResource DividerBrush}"
-            BorderThickness="0,0,0,1">
-            <Grid x:Name="AppTitleBar" Padding="16,0,140,0" ColumnSpacing="10">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" MinWidth="0" />
-                </Grid.ColumnDefinitions>
-                <TextBlock
-                    Text="fineQ"
-                    FontSize="13"
-                    FontWeight="SemiBold"
-                    Foreground="{ThemeResource AccentBrush}"
-                    VerticalAlignment="Center" />
-                <TextBlock
-                    Grid.Column="1"
-                    Text="&#x00B7;"
-                    FontSize="13"
-                    Foreground="{ThemeResource TextTertiaryBrush}"
-                    VerticalAlignment="Center" />
-                <TextBlock
-                    x:Name="TitleText"
-                    Grid.Column="2"
-                    Text="fineQ"
-                    FontSize="13"
-                    Foreground="{ThemeResource TextPrimaryBrush}"
-                    TextTrimming="CharacterEllipsis"
-                    VerticalAlignment="Center" />
-            </Grid>
-        </Border>
-
-        <Frame
-            x:Name="RootFrame"
-            Grid.Row="1"
-            Background="{ThemeResource WindowBackgroundBrush}" />
+    <Grid x:Name="WindowRoot">
+        <Frame x:Name="RootFrame" />
     </Grid>
 </Window>

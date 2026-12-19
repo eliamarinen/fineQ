@@ -4,20 +4,16 @@
 
     Layout:
       * TransportBar                  top, hidden while the welcome surface is up
-      * 32px title bar is drawn by MainWindow above this page
       * Notices                       inline engine-fault and recovery banners
       * Divider
       * CueToolsBar                   cue-kind and transport-cue toolbox strip
       * Divider
       * WelcomeView                   pre-show surface when Workspace.ShowsWelcome
       * CueListView + InspectorView   show surface, cue list above a divider and inspector
-      * LaunchScreen overlay          last child, covers the shell during launch
 
     The shell views are created in code by PrepareShell() rather than declared
-    here. App composes the core and the workspace after the launch surface is
-    already on screen, so the views are built only once App.Workspace exists.
-    The launch surface itself is safe to construct immediately: it is branding,
-    not workspace content.
+    here. WinUIEx.SplashScreen composes the core and workspace before MainWindow
+    activates, so the views always see a valid App.Workspace when built.
 -->
 <Page
     x:Class="FineQ_WinUI.MainPage"
@@ -25,12 +21,10 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:views="using:FineQ.Windows.Views"
     xmlns:local="using:FineQ_WinUI"
-    Background="{ThemeResource WindowBackgroundBrush}"
     mc:Ignorable="d">
 
-    <Grid x:Name="RootLayout" Background="{ThemeResource WindowBackgroundBrush}">
+    <Grid x:Name="RootLayout">
 
         <Grid x:Name="ShellRoot" Visibility="Collapsed">
             <Grid.RowDefinitions>
@@ -138,7 +132,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="2*" MinHeight="96" />
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" MinHeight="160" />
+                        <RowDefinition Height="*" MinHeight="200" />
                     </Grid.RowDefinitions>
 
                     <ContentControl
@@ -176,17 +170,6 @@
                         IsTabStop="False" />
                 </Grid>
             </Grid>
-        </Grid>
-
-        <!--
-            Launch surface. It is real product UI: the first surface of a launch,
-            with the fineQ mark, version and build, and its own decorative bar.
-            It is dismissed by App after the minimum 1.3 second dwell.
-        -->
-        <Grid x:Name="LaunchLayer" Background="{ThemeResource WindowBackgroundBrush}">
-            <!-- The launch screen fills the window and blocks input to the shell
-                 behind it until App dismisses it. -->
-            <views:LaunchScreen x:Name="LaunchContent" />
         </Grid>
     </Grid>
 </Page>

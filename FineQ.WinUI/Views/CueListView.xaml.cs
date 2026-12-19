@@ -8,6 +8,7 @@ using System.Linq;
 using System.Windows.Input;
 using FineQ.Windows.Controls;
 using FineQ.Windows.ViewModels;
+using FluentIcons.Common;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
 using Microsoft.UI.Text;
@@ -1012,6 +1013,26 @@ public sealed class GroupFontWeightConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, string language)
         => value is true ? FontWeights.SemiBold : FontWeights.Normal;
+
+    public object ConvertBack(object value, Type targetType, object parameter, string language)
+        => throw new NotSupportedException();
+}
+
+/// <summary>Maps cue kinds to Fluent UI System Icons so the list matches CueToolsBar.</summary>
+public sealed class KindToFluentIconConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, string language) => value switch
+    {
+        KindDto.Audio => Icon.MusicNote2,
+        KindDto.Fade => Icon.ArrowTrendingDown,
+        KindDto.Group => Icon.Folder,
+        KindDto.Wait => Icon.Timer,
+        KindDto.Control => Icon.ToggleMultiple,
+        KindDto.Network => Icon.Globe,
+        KindDto.Midi => Icon.Midi,
+        KindDto.Memo => Icon.Note,
+        _ => Icon.Note,
+    };
 
     public object ConvertBack(object value, Type targetType, object parameter, string language)
         => throw new NotSupportedException();

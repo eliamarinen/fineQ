@@ -6,7 +6,7 @@
     xmlns:controls="using:FineQ.Windows.Controls"
     xmlns:local="using:FineQ.Windows.Views"
     x:Name="Root"
-    FontSize="12">
+    FontSize="13">
 
     <UserControl.Resources>
         <local:CueEditorBooleanToVisibilityConverter x:Key="BoolToVis" />
@@ -48,13 +48,13 @@
         </Style>
 
         <Style x:Key="EditorTextBox" TargetType="TextBox">
-            <Setter Property="Padding" Value="4,3" />
+            <Setter Property="Padding" Value="10,5" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="MinHeight" Value="32" />
         </Style>
 
         <Style x:Key="EditorCombo" TargetType="ComboBox">
-            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="MinHeight" Value="32" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
 
@@ -65,13 +65,14 @@
 
         <Style x:Key="Hint" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
+            <Setter Property="FontSize" Value="12" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="Margin" Value="0,3,0,0" />
         </Style>
 
-        <Style x:Key="SmallButton" TargetType="Button">
-            <Setter Property="Padding" Value="7,2" />
-            <Setter Property="MinHeight" Value="23" />
+        <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="MinHeight" Value="28" />
         </Style>
 
         <DataTemplate x:Key="GroupChildrenTemplate">
@@ -97,11 +98,11 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="24" />
                                     <ColumnDefinition Width="188" />
-                                    <ColumnDefinition Width="54" />
-                                    <ColumnDefinition Width="92" />
+                                    <ColumnDefinition Width="70" />
+                                    <ColumnDefinition Width="96" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="28" />
-                                    <ColumnDefinition Width="28" />
+                                    <ColumnDefinition Width="30" />
+                                    <ColumnDefinition Width="30" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock
                                     Grid.Column="0"
@@ -115,11 +116,13 @@
                                     HorizontalContentAlignment="Left"
                                     Background="Transparent"
                                     BorderThickness="0"
-                                    Padding="2,1"
+                                    Padding="4,2"
+                                    Style="{StaticResource DefaultButtonStyle}"
                                     ToolTipService.ToolTip="{Binding Summary}" />
                                 <TextBlock
                                     Grid.Column="2"
                                     Text="Pre-Wait:"
+                                    Margin="0,0,6,0"
                                     Style="{StaticResource FieldLabel}" />
                                 <TextBox
                                     Grid.Column="3"
@@ -140,14 +143,16 @@
                                     Command="{Binding MoveUpCommand}"
                                     IsEnabled="{Binding CanMoveUp}"
                                     ToolTipService.ToolTip="Move child up"
-                                    Padding="2,1" />
+                                    Style="{StaticResource SmallButton}"
+                                    Padding="4,2" />
                                 <Button
                                     Grid.Column="6"
                                     Content="&#x25BC;"
                                     Command="{Binding MoveDownCommand}"
                                     IsEnabled="{Binding CanMoveDown}"
                                     ToolTipService.ToolTip="Move child down"
-                                    Padding="2,1" />
+                                    Style="{StaticResource SmallButton}"
+                                    Padding="4,2" />
                             </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -158,6 +163,7 @@
 
     <Grid x:Name="ContentRoot" Visibility="Collapsed">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
@@ -217,210 +223,234 @@
                         Command="{Binding PreviewCommand}"
                         IsEnabled="{Binding CanPreview}"
                         MinWidth="108"
-                        Padding="8,3"
+                        Style="{StaticResource SmallButton}"
                         Visibility="{Binding ShowsPreviewButton, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>
             </Grid>
         </Border>
 
-        <TabView
-            x:Name="Tabs"
+        <Border
             Grid.Row="1"
-            Margin="0"
-            Padding="0"
-            IsAddTabButtonVisible="False"
-            CanDragTabs="False"
-            CanReorderTabs="False"
-            TabWidthMode="SizeToContent"
-            HorizontalContentAlignment="Stretch"
-            VerticalContentAlignment="Stretch"
-            SelectionChanged="Tabs_SelectionChanged">
+            Background="{ThemeResource SurfaceBrush}"
+            BorderBrush="{ThemeResource DividerBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="6,2">
+            <ScrollViewer
+                HorizontalScrollBarVisibility="Auto"
+                HorizontalScrollMode="Enabled"
+                VerticalScrollBarVisibility="Disabled"
+                VerticalScrollMode="Disabled">
+                <SelectorBar
+                    x:Name="Tabs"
+                    SelectionChanged="Tabs_SelectionChanged">
+                    <SelectorBarItem x:Name="BasicsTab" Text="Basics" IsSelected="True" />
+                    <SelectorBarItem x:Name="TriggersTab" Text="Triggers" />
+                    <SelectorBarItem x:Name="AudioIoTab" Text="I/O" />
+                    <SelectorBarItem x:Name="AudioTimeTab" Text="Time &amp; Loops" />
+                    <SelectorBarItem x:Name="AudioLevelsTab" Text="Levels" />
+                    <SelectorBarItem x:Name="FadeCurveTab" Text="Curve" />
+                    <SelectorBarItem x:Name="FadeLevelsTab" Text="Levels" />
+                    <SelectorBarItem x:Name="GroupModeTab" Text="Mode" />
+                    <SelectorBarItem x:Name="GroupPlaylistTab" Text="Playlist" />
+                    <SelectorBarItem x:Name="GroupTimelineTab" Text="Timeline" />
+                    <SelectorBarItem x:Name="SettingsTab" Text="Settings" />
+                </SelectorBar>
+            </ScrollViewer>
+        </Border>
+
+        <Grid Grid.Row="2">
             <!-- Basics -->
-            <TabViewItem
-                x:Name="BasicsTab"
-                Header="Basics"
-                IsClosable="False"
-                HorizontalContentAlignment="Stretch"
-                VerticalContentAlignment="Stretch">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <Grid Margin="14" IsHitTestVisible="{Binding CanEdit}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="176" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="146" />
-                        </Grid.ColumnDefinitions>
+            <ScrollViewer
+                x:Name="BasicsPanel"
+                HorizontalScrollBarVisibility="Auto"
+                VerticalScrollBarVisibility="Auto">
+                <Grid Margin="16,14" ColumnSpacing="22" IsHitTestVisible="{Binding CanEdit}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" MinWidth="252" />
+                        <ColumnDefinition Width="*" MinWidth="190" />
+                        <ColumnDefinition Width="Auto" MinWidth="172" />
+                    </Grid.ColumnDefinitions>
 
-                        <StackPanel Grid.Column="0" Margin="0,0,18,0">
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="58" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Number:" Style="{StaticResource FieldLabel}" />
-                                <TextBox
-                                    Grid.Column="1"
-                                    Text="{Binding Number, Mode=TwoWay}"
-                                    Style="{StaticResource EditorTextBox}" />
-                            </Grid>
+                    <StackPanel Grid.Column="0" Spacing="8">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="*" MinWidth="168" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Number:" Style="{StaticResource FieldLabel}" />
+                            <TextBox
+                                Grid.Column="1"
+                                Text="{Binding Number, Mode=TwoWay}"
+                                Style="{StaticResource EditorTextBox}" />
+                        </Grid>
 
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="58" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Duration:" Style="{StaticResource FieldLabel}" />
-                                <TextBox
-                                    Grid.Column="1"
-                                    Text="{Binding DurationText, Mode=TwoWay}"
-                                    Style="{StaticResource EditorTextBox}"
-                                    ToolTipService.ToolTip="Seconds or minutes:seconds.milliseconds"
-                                    Visibility="{Binding EditableDuration, Converter={StaticResource BoolToVis}}" />
-                                <TextBlock
-                                    Grid.Column="1"
-                                    Text="{Binding DurationDisplay}"
-                                    Foreground="{ThemeResource TextSecondaryBrush}"
-                                    VerticalAlignment="Center"
-                                    Visibility="{Binding EditableDuration, Converter={StaticResource InverseBoolToVis}}" />
-                            </Grid>
-
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="58" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Pre-Wait:" Style="{StaticResource FieldLabel}" />
-                                <TextBox
-                                    Grid.Column="1"
-                                    Text="{Binding PreWaitText, Mode=TwoWay}"
-                                    Style="{StaticResource EditorTextBox}"
-                                    ToolTipService.ToolTip="Seconds or minutes:seconds.milliseconds" />
-                            </Grid>
-
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="58" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Post-Wait:" Style="{StaticResource FieldLabel}" />
-                                <TextBox
-                                    Grid.Column="1"
-                                    Text="{Binding PostWaitText, Mode=TwoWay}"
-                                    IsEnabled="{Binding CanEditPostWait}"
-                                    Style="{StaticResource EditorTextBox}"
-                                    ToolTipService.ToolTip="Used when Continue is Auto-continue. Timeline and Playlist children ignore Post-Wait." />
-                            </Grid>
-
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="58" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Continue:" Style="{StaticResource FieldLabel}" />
-                                <ComboBox
-                                    Grid.Column="1"
-                                    ItemsSource="{Binding ContinueChoices}"
-                                    SelectedItem="{Binding ContinueMode, Mode=TwoWay}"
-                                    ItemTemplate="{StaticResource EnumItem}"
-                                    IsEnabled="{Binding CanEditContinue}"
-                                    Style="{StaticResource EditorCombo}"
-                                    ToolTipService.ToolTip="Controls whether GO moves on after this cue finishes." />
-                            </Grid>
-
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="*" MinWidth="168" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Duration:" Style="{StaticResource FieldLabel}" />
+                            <TextBox
+                                Grid.Column="1"
+                                Text="{Binding DurationText, Mode=TwoWay}"
+                                Style="{StaticResource EditorTextBox}"
+                                ToolTipService.ToolTip="Seconds or minutes:seconds.milliseconds"
+                                Visibility="{Binding EditableDuration, Converter={StaticResource BoolToVis}}" />
                             <TextBlock
-                                Text="Timeline and Playlist groups sequence their children; Continue is ignored."
-                                Style="{StaticResource Hint}"
-                                Visibility="{Binding SequenceLocked, Converter={StaticResource BoolToVis}}" />
-                        </StackPanel>
+                                Grid.Column="1"
+                                Margin="2,0,0,0"
+                                MinHeight="32"
+                                Text="{Binding DurationDisplay}"
+                                Foreground="{ThemeResource TextSecondaryBrush}"
+                                VerticalAlignment="Center"
+                                Visibility="{Binding EditableDuration, Converter={StaticResource InverseBoolToVis}}" />
+                        </Grid>
 
-                        <StackPanel Grid.Column="1" Margin="0,0,18,0">
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="44" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Name:" Style="{StaticResource FieldLabel}" />
-                                <TextBox
-                                    Grid.Column="1"
-                                    x:Name="NameBox"
-                                    Text="{Binding Name, Mode=TwoWay}"
-                                    Style="{StaticResource EditorTextBox}" />
-                            </Grid>
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="*" MinWidth="168" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Pre-Wait:" Style="{StaticResource FieldLabel}" />
+                            <TextBox
+                                Grid.Column="1"
+                                Text="{Binding PreWaitText, Mode=TwoWay}"
+                                Style="{StaticResource EditorTextBox}"
+                                ToolTipService.ToolTip="Seconds or minutes:seconds.milliseconds" />
+                        </Grid>
 
-                            <Grid
-                                Margin="0,0,0,8"
-                                Visibility="{Binding UsesTarget, Converter={StaticResource BoolToVis}}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="44" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Target:" Style="{StaticResource FieldLabel}" />
-                                <ComboBox
-                                    Grid.Column="1"
-                                    ItemsSource="{Binding TargetChoices}"
-                                    SelectedItem="{Binding SelectedTarget, Mode=TwoWay}"
-                                    DisplayMemberPath="Label"
-                                    Style="{StaticResource EditorCombo}" />
-                            </Grid>
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="*" MinWidth="168" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Post-Wait:" Style="{StaticResource FieldLabel}" />
+                            <TextBox
+                                Grid.Column="1"
+                                Text="{Binding PostWaitText, Mode=TwoWay}"
+                                IsEnabled="{Binding CanEditPostWait}"
+                                Style="{StaticResource EditorTextBox}"
+                                ToolTipService.ToolTip="Used when Continue is Auto-continue. Timeline and Playlist children ignore Post-Wait." />
+                        </Grid>
 
-                            <TextBlock Text="Notes:" Style="{StaticResource FieldLabel}" Margin="0,0,0,4" />
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="*" MinWidth="168" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Continue:" Style="{StaticResource FieldLabel}" />
+                            <ComboBox
+                                Grid.Column="1"
+                                HorizontalAlignment="Stretch"
+                                ItemsSource="{Binding ContinueChoices}"
+                                SelectedItem="{Binding ContinueMode, Mode=TwoWay}"
+                                ItemTemplate="{StaticResource EnumItem}"
+                                IsEnabled="{Binding CanEditContinue}"
+                                Style="{StaticResource EditorCombo}"
+                                ToolTipService.ToolTip="Controls whether GO moves on after this cue finishes." />
+                        </Grid>
+
+                        <TextBlock
+                            Text="Timeline and Playlist groups sequence their children; Continue is ignored."
+                            Style="{StaticResource Hint}"
+                            Visibility="{Binding SequenceLocked, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Spacing="8">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="52" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Name:" Style="{StaticResource FieldLabel}" />
+                            <TextBox
+                                Grid.Column="1"
+                                x:Name="NameBox"
+                                Text="{Binding Name, Mode=TwoWay}"
+                                Style="{StaticResource EditorTextBox}" />
+                        </Grid>
+
+                        <Grid
+                            ColumnSpacing="10"
+                            Visibility="{Binding UsesTarget, Converter={StaticResource BoolToVis}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="52" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Target:" Style="{StaticResource FieldLabel}" />
+                            <ComboBox
+                                Grid.Column="1"
+                                HorizontalAlignment="Stretch"
+                                ItemsSource="{Binding TargetChoices}"
+                                SelectedItem="{Binding SelectedTarget, Mode=TwoWay}"
+                                DisplayMemberPath="Label"
+                                Style="{StaticResource EditorCombo}" />
+                        </Grid>
+
+                        <StackPanel Spacing="4">
+                            <TextBlock
+                                Text="Notes:"
+                                Foreground="{ThemeResource TextSecondaryBrush}"
+                                HorizontalAlignment="Left"
+                                TextAlignment="Left" />
                             <TextBox
                                 Text="{Binding Notes, Mode=TwoWay}"
-                                Height="86"
+                                MinHeight="96"
                                 AcceptsReturn="True"
                                 TextWrapping="Wrap"
+                                VerticalContentAlignment="Top"
                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
                                 Style="{StaticResource EditorTextBox}" />
                         </StackPanel>
+                    </StackPanel>
 
-                        <StackPanel Grid.Column="2">
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,7">
-                                <TextBlock
-                                    Text="Color:"
-                                    Style="{StaticResource FieldLabel}"
-                                    Margin="0,0,6,0" />
-                                <ComboBox
-                                    ItemsSource="{Binding ColorChoices}"
-                                    SelectedItem="{Binding Color, Mode=TwoWay}"
-                                    ItemTemplate="{StaticResource ColorItem}"
-                                    Width="104"
-                                    Style="{StaticResource EditorCombo}" />
-                            </StackPanel>
-                            <CheckBox
-                                Content="Flagged"
-                                IsChecked="{Binding Flagged, Mode=TwoWay}"
-                                Margin="0,2" />
-                            <CheckBox
-                                Content="Armed"
-                                IsChecked="{Binding Armed, Mode=TwoWay}"
-                                Margin="0,2" />
-                            <CheckBox
-                                Content="Auto-load"
-                                IsChecked="{Binding AutoLoad, Mode=TwoWay}"
-                                Margin="0,2"
-                                ToolTipService.ToolTip="Load this cue whenever it becomes the standby cue." />
-                            <CheckBox
-                                Content="Skip if disarmed"
-                                IsChecked="{Binding SkipIfDisarmed, Mode=TwoWay}"
-                                Margin="0,2"
-                                ToolTipService.ToolTip="When disarmed, remove this cue from the sequence instead of only muting its action." />
+                    <StackPanel Grid.Column="2" Spacing="4">
+                        <Grid ColumnSpacing="10" Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" MinWidth="116" />
+                            </Grid.ColumnDefinitions>
                             <TextBlock
-                                Text="{Binding ArmOverrideText}"
-                                Foreground="{ThemeResource TextSecondaryBrush}"
-                                Margin="0,4,0,0"
-                                Visibility="{Binding ArmOverrideText, Converter={StaticResource StringToVis}}" />
-                        </StackPanel>
-                    </Grid>
-                </ScrollViewer>
-            </TabViewItem>
+                                Grid.Column="0"
+                                Text="Color:"
+                                Style="{StaticResource FieldLabel}" />
+                            <ComboBox
+                                Grid.Column="1"
+                                HorizontalAlignment="Stretch"
+                                ItemsSource="{Binding ColorChoices}"
+                                SelectedItem="{Binding Color, Mode=TwoWay}"
+                                ItemTemplate="{StaticResource ColorItem}"
+                                Style="{StaticResource EditorCombo}" />
+                        </Grid>
+                        <CheckBox
+                            Content="Flagged"
+                            IsChecked="{Binding Flagged, Mode=TwoWay}" />
+                        <CheckBox
+                            Content="Armed"
+                            IsChecked="{Binding Armed, Mode=TwoWay}" />
+                        <CheckBox
+                            Content="Auto-load"
+                            IsChecked="{Binding AutoLoad, Mode=TwoWay}"
+                            ToolTipService.ToolTip="Load this cue whenever it becomes the standby cue." />
+                        <CheckBox
+                            Content="Skip if disarmed"
+                            IsChecked="{Binding SkipIfDisarmed, Mode=TwoWay}"
+                            ToolTipService.ToolTip="When disarmed, remove this cue from the sequence instead of only muting its action." />
+                        <TextBlock
+                            Text="{Binding ArmOverrideText}"
+                            Foreground="{ThemeResource TextSecondaryBrush}"
+                            Margin="0,4,0,0"
+                            Visibility="{Binding ArmOverrideText, Converter={StaticResource StringToVis}}" />
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
 
             <!-- Triggers -->
-            <TabViewItem
-                x:Name="TriggersTab"
-                Header="Triggers"
-                IsClosable="False"
-                HorizontalContentAlignment="Stretch"
-                VerticalContentAlignment="Stretch">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ScrollViewer
+                x:Name="TriggersPanel"
+                Visibility="Collapsed"
+                HorizontalScrollBarVisibility="Auto"
+                VerticalScrollBarVisibility="Auto">
                     <Grid Margin="18,14" IsHitTestVisible="{Binding CanEdit}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -433,7 +463,7 @@
                                 <TextBlock
                                     Text="Hotkey Trigger:"
                                     Style="{StaticResource FieldLabel}"
-                                    Width="104" />
+                                    Width="112" />
                                 <TextBox
                                     x:Name="HotkeyBox"
                                     Width="200"
@@ -451,7 +481,7 @@
                             <TextBlock
                                 Text="{Binding HotkeyError}"
                                 Foreground="{ThemeResource WarningBrush}"
-                                Margin="112,-4,0,0"
+                                Margin="120,-4,0,0"
                                 TextWrapping="Wrap"
                                 Visibility="{Binding HotkeyError, Converter={StaticResource StringToVis}}" />
 
@@ -459,7 +489,7 @@
                                 <TextBlock
                                     Text="OSC Trigger:"
                                     Style="{StaticResource FieldLabel}"
-                                    Width="104" />
+                                    Width="112" />
                                 <CheckBox
                                     Content=""
                                     MinWidth="0"
@@ -478,7 +508,7 @@
                                 <TextBlock
                                     Text="MIDI Trigger:"
                                     Style="{StaticResource FieldLabel}"
-                                    Width="104" />
+                                    Width="112" />
                                 <CheckBox
                                     Content=""
                                     MinWidth="0"
@@ -517,11 +547,11 @@
                             <TextBlock
                                 Text="{Binding OscListenLabel}"
                                 Style="{StaticResource Hint}"
-                                Margin="112,2,0,0" />
+                                Margin="120,2,0,0" />
                             <TextBlock
                                 Text="Session listeners; assignments save with the show. MIDI routing lives in Settings."
                                 Style="{StaticResource Hint}"
-                                Margin="112,-4,0,0" />
+                                Margin="120,-4,0,0" />
                         </StackPanel>
 
                         <Border Grid.Column="1" Style="{StaticResource ColumnDivider}" />
@@ -550,16 +580,13 @@
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>
-            </TabViewItem>
 
             <!-- Audio I/O -->
-            <TabViewItem
-                x:Name="AudioIoTab"
-                Header="I/O"
-                IsClosable="False"
-                HorizontalContentAlignment="Stretch"
-                VerticalContentAlignment="Stretch">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ScrollViewer
+                x:Name="AudioIoPanel"
+                Visibility="Collapsed"
+                HorizontalScrollBarVisibility="Auto"
+                VerticalScrollBarVisibility="Auto">
                     <Grid Margin="18,14" IsHitTestVisible="{Binding CanEdit}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -570,7 +597,7 @@
                         <StackPanel Grid.Column="0" Spacing="10">
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="96" />
+                                    <ColumnDefinition Width="112" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="Audio File:" Style="{StaticResource FieldLabel}" />
@@ -590,7 +617,7 @@
 
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="96" />
+                                    <ColumnDefinition Width="112" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="Audio Patch:" Style="{StaticResource FieldLabel}" />
@@ -605,12 +632,12 @@
                             <TextBlock
                                 Text="{Binding AudioPatchDetail}"
                                 Style="{StaticResource Hint}"
-                                Margin="104,-6,0,0"
+                                Margin="120,-6,0,0"
                                 Visibility="{Binding AudioPatchDetail, Converter={StaticResource StringToVis}}" />
 
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="96" />
+                                    <ColumnDefinition Width="112" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="Device Override:" Style="{StaticResource FieldLabel}" />
@@ -639,16 +666,13 @@
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>
-            </TabViewItem>
 
             <!-- Audio Time & Loops -->
-            <TabViewItem
-                x:Name="AudioTimeTab"
-                Header="Time &amp; Loops"
-                IsClosable="False"
-                HorizontalContentAlignment="Stretch"
-                VerticalContentAlignment="Stretch">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ScrollViewer
+                x:Name="AudioTimePanel"
+                Visibility="Collapsed"
+                HorizontalScrollBarVisibility="Auto"
+                VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="18,14" Spacing="10" IsHitTestVisible="{Binding CanEdit}">
                         <controls:WaveformControl
                             FilePath="{Binding FilePath}"
@@ -748,16 +772,13 @@
                         </Grid>
                     </StackPanel>
                 </ScrollViewer>
-            </TabViewItem>
 
             <!-- Audio levels -->
-            <TabViewItem
-                x:Name="AudioLevelsTab"
-                Header="Levels"
-                IsClosable="False"
-                HorizontalContentAlignment="Stretch"
-                VerticalContentAlignment="Stretch">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ScrollViewer
+                x:Name="AudioLevelsPanel"
+                Visibility="Collapsed"
+                HorizontalScrollBarVisibility="Auto"
+                VerticalScrollBarVisibility="Auto">
                     <Grid Margin="18,14" IsHitTestVisible="{Binding CanEdit}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -767,7 +788,7 @@
 
                         <StackPanel Grid.Column="0" Spacing="8">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="Master:" Style="{StaticResource FieldLabel}" Width="54" />
+                                <TextBlock Text="Master:" Style="{StaticResource FieldLabel}" Width="64" />
                                 <Slider Value="{Binding MasterLevel, Mode=TwoWay}" Minimum="-60" Maximum="0" Width="210" VerticalAlignment="Center" />
                                 <TextBlock
                                     Text="{Binding MasterLevelText}"
@@ -776,7 +797,7 @@
                                     FontFamily="{StaticResource MonoFontFamily}" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="Pan:" Style="{StaticResource FieldLabel}" Width="54" />
+                                <TextBlock Text="Pan:" Style="{StaticResource FieldLabel}" Width="64" />
                                 <Slider Value="{Binding Pan, Mode=TwoWay}" Minimum="-1" Maximum="1" Width="180" VerticalAlignment="Center" />
                                 <TextBlock
                                     Text="{Binding PanText}"
@@ -880,16 +901,13 @@
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>
-            </TabViewItem>
 
             <!-- Fade curve -->
-            <TabViewItem
-                x:Name="FadeCurveTab"
-                Header="Curve"
-                IsClosable="False"
-                HorizontalContentAlignment="Stretch"
-                VerticalContentAlignment="Stretch">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ScrollViewer
+                x:Name="FadeCurvePanel"
+                Visibility="Collapsed"
+                HorizontalScrollBarVisibility="Auto"
+                VerticalScrollBarVisibility="Auto">
                     <Grid Margin="18,14" IsHitTestVisible="{Binding CanEdit}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -927,16 +945,13 @@
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>
-            </TabViewItem>
 
             <!-- Fade levels -->
-            <TabViewItem
-                x:Name="FadeLevelsTab"
-                Header="Levels"
-                IsClosable="False"
-                HorizontalContentAlignment="Stretch"
-                VerticalContentAlignment="Stretch">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ScrollViewer
+                x:Name="FadeLevelsPanel"
+                Visibility="Collapsed"
+                HorizontalScrollBarVisibility="Auto"
+                VerticalScrollBarVisibility="Auto">
                     <Grid Margin="18,14" IsHitTestVisible="{Binding CanEdit}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -977,16 +992,13 @@
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>
-            </TabViewItem>
 
             <!-- Group mode -->
-            <TabViewItem
-                x:Name="GroupModeTab"
-                Header="Mode"
-                IsClosable="False"
-                HorizontalContentAlignment="Stretch"
-                VerticalContentAlignment="Stretch">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ScrollViewer
+                x:Name="GroupModePanel"
+                Visibility="Collapsed"
+                HorizontalScrollBarVisibility="Auto"
+                VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="16" IsHitTestVisible="{Binding CanEdit}">
                         <TextBlock Text="Expansion mode" Style="{StaticResource SectionHeader}" />
                         <Grid>
@@ -1058,16 +1070,13 @@
                         </Grid>
                     </StackPanel>
                 </ScrollViewer>
-            </TabViewItem>
 
             <!-- Group playlist -->
-            <TabViewItem
-                x:Name="GroupPlaylistTab"
-                Header="Playlist"
-                IsClosable="False"
-                HorizontalContentAlignment="Stretch"
-                VerticalContentAlignment="Stretch">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ScrollViewer
+                x:Name="GroupPlaylistPanel"
+                Visibility="Collapsed"
+                HorizontalScrollBarVisibility="Auto"
+                VerticalScrollBarVisibility="Auto">
                     <Grid Margin="18,14" IsHitTestVisible="{Binding CanEdit}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -1149,16 +1158,13 @@
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>
-            </TabViewItem>
 
             <!-- Group timeline / children -->
-            <TabViewItem
-                x:Name="GroupTimelineTab"
-                Header="Timeline"
-                IsClosable="False"
-                HorizontalContentAlignment="Stretch"
-                VerticalContentAlignment="Stretch">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ScrollViewer
+                x:Name="GroupTimelinePanel"
+                Visibility="Collapsed"
+                HorizontalScrollBarVisibility="Auto"
+                VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="16" IsHitTestVisible="{Binding CanEdit}">
                         <StackPanel Visibility="{Binding IsTimelineGroup, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="Timeline preview" Style="{StaticResource SectionHeader}" />
@@ -1203,16 +1209,13 @@
                             ContentTemplate="{StaticResource GroupChildrenTemplate}" />
                     </StackPanel>
                 </ScrollViewer>
-            </TabViewItem>
 
             <!-- Control / Network / MIDI settings -->
-            <TabViewItem
-                x:Name="SettingsTab"
-                Header="Settings"
-                IsClosable="False"
-                HorizontalContentAlignment="Stretch"
-                VerticalContentAlignment="Stretch">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ScrollViewer
+                x:Name="SettingsPanel"
+                Visibility="Collapsed"
+                HorizontalScrollBarVisibility="Auto"
+                VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="18,14" IsHitTestVisible="{Binding CanEdit}">
                         <Grid Visibility="{Binding IsControlPanel, Converter={StaticResource BoolToVis}}">
                             <Grid.ColumnDefinitions>
@@ -1429,7 +1432,6 @@
                         </Grid>
                     </StackPanel>
                 </ScrollViewer>
-            </TabViewItem>
-        </TabView>
+        </Grid>
     </Grid>
 </UserControl>

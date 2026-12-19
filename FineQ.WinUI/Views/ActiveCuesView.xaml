@@ -137,8 +137,8 @@
                                             Orientation="Horizontal"
                                             Spacing="2">
                                             <Button
-                                                Width="24"
-                                                Height="24"
+                                                Width="28"
+                                                Height="28"
                                                 MinWidth="0"
                                                 MinHeight="0"
                                                 Padding="0"
@@ -146,7 +146,7 @@
                                                 Background="Transparent"
                                                 BorderThickness="0"
                                                 Click="OnPauseResumeClick"
-                                                CornerRadius="4"
+                                                Style="{StaticResource DefaultButtonStyle}"
                                                 Foreground="{ThemeResource TextPrimaryBrush}"
                                                 ToolTipService.ToolTip="{Binding PauseToolTip}">
                                                 <TextBlock
@@ -154,8 +154,8 @@
                                                     Text="{Binding PauseGlyph}" />
                                             </Button>
                                             <Button
-                                                Width="24"
-                                                Height="24"
+                                                Width="28"
+                                                Height="28"
                                                 MinWidth="0"
                                                 MinHeight="0"
                                                 Padding="0"
@@ -163,7 +163,7 @@
                                                 Background="Transparent"
                                                 BorderThickness="0"
                                                 Click="OnStopClick"
-                                                CornerRadius="4"
+                                                Style="{StaticResource DefaultButtonStyle}"
                                                 Foreground="{ThemeResource ErrorBrush}"
                                                 ToolTipService.ToolTip="Stop this cue">
                                                 <TextBlock

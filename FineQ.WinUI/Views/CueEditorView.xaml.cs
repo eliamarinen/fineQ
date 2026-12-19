@@ -23,8 +23,9 @@ namespace FineQ.Windows.Views;
 /// <see cref="WorkspaceViewModel"/> to refresh.
 ///
 /// The WPF reference used a <c>TabControl</c> whose <c>TabItem</c>s were shown and hidden per
-/// cue kind. WinUI's <see cref="TabView"/> keeps the same model: an item per editor page that is
-/// collapsed when the current cue kind does not have that page, with fallback to Basics.
+/// cue kind. WinUI's lightweight <see cref="SelectorBar"/> keeps the same model: an item per
+/// editor page that is collapsed when the current cue kind does not have that page, with
+/// fallback to Basics.
 /// </summary>
 public sealed partial class CueEditorView : UserControl
 {
@@ -240,26 +241,51 @@ public sealed partial class CueEditorView : UserControl
         GroupTimelineTab.Visibility = isGroup && mode != GroupModeDto.Playlist
             ? Visibility.Visible
             : Visibility.Collapsed;
-        GroupTimelineTab.Header = mode == GroupModeDto.Timeline ? "Timeline" : "Children";
+        GroupTimelineTab.Text = mode == GroupModeDto.Timeline ? "Timeline" : "Children";
         SettingsTab.Visibility = isMessage ? Visibility.Visible : Visibility.Collapsed;
 
-        if (Tabs.SelectedItem is TabViewItem selected && selected.Visibility != Visibility.Visible)
+        if (Tabs.SelectedItem is not SelectorBarItem selected || selected.Visibility != Visibility.Visible)
         {
             Tabs.SelectedItem = BasicsTab;
         }
+
+        UpdateActiveTabPanel();
     }
 
-    private void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         if (Tabs is null || BasicsTab is null)
         {
             return;
         }
 
-        if (Tabs.SelectedItem is TabViewItem selected && selected.Visibility != Visibility.Visible)
+        if (Tabs.SelectedItem is not SelectorBarItem selected || selected.Visibility != Visibility.Visible)
         {
             Tabs.SelectedItem = BasicsTab;
         }
+
+        UpdateActiveTabPanel();
+    }
+
+    private void UpdateActiveTabPanel()
+    {
+        if (BasicsPanel is null)
+        {
+            return;
+        }
+
+        var selected = Tabs.SelectedItem ?? BasicsTab;
+        BasicsPanel.Visibility = selected == BasicsTab ? Visibility.Visible : Visibility.Collapsed;
+        TriggersPanel.Visibility = selected == TriggersTab ? Visibility.Visible : Visibility.Collapsed;
+        AudioIoPanel.Visibility = selected == AudioIoTab ? Visibility.Visible : Visibility.Collapsed;
+        AudioTimePanel.Visibility = selected == AudioTimeTab ? Visibility.Visible : Visibility.Collapsed;
+        AudioLevelsPanel.Visibility = selected == AudioLevelsTab ? Visibility.Visible : Visibility.Collapsed;
+        FadeCurvePanel.Visibility = selected == FadeCurveTab ? Visibility.Visible : Visibility.Collapsed;
+        FadeLevelsPanel.Visibility = selected == FadeLevelsTab ? Visibility.Visible : Visibility.Collapsed;
+        GroupModePanel.Visibility = selected == GroupModeTab ? Visibility.Visible : Visibility.Collapsed;
+        GroupPlaylistPanel.Visibility = selected == GroupPlaylistTab ? Visibility.Visible : Visibility.Collapsed;
+        GroupTimelinePanel.Visibility = selected == GroupTimelineTab ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPanel.Visibility = selected == SettingsTab ? Visibility.Visible : Visibility.Collapsed;
     }
 
     #endregion

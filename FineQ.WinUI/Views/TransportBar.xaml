@@ -18,11 +18,8 @@
     mc:Ignorable="d">
 
     <UserControl.Resources>
-        <Style x:Key="BarButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="Padding" Value="8,6" />
+        <Style x:Key="BarButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="Padding" Value="10,5" />
             <Setter Property="MinHeight" Value="32" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -32,22 +29,25 @@
         <Style
             x:Key="IconButtonStyle"
             TargetType="Button"
-            BasedOn="{StaticResource BarButtonStyle}">
-            <Setter Property="Width" Value="34" />
-            <Setter Property="Height" Value="34" />
+            BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
             <Setter Property="Padding" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
-        <Style x:Key="GoButtonStyle" TargetType="Button">
+        <Style x:Key="GoButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
             <Setter Property="Width" Value="96" />
             <Setter Property="Height" Value="61" />
-            <Setter Property="FontSize" Value="39" />
-            <Setter Property="FontWeight" Value="Normal" />
-            <Setter Property="Foreground" Value="{ThemeResource AccentTextBrush}" />
-            <Setter Property="Background" Value="{ThemeResource AccentBrush}" />
+            <Setter Property="FontSize" Value="32" />
+            <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="BorderBrush" Value="{ThemeResource GoIdleBrush}" />
             <Setter Property="BorderThickness" Value="2" />
-            <Setter Property="CornerRadius" Value="10" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="HorizontalAlignment" Value="Center" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -158,13 +158,13 @@
                                     x:Name="RunningCountButton"
                                     MinWidth="0"
                                     MinHeight="0"
-                                    Padding="2,0"
+                                    Padding="4,0"
                                     VerticalAlignment="Center"
                                     AutomationProperties.Name="{x:Bind RunningLabel, Mode=OneWay}"
                                     AutomationProperties.HelpText="Opens a popover with pause, resume and stop controls"
                                     Background="Transparent"
                                     BorderThickness="0"
-                                    CornerRadius="4"
+                                    Style="{StaticResource DefaultButtonStyle}"
                                     ToolTipService.ToolTip="Show active cues and controls"
                                     Visibility="{x:Bind RunningVisibility, Mode=OneWay}">
                                     <Button.Flyout>
@@ -225,12 +225,7 @@
                                     Grid.Column="2"
                                     Width="24"
                                     Height="24"
-                                    MinHeight="0"
-                                    Padding="0"
                                     AutomationProperties.Name="Dismiss error"
-                                    Background="Transparent"
-                                    BorderThickness="0"
-                                    CornerRadius="4"
                                     Style="{StaticResource IconButtonStyle}"
                                     ToolTipService.ToolTip="Dismiss error">
                                     <TextBlock
@@ -250,7 +245,7 @@
                 HorizontalAlignment="Right"
                 VerticalAlignment="Center"
                 Orientation="Horizontal"
-                Spacing="2">
+                Spacing="6">
                 <Button
                     x:Name="StopAllButton"
                     AutomationProperties.Name="Stop All"

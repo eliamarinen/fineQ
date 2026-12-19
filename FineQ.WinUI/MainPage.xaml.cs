@@ -10,7 +10,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
 using Windows.Graphics;
 
 namespace FineQ_WinUI;
@@ -43,11 +42,10 @@ public sealed class SplitterBorder : Grid
 public sealed partial class MainPage : Page, INotifyPropertyChanged
 {
     private const double MinCueListHeight = 96;
-    private const double MinInspectorHeight = 160;
+    private const double MinInspectorHeight = 200;
     private const double SplitterHeight = 8;
 
     private bool _shellPrepared;
-    private bool _launchDismissed;
     private bool _warningsOpen;
     private Window? _settingsWindow;
     private bool _inspectorDragging;
@@ -57,10 +55,6 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
     public MainPage()
     {
         InitializeComponent();
-
-        // Begin the launch surface's activity pulse as soon as it is in the
-        // tree. The minimum dwell is owned by App.
-        LaunchContent.Start();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -81,11 +75,9 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
     public bool HasRecoveryNotice => RecoveryText.Length > 0;
 
     /// <summary>
-    /// True once the shell views exist and the launch surface has been
-    /// dismissed. Operator shortcuts are ignored until then.
+    /// True once the shell views exist. Operator shortcuts are ignored until then.
     /// </summary>
-    internal bool IsShellInteractive =>
-        _shellPrepared && _launchDismissed && LaunchLayer.Visibility == Visibility.Collapsed;
+    internal bool IsShellInteractive => _shellPrepared;
 
     /// <summary>
     /// Builds the shell views. Called once by App, after the core, the output
@@ -124,43 +116,6 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
         UpdateChrome();
         UpdateWindowTitle();
         RefreshNotices();
-    }
-
-    /// <summary>
-    /// Fades the launch surface out and collapses it. App calls this only once
-    /// the minimum dwell has elapsed.
-    /// </summary>
-    internal void DismissLaunchScreen()
-    {
-        if (_launchDismissed)
-        {
-            return;
-        }
-
-        _launchDismissed = true;
-        LaunchLayer.IsHitTestVisible = false;
-
-        var fade = new DoubleAnimation
-        {
-            From = 1,
-            To = 0,
-            Duration = new Duration(TimeSpan.FromMilliseconds(200)),
-            EnableDependentAnimation = true,
-        };
-
-        Storyboard.SetTarget(fade, LaunchLayer);
-        Storyboard.SetTargetProperty(fade, "Opacity");
-
-        var storyboard = new Storyboard();
-        storyboard.Children.Add(fade);
-        storyboard.Completed += (_, _) =>
-        {
-            // AllowClose() stops the activity bar and the launch view itself.
-            LaunchContent.AllowClose();
-            LaunchLayer.Visibility = Visibility.Collapsed;
-        };
-
-        storyboard.Begin();
     }
 
     /// <summary>
@@ -247,6 +202,10 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
     {
         var welcome = App.Workspace?.ShowsWelcome ?? true;
         TransportHost.Visibility = welcome ? Visibility.Collapsed : Visibility.Visible;
+        if (App.Window is MainWindow window)
+        {
+            window.SetWelcomeMode(welcome);
+        }
     }
 
     private void UpdateWindowTitle()
@@ -410,7 +369,7 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
         var delta = currentY - _inspectorDragStartY;
 
         // Keep the cue list at least 96px and leave room for the inspector's
-        // 160px minimum plus the 8px splitter. Never let the upper bound fall
+        // minimum plus the 8px splitter. Never let the upper bound fall
         // below the lower bound, which would make Math.Clamp throw.
         var maxHeight = Math.Max(MinCueListHeight, ShowRoot.ActualHeight - MinInspectorHeight - SplitterHeight);
         var newHeight = Math.Clamp(_inspectorDragStartHeight + delta, MinCueListHeight, maxHeight);

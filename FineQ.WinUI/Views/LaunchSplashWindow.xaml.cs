@@ -1,0 +1,125 @@
+using System;
+using System.Diagnostics;
+using System.Reflection;
+using System.Threading.Tasks;
+using FineQ_WinUI;
+using Microsoft.UI.Composition.SystemBackdrops;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
+
+namespace FineQ.Windows.Views;
+
+/// <summary>
+/// Standalone splash window built on <see cref="WinUIEx.SplashScreen"/> for
+/// unpackaged WinUI 3 startup. Runs core composition inside <see cref="OnLoading"/>
+/// and holds for at least 1.3 seconds before handing off to <see cref="MainWindow"/>.
+/// </summary>
+public sealed partial class LaunchSplashWindow : WinUIEx.SplashScreen
+{
+    private static readonly TimeSpan MinimumDwell = TimeSpan.FromMilliseconds(1300);
+
+    public LaunchSplashWindow() : base(typeof(MainWindow))
+    {
+        InitializeComponent();
+
+        if (MicaController.IsSupported())
+        {
+            SystemBackdrop = new MicaBackdrop();
+        }
+        else if (Application.Current.Resources.TryGetValue(
+                     "ApplicationPageBackgroundThemeBrush",
+                     out var pageBackground)
+                 && pageBackground is Brush brush)
+        {
+            SplashRoot.Background = brush;
+        }
+
+        VersionText.Text = "Version " + ResolveVersion();
+        BuildText.Text = "Build " + ResolveBuild();
+    }
+
+    protected override async Task OnLoading()
+    {
+        var started = Stopwatch.StartNew();
+        try
+        {
+            if (App.Current is App app)
+            {
+                await app.ComposeCoreAsync();
+            }
+        }
+        catch (Exception error)
+        {
+            if (App.Current is App app)
+            {
+                app.ReportStartupFailure(error);
+            }
+
+            return;
+        }
+
+        var remaining = MinimumDwell - started.Elapsed;
+        if (remaining > TimeSpan.Zero)
+        {
+            await Task.Delay(remaining);
+        }
+
+        PulseBar.IsIndeterminate = false;
+    }
+
+    private static string ResolveVersion()
+    {
+        try
+        {
+            var assembly = typeof(LaunchSplashWindow).Assembly;
+            var informational = assembly
+                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+                ?.InformationalVersion;
+
+            if (!string.IsNullOrWhiteSpace(informational))
+            {
+                var plus = informational.IndexOf('+');
+                if (plus >= 0)
+                {
+                    informational = informational.Substring(0, plus);
+                }
+
+                return informational;
+            }
+
+            var version = assembly.GetName().Version;
+            if (version is not null)
+            {
+                return version.Major + "." + version.Minor + "." + Math.Max(0, version.Build);
+            }
+        }
+        catch (Exception)
+        {
+            // Fall through to the default version.
+        }
+
+        return "0.1.0";
+    }
+
+    private static string ResolveBuild()
+    {
+        try
+        {
+            var version = typeof(LaunchSplashWindow).Assembly.GetName().Version;
+            if (version is not null)
+            {
+                var build = version.Build > 0 ? version.Build : version.Revision;
+                if (build > 0)
+                {
+                    return build.ToString();
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // Fall through to the default build.
+        }
+
+        return "1";
+    }
+}

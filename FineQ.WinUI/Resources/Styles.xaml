@@ -60,20 +60,20 @@
     <Style x:Key="BodyTextStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource BodyFontSize}" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource TextPrimaryBrush}" />
     </Style>
 
     <Style x:Key="SecondaryTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextStyle}">
-        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
     </Style>
 
     <Style x:Key="CaptionTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextStyle}">
         <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
-        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
     </Style>
 
     <Style x:Key="HintTextStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
-        <Setter Property="Foreground" Value="{StaticResource TextTertiaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource TextTertiaryBrush}" />
     </Style>
 
     <Style x:Key="HeadlineTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextStyle}">
@@ -104,7 +104,7 @@
     <Style x:Key="SectionHeaderTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextStyle}">
         <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
     </Style>
 
     <Style x:Key="MonoTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextStyle}">
@@ -120,59 +120,55 @@
     <Style x:Key="CueTimingTextStyle" TargetType="TextBlock" BasedOn="{StaticResource MonoTextStyle}">
         <Setter Property="FontSize" Value="{StaticResource CueMetaFontSize}" />
         <Setter Property="TextAlignment" Value="Right" />
-        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
     </Style>
 
     <Style x:Key="WarningTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextStyle}">
-        <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource WarningBrush}" />
     </Style>
 
     <Style x:Key="ErrorTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextStyle}">
-        <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource ErrorBrush}" />
     </Style>
 
     <Style x:Key="SuccessTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextStyle}">
-        <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource SuccessBrush}" />
     </Style>
 
     <Style x:Key="ShowModeTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextStyle}">
         <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
         <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="Foreground" Value="{StaticResource ShowModeBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource ShowModeBrush}" />
     </Style>
 
     <!-- =====================================================================
          Buttons
-         FineQButtonStyle is the default semantic button. The Fluent template
-         still supplies pointer-over, pressed, disabled and focus visuals.
+         All styles derive from native WinUI 3 Fluent styles so colors,
+         elevation borders, hover/pressed/disabled states, corner radii and
+         focus visuals stay native.
          ===================================================================== -->
-    <Style x:Key="FineQButtonStyle" TargetType="Button">
-        <Setter Property="Background" Value="{StaticResource SecondaryButtonBackgroundBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource SecondaryButtonBorderBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-        <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
-        <Setter Property="FontSize" Value="{StaticResource BodyFontSize}" />
-        <Setter Property="Padding" Value="14,6" />
+    <Style x:Key="FineQButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
         <Setter Property="MinHeight" Value="32" />
         <Setter Property="MinWidth" Value="64" />
-        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="12,5" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
 
-    <Style x:Key="PrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource FineQButtonStyle}">
-        <Setter Property="Background" Value="{StaticResource PrimaryButtonBackgroundBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource PrimaryButtonBackgroundBrush}" />
-        <Setter Property="Foreground" Value="{StaticResource AccentTextBrush}" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+    <Style x:Key="PrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="MinWidth" Value="64" />
+        <Setter Property="Padding" Value="12,5" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
 
     <Style x:Key="SecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource FineQButtonStyle}" />
 
-    <Style x:Key="SubtleButtonStyle" TargetType="Button" BasedOn="{StaticResource FineQButtonStyle}">
+    <Style x:Key="SubtleButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="MinHeight" Value="32" />
         <Setter Property="Padding" Value="10,5" />
     </Style>
 
@@ -199,42 +195,34 @@
         <Setter Property="Padding" Value="7,4" />
     </Style>
 
-    <Style x:Key="GoButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
+    <Style x:Key="GoButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
         <Setter Property="MinWidth" Value="88" />
         <Setter Property="MinHeight" Value="36" />
         <Setter Property="FontSize" Value="{StaticResource SubheadFontSize}" />
-        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
-    <Style x:Key="DangerButtonStyle" TargetType="Button" BasedOn="{StaticResource FineQButtonStyle}">
-        <Setter Property="Background" Value="{StaticResource ErrorBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource ErrorBrush}" />
-        <Setter Property="Foreground" Value="{StaticResource AccentTextBrush}" />
+    <Style x:Key="DangerButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="Background" Value="{ThemeResource ErrorBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource ErrorBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource AccentTextBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
     <Style x:Key="LinkButtonStyle" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
-        <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource AccentBrush}" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="Padding" Value="4,2" />
     </Style>
 
-    <Style x:Key="ToolbarToggleButtonStyle" TargetType="ToggleButton">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-        <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
+    <Style x:Key="ToolbarToggleButtonStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
         <Setter Property="FontSize" Value="{StaticResource SmallFontSize}" />
         <Setter Property="Padding" Value="8,4" />
         <Setter Property="MinHeight" Value="30" />
-        <Setter Property="CornerRadius" Value="6" />
-        <Setter Property="HorizontalContentAlignment" Value="Center" />
-        <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
 
     <Style x:Key="ShowModeToggleButtonStyle" TargetType="ToggleButton" BasedOn="{StaticResource ToolbarToggleButtonStyle}">
-        <Setter Property="Foreground" Value="{StaticResource ShowModeBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource ShowModeBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
@@ -242,42 +230,36 @@
          Text input
          ===================================================================== -->
     <Style x:Key="FineQTextBoxStyle" TargetType="TextBox">
-        <Setter Property="Background" Value="{StaticResource TextBackgroundBrush}" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource DividerStrongBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Padding" Value="8,5" />
-        <Setter Property="MinHeight" Value="30" />
-        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="10,5" />
+        <Setter Property="MinHeight" Value="32" />
         <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource BodyFontSize}" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
-        <Setter Property="SelectionHighlightColor" Value="{StaticResource AccentSubtleStrongBrush}" />
     </Style>
 
     <!-- =====================================================================
          Surfaces and badges (Border setters only, no template)
          ===================================================================== -->
     <Style x:Key="FineQCardStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource CardBackgroundBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+        <Setter Property="Background" Value="{ThemeResource CardBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource CardBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="CornerRadius" Value="8" />
         <Setter Property="Padding" Value="16" />
     </Style>
 
     <Style x:Key="CardBorderStyle" TargetType="Border" BasedOn="{StaticResource FineQCardStyle}" />
 
     <Style x:Key="TransportBarBorderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource TransportBarBackgroundBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource TransportBarBorderBrush}" />
+        <Setter Property="Background" Value="{ThemeResource TransportBarBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource TransportBarBorderBrush}" />
         <Setter Property="BorderThickness" Value="0,0,0,1" />
         <Setter Property="Padding" Value="12,8" />
     </Style>
 
     <Style x:Key="NotesBoxBorderStyle" TargetType="Border">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource DividerBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="4" />
         <Setter Property="Padding" Value="8,4" />
@@ -285,22 +267,22 @@
     </Style>
 
     <Style x:Key="BannerBorderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource WarningBannerBackgroundBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource BannerBorderBrush}" />
+        <Setter Property="Background" Value="{ThemeResource WarningBannerBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource BannerBorderBrush}" />
         <Setter Property="BorderThickness" Value="0,0,0,1" />
         <Setter Property="Padding" Value="12,6" />
     </Style>
 
     <Style x:Key="ShowModeBadgeBorderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource ShowModeSubtleBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource ShowModeBorderBrush}" />
+        <Setter Property="Background" Value="{ThemeResource ShowModeSubtleBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource ShowModeBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="999" />
         <Setter Property="Padding" Value="8,3" />
     </Style>
 
     <Style x:Key="WarningBadgeBorderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource WarningSubtleBrush}" />
+        <Setter Property="Background" Value="{ThemeResource WarningSubtleBrush}" />
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="CornerRadius" Value="999" />

@@ -34,7 +34,7 @@
             VerticalAlignment="Center"
             FontFamily="{StaticResource MonoFontFamily}"
             FontSize="{StaticResource CueRowFontSize}"
-            Foreground="#FFF5F5F7"
+            Foreground="{ThemeResource TextPrimaryBrush}"
             TextAlignment="Right"
             TextTrimming="CharacterEllipsis" />
 
