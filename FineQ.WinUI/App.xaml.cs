@@ -170,8 +170,14 @@ public partial class App : Application
         }
     }
 
-    private void OnSplashCompleted(object? sender, Window mainWindow)
+    private void OnSplashCompleted(object? sender, Window? mainWindow)
     {
+        if (mainWindow is null)
+        {
+            ReportStartupFailure(new InvalidOperationException("Splash screen completed without creating the main window."));
+            return;
+        }
+
         try
         {
             Window = mainWindow;
