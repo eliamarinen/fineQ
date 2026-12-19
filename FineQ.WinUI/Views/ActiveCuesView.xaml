@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+    Active Cues popover, mirroring the macOS ActiveCuesView: a compact list of
+    every running cue with its number, name, phase, optional Audition/Paused
+    tags, a progress bar and per-row pause/resume and stop buttons.
+-->
+<UserControl
+    x:Class="FineQ.Windows.Views.ActiveCuesView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    AutomationProperties.Name="Active Cues"
+    mc:Ignorable="d">
+
+    <Border
+        Width="360"
+        MaxHeight="360"
+        Background="{ThemeResource WindowBackgroundBrush}"
+        BorderBrush="{ThemeResource DividerBrush}"
+        BorderThickness="0,1,0,1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Header: title and running count -->
+            <Border
+                Grid.Row="0"
+                Padding="12,9"
+                BorderBrush="{ThemeResource DividerBrush}"
+                BorderThickness="0,0,0,1">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        Grid.Column="0"
+                        FontSize="14"
+                        FontWeight="SemiBold"
+                        Foreground="{ThemeResource TextPrimaryBrush}"
+                        Text="Active Cues"
+                        VerticalAlignment="Center" />
+                    <TextBlock
+                        Grid.Column="1"
+                        FontSize="12"
+                        Foreground="{ThemeResource TextSecondaryBrush}"
+                        Text="{x:Bind CountLabel, Mode=OneWay}"
+                        VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+
+            <!-- Empty state or scrolling list of running cues -->
+            <Grid Grid.Row="1">
+                <TextBlock
+                    Padding="24"
+                    HorizontalAlignment="Center"
+                    FontSize="12"
+                    Foreground="{ThemeResource TextSecondaryBrush}"
+                    Text="No cues are running."
+                    Visibility="{x:Bind EmptyVisibility, Mode=OneWay}" />
+
+                <ScrollViewer
+                    MaxHeight="320"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto"
+                    Visibility="{x:Bind ListVisibility, Mode=OneWay}">
+                    <ItemsControl ItemsSource="{x:Bind Rows, Mode=OneWay}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <Grid Margin="12,8" ColumnSpacing="10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Column="0" Spacing="5">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock
+                                                    MinWidth="28"
+                                                    FontSize="12"
+                                                    Foreground="{ThemeResource TextSecondaryBrush}"
+                                                    Text="{Binding Number}"
+                                                    TextAlignment="Right"
+                                                    VerticalAlignment="Center" />
+                                                <TextBlock
+                                                    MaxWidth="140"
+                                                    FontSize="13"
+                                                    FontWeight="Medium"
+                                                    Foreground="{ThemeResource TextPrimaryBrush}"
+                                                    Text="{Binding Name}"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    VerticalAlignment="Center" />
+                                                <TextBlock
+                                                    FontSize="11"
+                                                    Foreground="{ThemeResource TextSecondaryBrush}"
+                                                    Text="{Binding Phase}"
+                                                    VerticalAlignment="Center" />
+                                                <Border
+                                                    Padding="5,1"
+                                                    VerticalAlignment="Center"
+                                                    Background="{ThemeResource SurfaceBrush}"
+                                                    CornerRadius="8"
+                                                    Visibility="{Binding AuditionVisibility}">
+                                                    <TextBlock
+                                                        FontSize="10"
+                                                        Foreground="{ThemeResource TextPrimaryBrush}"
+                                                        Text="Audition" />
+                                                </Border>
+                                                <Border
+                                                    Padding="5,1"
+                                                    VerticalAlignment="Center"
+                                                    Background="{ThemeResource SurfaceBrush}"
+                                                    CornerRadius="8"
+                                                    Visibility="{Binding PausedVisibility}">
+                                                    <TextBlock
+                                                        FontSize="10"
+                                                        Foreground="{ThemeResource TextPrimaryBrush}"
+                                                        Text="Paused" />
+                                                </Border>
+                                            </StackPanel>
+
+                                            <ProgressBar
+                                                Minimum="0"
+                                                Maximum="100"
+                                                Foreground="{ThemeResource AccentBrush}"
+                                                IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}"
+                                                Value="{Binding ProgressValue, Mode=OneWay}" />
+                                        </StackPanel>
+
+                                        <StackPanel
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            Orientation="Horizontal"
+                                            Spacing="2">
+                                            <Button
+                                                Width="24"
+                                                Height="24"
+                                                MinWidth="0"
+                                                MinHeight="0"
+                                                Padding="0"
+                                                AutomationProperties.Name="{Binding PauseActionName}"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Click="OnPauseResumeClick"
+                                                CornerRadius="4"
+                                                Foreground="{ThemeResource TextPrimaryBrush}"
+                                                ToolTipService.ToolTip="{Binding PauseToolTip}">
+                                                <TextBlock
+                                                    Style="{StaticResource GlyphTextStyle}"
+                                                    Text="{Binding PauseGlyph}" />
+                                            </Button>
+                                            <Button
+                                                Width="24"
+                                                Height="24"
+                                                MinWidth="0"
+                                                MinHeight="0"
+                                                Padding="0"
+                                                AutomationProperties.Name="{Binding StopActionName}"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Click="OnStopClick"
+                                                CornerRadius="4"
+                                                Foreground="{ThemeResource ErrorBrush}"
+                                                ToolTipService.ToolTip="Stop this cue">
+                                                <TextBlock
+                                                    Foreground="{ThemeResource ErrorBrush}"
+                                                    Style="{StaticResource GlyphSmallTextStyle}"
+                                                    Text="&#xE71A;" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                    <Border
+                                        Height="1"
+                                        Margin="12,0,0,0"
+                                        Background="{ThemeResource DividerBrush}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>

@@ -212,7 +212,8 @@ struct StoredReport {
 /// The store never performs network I/O, so an uncaught exception can always leave a file
 /// behind regardless of consent state. All payloads are built by `ReportFactory`, which is
 /// the only place allowed to add fields.
-final class ReportStore {
+// Immutable directory path; mutable state and disk access are guarded by `lock`.
+final class ReportStore: @unchecked Sendable {
     static let shared = ReportStore()
 
     static let reportsDirectoryName = "crashes"
@@ -1107,6 +1108,7 @@ final class CrashReporter: NSObject, ObservableObject {
     private let store = ReportStore.shared
     private let identity = ReportIdentity.shared
     private var heartbeatTimer: Timer?
+    private let heartbeatQueue = DispatchQueue(label: "app.fineq.heartbeat", qos: .utility)
     private var activationTask: Task<Void, Never>?
     private var activationGeneration = 0
     private var started = false
@@ -1403,7 +1405,10 @@ final class CrashReporter: NSObject, ObservableObject {
     }
 
     @objc private func heartbeatTick(_ timer: Timer) {
-        store.touchHeartbeat()
+        let store = self.store
+        heartbeatQueue.async {
+            store.touchHeartbeat()
+        }
     }
 
     @objc private func handleWillTerminate(_ notification: Notification) {

@@ -2,6 +2,7 @@
 
 using System;
 using System.Globalization;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using uniffi.fineq_ffi;
 
@@ -95,6 +96,81 @@ internal sealed class CueRowViewModel : ObservableObject
 
     public bool IsGroup => _cue.IsGroup;
 
+    public Visibility StandbyVisibility => IsStandby ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Running-state glyph: audition, paused, then running.</summary>
+    public string RunGlyph => IsAuditioning
+        ? "\u25C9"   // ◉
+        : IsPaused
+            ? "\u23F8" // ⏸
+            : IsRunning
+                ? "\u25B6" // ▶
+                : string.Empty;
+
+    public Visibility RunVisibility => IsRunning ? Visibility.Visible : Visibility.Collapsed;
+
+    public string RunTooltip => IsAuditioning
+        ? "Auditioning on the audition output"
+        : IsPaused
+            ? "Paused"
+            : IsRunning
+                ? "Running"
+                : string.Empty;
+
+    public Visibility LoadedVisibility => IsLoaded ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility BrokenVisibility => IsBroken ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Segoe MDL2 Assets glyph for the cue kind, matching Icons.xaml.</summary>
+    public string KindGlyph => _cue.Kind switch
+    {
+        KindDto.Audio => "\uE8D6",
+        KindDto.Fade => "\uE9E9",
+        KindDto.Group => "\uE8B7",
+        KindDto.Wait => "\uE916",
+        KindDto.Control => "\uE8AB",
+        KindDto.Network => "\uE968",
+        KindDto.Midi => "\uE90B",
+        KindDto.Memo => "\uE77C",
+        _ => string.Empty,
+    };
+
+    public string GroupModeLabel => _cue.GroupMode switch
+    {
+        GroupModeDto.Timeline => "T",
+        GroupModeDto.StartFirstAndEnter => "E",
+        GroupModeDto.StartFirstAndGoToNext => "G",
+        GroupModeDto.Playlist => "P",
+        GroupModeDto.Random => "R",
+        _ => "T",
+    };
+
+    public string HotkeyLabel => FormatHotkey(_cue.Hotkey);
+
+    public Visibility HotkeyVisibility =>
+        string.IsNullOrEmpty(HotkeyLabel) ? Visibility.Collapsed : Visibility.Visible;
+
+    private static string FormatHotkey(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        return value switch
+        {
+            " " => "Space",
+            "\r" => "Return",
+            "\t" => "Tab",
+            "\u001b" => "Esc",
+            "\uF700" => "\u2191",
+            "\uF701" => "\u2193",
+            "\uF702" => "\u2190",
+            "\uF703" => "\u2192",
+            _ => value.ToUpperInvariant(),
+        };
+    }
+
     public uint Depth => _cue.Depth;
 
     public string KindName => _cue.Kind switch
@@ -144,7 +220,17 @@ internal sealed class CueRowViewModel : ObservableObject
             nameof(IsLoaded),
             nameof(IsGroup),
             nameof(Depth),
-            nameof(KindName));
+            nameof(KindName),
+            nameof(StandbyVisibility),
+            nameof(RunGlyph),
+            nameof(RunVisibility),
+            nameof(RunTooltip),
+            nameof(LoadedVisibility),
+            nameof(BrokenVisibility),
+            nameof(KindGlyph),
+            nameof(GroupModeLabel),
+            nameof(HotkeyLabel),
+            nameof(HotkeyVisibility));
     }
 
     /// <summary>
@@ -161,7 +247,7 @@ internal sealed class CueRowViewModel : ObservableObject
 
         if (playheadChanged)
         {
-            OnPropertyChanged(nameof(IsStandby));
+            OnPropertyChanged(nameof(IsStandby), nameof(StandbyVisibility));
         }
 
         if (runningChanged)
@@ -169,7 +255,10 @@ internal sealed class CueRowViewModel : ObservableObject
             OnPropertyChanged(
                 nameof(IsRunning),
                 nameof(IsPaused),
-                nameof(IsAuditioning));
+                nameof(IsAuditioning),
+                nameof(RunGlyph),
+                nameof(RunVisibility),
+                nameof(RunTooltip));
         }
 
         if (playheadChanged || runningChanged)

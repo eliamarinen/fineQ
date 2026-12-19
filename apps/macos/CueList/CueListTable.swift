@@ -34,8 +34,64 @@ struct CueListTable: View {
     var fontSize: CGFloat
     @FocusState.Binding var tableFocused: Bool
     @State private var dropTargetCueID: String?
+    @State private var emptyDropTargeted = false
 
     var body: some View {
+        Group {
+            if workspace.snapshot.cues.isEmpty {
+                emptyState
+            } else {
+                cueTable
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "music.note.list")
+                .font(.system(size: 28))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+            Text("No cues yet")
+                .font(.headline)
+                .foregroundStyle(.secondary)
+            Text(workspace.showMode
+                 ? "Exit Show Mode to add cues."
+                 : "Use the toolbar above, right-click here, or drop audio files to add cues.")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .contentShape(Rectangle())
+        .overlay {
+            if emptyDropTargeted {
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [6]))
+                    .padding(8)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            emptyDropTargeted = false
+            return workspace.handleDroppedItems(urls, source: .cueList)
+        } isTargeted: { targeted in
+            emptyDropTargeted = targeted
+        }
+        .contextMenu {
+            if !workspace.showMode {
+                emptyContextMenu
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Accepts audio files and fineQ shows.")
+    }
+
+    private var cueTable: some View {
         Table(workspace.snapshot.cues, selection: $selection) {
             TableColumn("") { cue in
                 droppable(cue) { statusCell(cue) }

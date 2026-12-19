@@ -86,6 +86,7 @@ struct CueEditor: View {
     @ObservedObject var workspace: ShowWorkspace
     let cue: CueDto
     var readOnly: Bool = false
+    @Environment(\.openWindow) private var openWindow
     @FocusState private var nameFocused: Bool
     @State private var selectedPage = "Basics"
     @State private var devices: [String: String] = [:]
@@ -171,22 +172,40 @@ struct CueEditor: View {
                     default: "Check target"
                     }
                     Label(message, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.secondary)
-                        .padding(.trailing, 14)
+                        .foregroundStyle(.orange)
+                        .padding(.trailing, 10)
                 }
+                Button {
+                    toggleInspectorWindow { openWindow(id: "inspector") }
+                } label: {
+                    Image(systemName: "arrow.up.forward.square")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Open or close the floating Cue Inspector window")
+                .accessibilityLabel("Toggle floating Cue Inspector")
+                .padding(.trailing, 4)
             }
             .background(.black.opacity(0.06))
             Divider()
             if page != "Basics" {
                 ScrollView {
-                    settings.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                    settings
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .disabled(readOnly)
             } else {
-                HStack(alignment: .top, spacing: 20) {
-                    timing.frame(width: 174)
+                HStack(alignment: .top, spacing: 18) {
+                    timing.frame(width: 196)
+                    Divider()
                     content
-                    options.frame(width: 102, alignment: .trailing)
+                    Divider()
+                    options.frame(width: 132, alignment: .leading)
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 14)
@@ -246,10 +265,10 @@ struct CueEditor: View {
         .overlay(alignment: .trailing) { Divider() }
     }
 
-    private func row<Content: View>(_ label: String, width: CGFloat = 56,
+    private func row<Content: View>(_ label: String, width: CGFloat = 68,
                                     @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: 6) {
-            Text(label + ":").foregroundStyle(.secondary).frame(width: width, alignment: .leading)
+            Text(label + ":").foregroundStyle(.secondary).frame(width: width, alignment: .trailing)
             content().labelsHidden().font(.system(size: 13)).frame(maxWidth: .infinity)
         }
         .frame(height: 22)
@@ -257,7 +276,7 @@ struct CueEditor: View {
 
     private var timing: some View {
         let locked = workspace.sequenceLocked(cue)
-        return VStack(spacing: 14) {
+        return VStack(spacing: 10) {
             row("Number") { TextField("Number", text: field(\.number)) }
             row("Duration") {
                 if cue.kind == .wait || cue.kind == .fade {
@@ -297,8 +316,8 @@ struct CueEditor: View {
     }
 
     private var content: some View {
-        VStack(spacing: 14) {
-            row("Name", width: 56) {
+        VStack(spacing: 10) {
+            row("Name", width: 48) {
                 TextField(cue.kind.icon.title, text: field(\.name))
                     .focused($nameFocused)
                     .accessibilityLabel("Name")
@@ -307,7 +326,7 @@ struct CueEditor: View {
                 targetRow(cue.kind == .network ? "OSC" : "Target")
             }
             HStack(alignment: .top, spacing: 6) {
-                Text("Notes:").foregroundStyle(.secondary).frame(width: 56, alignment: .leading)
+                Text("Notes:").foregroundStyle(.secondary).frame(width: 48, alignment: .trailing)
                 TextEditor(text: field(\.notes))
                     .accessibilityLabel("Notes")
                     .padding(3)
@@ -322,7 +341,7 @@ struct CueEditor: View {
     /// picker stretches across the inspector instead of collapsing to its intrinsic width.
     private func targetRow(_ label: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(label + ":").foregroundStyle(.secondary).frame(width: 56, alignment: .leading)
+            Text(label + ":").foregroundStyle(.secondary).frame(width: 48, alignment: .trailing)
             target
                 .labelsHidden()
                 .font(.system(size: 13))
@@ -389,8 +408,8 @@ struct CueEditor: View {
     }
 
     private var options: some View {
-        VStack(alignment: .trailing, spacing: 13) {
-            HStack {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 6) {
                 Text("Color:").foregroundStyle(.secondary)
                 Menu {
                     Picker("Color", selection: field(\.color)) {
@@ -401,35 +420,57 @@ struct CueEditor: View {
                 } label: {
                     Image(systemName: cue.color == .none ? "circle" : "circle.fill")
                         .foregroundStyle(cue.color.tint)
-                        .font(.system(size: 17))
+                        .font(.system(size: 15))
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .accessibilityLabel("Cue color")
-            }.frame(height: 23)
-            Toggle("Flagged", isOn: field(\.flagged)).frame(height: 23)
-            Toggle("Armed", isOn: field(\.armed)).frame(height: 23)
+            }.frame(height: 22)
+            Toggle("Flagged", isOn: field(\.flagged)).frame(height: 22)
+            Toggle("Armed", isOn: field(\.armed)).frame(height: 22)
             Toggle("Auto-load", isOn: field(\.autoLoad))
-                .frame(height: 23)
+                .frame(height: 22)
                 .help("Load this cue whenever it becomes the standby cue.")
             Toggle("Skip if disarmed", isOn: field(\.skipIfDisarmed))
-                .frame(height: 23)
+                .frame(height: 22)
                 .help("When disarmed, remove this cue from the sequence entirely instead of only muting its action.")
             if let armed = workspace.snapshot.armOverrides[cue.id] {
-                Text(armed ? "Armed by cue" : "Disarmed by cue").foregroundStyle(.secondary)
+                Text(armed ? "Armed by cue" : "Disarmed by cue")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
     }
 
     @ViewBuilder private var settings: some View {
         if page == "Triggers" {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("When starting the action of this cue")
-                    .font(.headline)
-                HStack(alignment: .top, spacing: 10) {
-                    Text("Keyboard trigger:")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 118, alignment: .leading)
+            triggersSettings
+        } else if cue.kind == .network {
+            OscInspector(cue: cue, host: field(\.oscHost), port: field(\.oscPort),
+                         address: field(\.oscAddress), arguments: field(\.arguments))
+        } else if cue.kind == .midi {
+            MidiInspector(destination: field(\.midiDestination), command: field(\.midiCommand),
+                          channel: field(\.channel), first: field(\.byteOne), second: field(\.byteTwo),
+                          number: field(\.mscNumber))
+        } else if cue.kind == .group && page == "Playlist" {
+            playlistSettings
+        } else if cue.kind == .group && (page == "Timeline" || page == "Children") {
+            VStack(alignment: .leading, spacing: 12) {
+                if page == "Timeline" {
+                    GroupTimelineStrip(workspace: workspace, children: groupChildrenList)
+                    Divider()
+                }
+                groupChildren
+            }
+        } else {
+            cueSettings
+        }
+    }
+
+    private var triggersSettings: some View {
+        QLabTwoColumn {
+            VStack(alignment: .leading, spacing: 12) {
+                qlabRow("Hotkey Trigger", width: 102) {
                     TriggerCaptureField(
                         trigger: Binding(
                             get: { cue.hotkey },
@@ -449,92 +490,146 @@ struct CueEditor: View {
                             return nil
                         }
                     )
-                    .frame(width: 240)
+                    .frame(maxWidth: 220)
                 }
-                Text("Starts this cue when the cue list window is key and you are not typing.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Divider()
-                Text("Input (this session)")
-                    .font(.headline)
-                HStack {
-                    Toggle("Listen for OSC on 127.0.0.1:\(workspace.snapshot.oscListenPort)", isOn: Binding(get: {
-                        workspace.oscEnabled
-                    }, set: {
-                        workspace.setOSCEnabled($0)
-                    }))
-                    TextField("OSC trigger address", text: Binding(get: { cue.oscTrigger ?? "" }, set: {
-                        field(\.oscTrigger).wrappedValue = $0.isEmpty ? nil : $0
-                    })).frame(width: 200)
-                }
-                HStack {
-                    Toggle("Enable MIDI input", isOn: Binding(get: { workspace.midiEnabled }, set: {
-                        workspace.midiEnabled = workspace.input.listenMIDI($0)
-                    }))
-                    Toggle("MIDI trigger", isOn: Binding(get: { cue.midiTrigger != nil }, set: {
-                        field(\.midiTrigger).wrappedValue = $0 ? 60 : nil
-                    }))
-                    if let number = cue.midiTrigger {
-                        Picker("Message", selection: field(\.triggerCc)) {
-                            Text("Note On").tag(false)
-                            Text("Control Change").tag(true)
-                        }.labelsHidden().fixedSize()
-                        Stepper("Channel \(cue.triggerChannel)", value: field(\.triggerChannel), in: 1...16)
-                        Stepper("Number \(number)", value: Binding(get: { number }, set: {
-                            field(\.midiTrigger).wrappedValue = $0
-                        }), in: 0...127)
+
+                qlabRow("OSC Trigger", width: 102) {
+                    HStack(spacing: 8) {
+                        Toggle("Listen", isOn: Binding(get: {
+                            workspace.oscEnabled
+                        }, set: {
+                            workspace.setOSCEnabled($0)
+                        }))
+                        .labelsHidden()
+                        .help("Listen for OSC on 127.0.0.1:\(workspace.snapshot.oscListenPort) (this session)")
+                        .accessibilityLabel("Listen for OSC on port \(workspace.snapshot.oscListenPort)")
+                        TextField("/trigger/address", text: Binding(get: { cue.oscTrigger ?? "" }, set: {
+                            field(\.oscTrigger).wrappedValue = $0.isEmpty ? nil : $0
+                        }))
+                        .labelsHidden()
+                        .font(.system(size: 12, design: .monospaced))
+                        .frame(maxWidth: 220)
                     }
                 }
-                Text("OSC and MIDI listeners apply to this session; the port and trigger assignments are saved with the show. Change the port in Settings.")
+
+                qlabRow("MIDI Trigger", width: 102, alignment: .top) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) {
+                            Toggle("Enable trigger", isOn: Binding(get: { cue.midiTrigger != nil }, set: {
+                                field(\.midiTrigger).wrappedValue = $0 ? 60 : nil
+                            }))
+                            .labelsHidden()
+                            .accessibilityLabel("Enable MIDI trigger")
+                            if let number = cue.midiTrigger {
+                                Picker("Message", selection: field(\.triggerCc)) {
+                                    Text("Note On").tag(false)
+                                    Text("Control Change").tag(true)
+                                }
+                                .labelsHidden()
+                                .frame(width: 130)
+                                HStack(spacing: 3) {
+                                    Text("Ch").font(.caption).foregroundStyle(.secondary)
+                                    TextField("Ch", value: field(\.triggerChannel), format: .number)
+                                        .labelsHidden()
+                                        .multilineTextAlignment(.center)
+                                        .monospacedDigit()
+                                        .frame(width: 34)
+                                    Stepper("Channel", value: field(\.triggerChannel), in: 1...16)
+                                        .labelsHidden()
+                                }
+                                HStack(spacing: 3) {
+                                    Text(cue.triggerCc ? "CC" : "Note").font(.caption).foregroundStyle(.secondary)
+                                    TextField("Num", value: Binding(get: { number }, set: {
+                                        field(\.midiTrigger).wrappedValue = $0
+                                    }), format: .number)
+                                        .labelsHidden()
+                                        .multilineTextAlignment(.center)
+                                        .monospacedDigit()
+                                        .frame(width: 38)
+                                    Stepper("Number", value: Binding(get: { number }, set: {
+                                        field(\.midiTrigger).wrappedValue = $0
+                                    }), in: 0...127)
+                                        .labelsHidden()
+                                }
+                            } else {
+                                Text("Off")
+                                    .font(.caption)
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                        Toggle("Listen for MIDI input (this session)", isOn: Binding(get: { workspace.midiEnabled }, set: {
+                            workspace.midiEnabled = workspace.input.listenMIDI($0)
+                        }))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
+                }
+
+                Text("OSC port 127.0.0.1:\(workspace.snapshot.oscListenPort) · Listeners apply to this session; assignments save with the show.")
                     .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .padding(.leading, 110)
+            }
+        } right: {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("When running:")
                     .foregroundStyle(.secondary)
-                Divider()
-                Text("If already running, a second trigger")
-                    .font(.headline)
-                HStack {
+
+                HStack(spacing: 8) {
+                    Text("Second trigger:")
+                        .foregroundStyle(.secondary)
                     Picker("Second trigger", selection: field(\.secondTriggerAction)) {
                         ForEach(secondTriggerChoices, id: \.self) { action in
                             Text(action.title).tag(action)
                         }
-                    }.labelsHidden().fixedSize()
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: 190)
                 }
-                Toggle("Second trigger on release (hotkey or MIDI Note On)",
+
+                Toggle("Second trigger on release (Hotkey, MIDI Note On)",
                        isOn: field(\.secondTriggerOnRelease))
+
                 Text("Applies when a start signal arrives while this cue is already running.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.tertiary)
             }
-        } else if cue.kind == .network {
-            OscInspector(cue: cue, host: field(\.oscHost), port: field(\.oscPort),
-                         address: field(\.oscAddress), arguments: field(\.arguments))
-        } else if cue.kind == .midi {
-            MidiInspector(destination: field(\.midiDestination), command: field(\.midiCommand),
-                          channel: field(\.channel), first: field(\.byteOne), second: field(\.byteTwo),
-                          number: field(\.mscNumber))
-        } else if cue.kind == .group && page == "Playlist" {
+        }
+    }
+
+    private var playlistSettings: some View {
+        QLabTwoColumn {
             VStack(alignment: .leading, spacing: 10) {
                 Toggle("Auto-shuffle on load or start", isOn: field(\.shuffle))
                 Toggle("Loop until stopped", isOn: field(\.loopPlaylist))
                 Toggle("Crossfade between children", isOn: field(\.crossfade))
                 if cue.crossfade {
-                    HStack {
-                        Text("Crossfade time")
-                        TimeField(label: "Crossfade", seconds: field(\.crossfadeSecs)).frame(width: 110)
+                    qlabRow("Crossfade", width: 76) {
+                        TimeField(label: "Crossfade", seconds: field(\.crossfadeSecs))
+                            .frame(width: 110)
                     }
-                    Picker("Fade out curve", selection: field(\.crossfadeFadeOutCurve)) {
-                        ForEach([CurveDto.linear, .equalPower, .logarithmic, .sCurve], id: \.self) { curve in
-                            Text(curve.title).tag(curve)
+                    qlabRow("Fade out", width: 76) {
+                        Picker("Fade out curve", selection: field(\.crossfadeFadeOutCurve)) {
+                            ForEach([CurveDto.linear, .equalPower, .logarithmic, .sCurve], id: \.self) { curve in
+                                Text(curve.title).tag(curve)
+                            }
                         }
-                    }.frame(width: 250)
-                    Picker("Fade in curve", selection: field(\.crossfadeFadeInCurve)) {
-                        ForEach([CurveDto.linear, .equalPower, .logarithmic, .sCurve], id: \.self) { curve in
-                            Text(curve.title).tag(curve)
+                        .labelsHidden()
+                        .frame(maxWidth: 180)
+                    }
+                    qlabRow("Fade in", width: 76) {
+                        Picker("Fade in curve", selection: field(\.crossfadeFadeInCurve)) {
+                            ForEach([CurveDto.linear, .equalPower, .logarithmic, .sCurve], id: \.self) { curve in
+                                Text(curve.title).tag(curve)
+                            }
                         }
-                    }.frame(width: 250)
+                        .labelsHidden()
+                        .frame(maxWidth: 180)
+                    }
                     if crossfadeIssues.isEmpty {
                         Text("Every known child is at least as long as the crossfade.")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.tertiary)
                     } else {
                         VStack(alignment: .leading, spacing: 3) {
                             Label("The crossfade is longer than some children.", systemImage: "exclamationmark.triangle")
@@ -548,29 +643,17 @@ struct CueEditor: View {
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel("Crossfade warning")
                     }
-                    Text("Crossfade starts the incoming child early and fades the outgoing child out over the crossfade time. Both voices stay audible during the overlap.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Divider()
-                groupPlaylistOrder
-                Divider()
                 Button("Reset to QLab defaults") { resetPlaylistSettings() }
                     .help("Shuffle off, loop off, crossfade off, 3 s S-curves")
+                    .padding(.top, 4)
+            }
+        } right: {
+            VStack(alignment: .leading, spacing: 10) {
+                groupPlaylistOrder
                 Divider()
                 groupChildren
             }
-        } else if cue.kind == .group && (page == "Timeline" || page == "Children") {
-            VStack(alignment: .leading, spacing: 12) {
-                if page == "Timeline" {
-                    GroupTimelineStrip(workspace: workspace, children: groupChildrenList)
-                    Divider()
-                }
-                groupChildren
-            }
-        } else {
-            cueSettings
         }
     }
 
@@ -759,40 +842,64 @@ struct CueEditor: View {
         cue.levelMatrix.reduce(0) { $0 + $1.count }
     }
 
+    @ViewBuilder
     private var cueSettings: some View {
-        Form {
-            switch cue.kind {
-            case .audio where page == "I/O":
-                Picker("Audio output patch", selection: field(\.audioPatchId)) {
-                    Text("No patch").tag(String?.none)
-                    if let id = cue.audioPatchId,
-                       !workspace.snapshot.audioPatches.contains(where: { $0.id == id }) {
-                        Text("Missing patch").tag(Optional(id))
+        switch cue.kind {
+        case .audio where page == "I/O":
+            QLabTwoColumn {
+                VStack(alignment: .leading, spacing: 10) {
+                    qlabRow("Audio Patch", width: 92) {
+                        Picker("Audio output patch", selection: field(\.audioPatchId)) {
+                            Text("No patch").tag(String?.none)
+                            if let id = cue.audioPatchId,
+                               !workspace.snapshot.audioPatches.contains(where: { $0.id == id }) {
+                                Text("Missing patch").tag(Optional(id))
+                            }
+                            ForEach(workspace.snapshot.audioPatches, id: \.id) { patch in
+                                Text("\(patch.name) · \(patch.channels) out").tag(Optional(patch.id))
+                            }
+                        }
+                        .labelsHidden()
                     }
-                    ForEach(workspace.snapshot.audioPatches, id: \.id) { patch in
-                        Text("\(patch.name) · \(patch.channels) out").tag(Optional(patch.id))
+                    if let patch = workspace.snapshot.audioPatches.first(where: { $0.id == cue.audioPatchId }) {
+                        Text("\(patch.deviceName ?? "System default output") · Routing: \(patch.channelRouting.map(String.init).joined(separator: ", "))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 100)
                     }
+                    qlabRow("Device Override", width: 92) {
+                        Picker("Output device override", selection: field(\.deviceUid)) {
+                            Text("Use patch / system default").tag(String?.none)
+                            if let uid = cue.deviceUid, devices[uid] == nil {
+                                Text("Offline").tag(Optional(uid))
+                            }
+                            ForEach(devices.keys.sorted(), id: \.self) { uid in
+                                Text(devices[uid] ?? uid).tag(Optional(uid))
+                            }
+                        }
+                        .labelsHidden()
+                    }
+                    .onAppear { devices = ShowOutput.audioDevices() }
                 }
-                if let patch = workspace.snapshot.audioPatches.first(where: { $0.id == cue.audioPatchId }) {
-                    Text(patch.deviceName ?? "System default output")
+            } right: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Output devices")
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
-                    Text("Routing: " + patch.channelRouting.map(String.init).joined(separator: ", "))
-                        .foregroundStyle(.secondary)
-                }
-                Picker("Output device override", selection: field(\.deviceUid)) {
-                    Text("Use patch / system default").tag(String?.none)
-                    if let uid = cue.deviceUid, devices[uid] == nil {
-                        Text("Offline").tag(Optional(uid))
+                    Text("Overrides the patch device for this cue only. Refresh after connecting audio hardware.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                    Button {
+                        devices = ShowOutput.audioDevices()
+                        workspace.refreshDevices()
+                    } label: {
+                        Label("Refresh Devices", systemImage: "arrow.clockwise")
                     }
-                    ForEach(devices.keys.sorted(), id: \.self) { uid in
-                        Text(devices[uid] ?? uid).tag(Optional(uid))
-                    }
-                }.onAppear { devices = ShowOutput.audioDevices() }
-                Button("Refresh Devices") {
-                    devices = ShowOutput.audioDevices()
-                    workspace.refreshDevices()
                 }
-            case .audio where page == "Time & Loops":
+            }
+
+        case .audio where page == "Time & Loops":
+            VStack(alignment: .leading, spacing: 12) {
                 AudioWaveform(
                     url: cue.filePath.map { URL(fileURLWithPath: NSString(string: $0).expandingTildeInPath) },
                     start: field(\.startSecs),
@@ -801,178 +908,374 @@ struct CueEditor: View {
                         set: { field(\.endSecs).wrappedValue = $0 > 0 ? $0 : nil }
                     )
                 )
-                LabeledContent("Start") { TimeField(label: "Start", seconds: field(\.startSecs)) }
-                HStack {
-                    Toggle("End", isOn: Binding(get: { cue.endSecs != nil }, set: {
-                        field(\.endSecs).wrappedValue = $0 ? cue.startSecs + 1 : nil
-                    }))
-                    if let end = cue.endSecs {
-                        TimeField(label: "End", seconds: Binding(get: { end }, set: { field(\.endSecs).wrappedValue = $0 }))
-                    } else { Text("End of file").foregroundStyle(.secondary) }
-                }
-                Text("Drag the waveform handles to trim; the end handle writes an explicit end time.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Toggle("Loop until stopped", isOn: field(\.looping))
-                Stepper("Play count: \(Int(cue.repeats) + 1)", value: field(\.repeats), in: 0...998)
-                    .disabled(cue.looping)
-                Slider(value: field(\.rate), in: 0.5...2, step: 0.05) { Text("Rate \(cue.rate, specifier: "%.2f")×") }
-                Text("AVAudioPlayer supports 0.5×–2.0× playback rates.").foregroundStyle(.secondary)
-                Toggle("Preserve pitch", isOn: field(\.preservePitch))
-                Toggle("Integrated fade", isOn: field(\.integratedFade))
-                if cue.integratedFade {
-                    Picker("Integrated fade curve", selection: field(\.integratedFadeCurve)) {
-                        ForEach([CurveDto.linear, .equalPower, .logarithmic, .sCurve], id: \.self) { curve in
-                            Text(curve.title).tag(curve)
+                QLabTwoColumn {
+                    VStack(alignment: .leading, spacing: 9) {
+                        qlabRow("Start", width: 64) {
+                            TimeField(label: "Start", seconds: field(\.startSecs))
+                                .frame(width: 110)
+                        }
+                        qlabRow("End", width: 64) {
+                            HStack(spacing: 8) {
+                                Toggle("End", isOn: Binding(get: { cue.endSecs != nil }, set: {
+                                    field(\.endSecs).wrappedValue = $0 ? cue.startSecs + 1 : nil
+                                }))
+                                .labelsHidden()
+                                .accessibilityLabel("Explicit end time")
+                                if let end = cue.endSecs {
+                                    TimeField(label: "End", seconds: Binding(get: { end }, set: { field(\.endSecs).wrappedValue = $0 }))
+                                        .frame(width: 110)
+                                } else {
+                                    Text("End of file")
+                                        .font(.caption)
+                                        .foregroundStyle(.tertiary)
+                                }
+                            }
+                        }
+                        qlabRow("Loops", width: 64, alignment: .top) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Toggle("Infinite loop", isOn: field(\.looping))
+                                HStack(spacing: 4) {
+                                    Text("Play count:").font(.caption).foregroundStyle(.secondary)
+                                    Text("\(Int(cue.repeats) + 1)")
+                                        .monospacedDigit()
+                                        .frame(minWidth: 24, alignment: .trailing)
+                                    Stepper("Play count", value: field(\.repeats), in: 0...998)
+                                        .labelsHidden()
+                                }
+                                .disabled(cue.looping)
+                            }
+                        }
+                        Button("Reset timing") {
+                            field(\.startSecs).wrappedValue = 0
+                            field(\.endSecs).wrappedValue = nil
+                            field(\.rate).wrappedValue = 1
+                            field(\.repeats).wrappedValue = 0
+                            field(\.looping).wrappedValue = false
+                        }
+                        .padding(.leading, 72)
+                    }
+                } right: {
+                    VStack(alignment: .leading, spacing: 9) {
+                        qlabRow("Rate", width: 64) {
+                            HStack(spacing: 8) {
+                                Slider(value: field(\.rate), in: 0.5...2, step: 0.05)
+                                Text("\(cue.rate, specifier: "%.2f")×")
+                                    .monospacedDigit()
+                                    .frame(width: 42, alignment: .trailing)
+                            }
+                        }
+                        Toggle("Preserve pitch", isOn: field(\.preservePitch))
+                            .padding(.leading, 72)
+                        Toggle("Integrated fade", isOn: field(\.integratedFade))
+                            .padding(.leading, 72)
+                        if cue.integratedFade {
+                            qlabRow("Curve", width: 64) {
+                                Picker("Integrated fade curve", selection: field(\.integratedFadeCurve)) {
+                                    ForEach([CurveDto.linear, .equalPower, .logarithmic, .sCurve], id: \.self) { curve in
+                                        Text(curve.title).tag(curve)
+                                    }
+                                }
+                                .labelsHidden()
+                                .frame(maxWidth: 160)
+                            }
+                            Toggle("Lock fade to start/end", isOn: field(\.integratedFadeLocked))
+                                .padding(.leading, 72)
+                            Text("Envelope points not editable yet; settings save with the cue.")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                                .padding(.leading, 72)
                         }
                     }
-                    Toggle("Lock fade to start/end", isOn: field(\.integratedFadeLocked))
-                    Text("Envelope points are not editable yet; these settings are saved with the cue.")
-                        .foregroundStyle(.secondary)
                 }
-                Button("Reset timing") {
-                    field(\.startSecs).wrappedValue = 0
-                    field(\.endSecs).wrappedValue = nil
-                    field(\.rate).wrappedValue = 1
-                    field(\.repeats).wrappedValue = 0
-                    field(\.looping).wrappedValue = false
+            }
+
+        case .audio:
+            QLabTwoColumn {
+                VStack(alignment: .leading, spacing: 10) {
+                    qlabRow("Master", width: 54) {
+                        HStack(spacing: 8) {
+                            Slider(value: field(\.masterDb), in: -60...0)
+                            Text("\(cue.masterDb, specifier: "%.1f") dB")
+                                .monospacedDigit()
+                                .frame(width: 56, alignment: .trailing)
+                        }
+                    }
+                    qlabRow("Pan", width: 54) {
+                        HStack(spacing: 8) {
+                            Text("L").font(.caption2).foregroundStyle(.secondary)
+                            Slider(value: field(\.pan), in: -1...1)
+                            Text("R").font(.caption2).foregroundStyle(.secondary)
+                            Button("Center") { field(\.pan).wrappedValue = 0 }
+                        }
+                    }
+                    Divider()
+                    HStack {
+                        Text("Output meters")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(workspace.snapshot.outputLevels.isEmpty ? "Silent" : "Live")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                    if workspace.snapshot.outputLevels.isEmpty {
+                        Text("Peak meters appear while audio plays.")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    } else {
+                        ForEach(Array(workspace.snapshot.outputLevels.enumerated()), id: \.offset) { index, level in
+                            HStack(spacing: 6) {
+                                Text("Out \(index + 1)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 38, alignment: .leading)
+                                GeometryReader { geometry in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(.quaternary)
+                                        Capsule()
+                                            .fill(level >= 0.99 ? Color.red : Color.accentColor)
+                                            .frame(width: geometry.size.width * CGFloat(min(max(level, 0), 1)))
+                                    }
+                                }
+                                .frame(height: 5)
+                                Text(level.formatted(.number.precision(.fractionLength(0...2))))
+                                    .font(.caption2)
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 34, alignment: .trailing)
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Output \(index + 1) meter")
+                            .accessibilityValue(level.formatted(.percent.precision(.fractionLength(0))))
+                        }
+                    }
                 }
-            case .audio:
-                Slider(value: field(\.masterDb), in: -60...0) { Text("Level") }
-                    .frame(width: 280)
-                Text("\(cue.masterDb, specifier: "%.1f") dB").monospacedDigit()
-                Slider(value: field(\.pan), in: -1...1) { Text("Pan") } minimumValueLabel: { Text("L") } maximumValueLabel: { Text("R") }
-                Button("Center") { field(\.pan).wrappedValue = 0 }
-                Divider()
-                HStack {
-                    Text("Level matrix (dB)").foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\(activeRouteCount) of \(totalRouteCount) routes active")
+            } right: {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Text("Level matrix (dB)")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Text("\(activeRouteCount)/\(totalRouteCount)")
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(.tertiary)
+                            .accessibilityLabel("Active routes")
+                            .accessibilityValue("\(activeRouteCount) of \(totalRouteCount) routes above minus 60 decibels")
+                        Spacer()
+                        Button("All silent") { setMatrix(silentMatrix()) }
+                        Button("Diagonal") { setMatrix(diagonalMatrix()) }
+                    }
+                    if cue.levelMatrix.isEmpty {
+                        Text("No patch channels; using master level.")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    } else {
+                        ScrollView(.horizontal) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 6) {
+                                    Text("").frame(width: 36)
+                                    ForEach(0..<levelColumnCount, id: \.self) { column in
+                                        Text("Out \(column + 1)")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                            .frame(width: 54)
+                                    }
+                                }
+                                .accessibilityHidden(true)
+                                ForEach(Array(cue.levelMatrix.enumerated()), id: \.offset) { row, gains in
+                                    HStack(spacing: 6) {
+                                        Text("In \(row + 1)")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .frame(width: 36, alignment: .trailing)
+                                        ForEach(Array(gains.enumerated()), id: \.offset) { column, gain in
+                                            TextField("dB", value: matrixCell(row, column), format: .number.precision(.fractionLength(0...1)))
+                                                .labelsHidden()
+                                                .multilineTextAlignment(.center)
+                                                .monospacedDigit()
+                                                .frame(width: 54)
+                                                .help("Input \(row + 1) → output \(column + 1)")
+                                                .accessibilityLabel("Input \(row + 1) to output \(column + 1)")
+                                                .accessibilityValue("\(gain.formatted(.number.precision(.fractionLength(0...1)))) decibels")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+        case .fade where page == "Levels":
+            QLabTwoColumn {
+                VStack(alignment: .leading, spacing: 10) {
+                    qlabRow("Target", width: 64) {
+                        HStack(spacing: 8) {
+                            Slider(value: field(\.fadeToDb), in: -60...(cue.relative ? 60 : 0))
+                            Text("\(cue.fadeToDb, specifier: "%.1f") dB")
+                                .monospacedDigit()
+                                .frame(width: 58, alignment: .trailing)
+                        }
+                    }
+                    Toggle("Relative to current level", isOn: field(\.relative))
+                        .padding(.leading, 72)
+                }
+            } right: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle("Stop target when done", isOn: field(\.stopTargetWhenDone))
+                    Text("Relative fades offset the target's level at the moment the fade starts.")
                         .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("Active routes")
-                        .accessibilityValue("\(activeRouteCount) of \(totalRouteCount) routes above minus 60 decibels")
+                        .foregroundStyle(.tertiary)
                 }
-                HStack {
-                    Spacer()
-                    Button("All silent") { setMatrix(silentMatrix()) }
-                    Button("Reset diagonal") { setMatrix(diagonalMatrix()) }
-                }
-                if !cue.levelMatrix.isEmpty {
-                    HStack(spacing: 6) {
-                        Text("Output").font(.caption2).foregroundStyle(.secondary)
-                            .frame(width: 40, alignment: .leading)
-                        ForEach(0..<levelColumnCount, id: \.self) { column in
-                            Text("Out \(column + 1)")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .frame(width: 58)
-                        }
+            }
+
+        case .fade:
+            QLabTwoColumn {
+                VStack(alignment: .leading, spacing: 10) {
+                    qlabRow("Duration", width: 64) {
+                        TimeField(label: "Duration", seconds: field(\.durationSecs))
+                            .frame(width: 110)
                     }
-                    .accessibilityHidden(true)
-                }
-                ForEach(Array(cue.levelMatrix.enumerated()), id: \.offset) { row, gains in
-                    HStack(spacing: 6) {
-                        Text("In \(row + 1)").foregroundStyle(.secondary).frame(width: 40, alignment: .leading)
-                        ForEach(Array(gains.enumerated()), id: \.offset) { column, gain in
-                            TextField("dB", value: matrixCell(row, column), format: .number.precision(.fractionLength(0...1)))
-                                .frame(width: 58)
-                                .help("Input \(row + 1) → output \(column + 1)")
-                                .accessibilityLabel("Input \(row + 1) to output \(column + 1)")
-                                .accessibilityValue("\(gain.formatted(.number.precision(.fractionLength(0...1)))) decibels")
+                    qlabRow("Curve", width: 64) {
+                        Picker("Curve", selection: field(\.curve)) {
+                            Text("Linear").tag(CurveDto.linear)
+                            Text("Equal power").tag(CurveDto.equalPower)
+                            Text("Logarithmic").tag(CurveDto.logarithmic)
+                            Text("S-curve").tag(CurveDto.sCurve)
                         }
+                        .labelsHidden()
+                        .frame(maxWidth: 180)
+                    }
+                    Toggle("Stop target when done", isOn: field(\.stopTargetWhenDone))
+                        .padding(.leading, 72)
+                }
+            } right: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Curve preview")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    FadeCurvePreview(curve: cue.curve)
+                        .frame(maxWidth: 260, minHeight: 88, maxHeight: 100)
+                }
+            }
+
+        case .control:
+            QLabTwoColumn {
+                VStack(alignment: .leading, spacing: 10) {
+                    qlabRow("Action", width: 64) {
+                        Picker("Action", selection: field(\.controlAction)) {
+                            Text("Start").tag(ControlActionDto.start)
+                            Text("Stop").tag(ControlActionDto.stop)
+                            Text("Pause").tag(ControlActionDto.pause)
+                            Text("Load").tag(ControlActionDto.load)
+                            Text("Reset").tag(ControlActionDto.reset)
+                            Text("Go To").tag(ControlActionDto.goTo)
+                            Text("Arm").tag(ControlActionDto.arm)
+                            Text("Disarm").tag(ControlActionDto.disarm)
+                            Text("Devamp").tag(ControlActionDto.devamp)
+                            Text("Target").tag(ControlActionDto.target)
+                        }
+                        .labelsHidden()
+                        .frame(maxWidth: 180)
                     }
                 }
-                if cue.levelMatrix.isEmpty {
-                    Text("No patch channels; using the cue's master level.").foregroundStyle(.secondary)
+            } right: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if cue.controlAction == .load {
+                        qlabRow("Load to", width: 72) {
+                            TimeField(label: "Load time", seconds: field(\.loadTime))
+                                .frame(width: 110)
+                        }
+                    } else if cue.controlAction == .target {
+                        qlabRow("Assign #", width: 72) {
+                            TextField("Cue number", text: field(\.assignedNumber))
+                                .labelsHidden()
+                                .frame(maxWidth: 140)
+                        }
+                    } else {
+                        Text("Operates on the cue chosen in Basics → Target.")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
                 }
-                Divider()
-                HStack {
-                    Text("Output meters").foregroundStyle(.secondary)
-                    Spacer()
-                    Text(workspace.snapshot.outputLevels.isEmpty ? "Silent" : "Live")
-                        .font(.caption)
+            }
+
+        case .group:
+            QLabTwoColumn {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Expansion mode")
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
+                    GroupModeGrid(mode: field(\.groupMode))
                 }
-                if workspace.snapshot.outputLevels.isEmpty {
-                    Text("Peak meters appear while audio plays. Levels are measured after the cue's level and pan; silence clears the meters.")
+            } right: {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("How children run")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text(groupChildrenHelp)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    ForEach(Array(workspace.snapshot.outputLevels.enumerated()), id: \.offset) { index, level in
-                        HStack(spacing: 6) {
-                            Text("Out \(index + 1)")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .frame(width: 44, alignment: .leading)
-                            GeometryReader { geometry in
-                                ZStack(alignment: .leading) {
-                                    Capsule().fill(.quaternary)
-                                    Capsule()
-                                        .fill(level >= 0.99 ? Color.red : Color.accentColor)
-                                        .frame(width: geometry.size.width * CGFloat(min(max(level, 0), 1)))
-                                }
-                            }
-                            .frame(height: 5)
-                            Text(level.formatted(.number.precision(.fractionLength(0...2))))
-                                .font(.caption2)
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
-                                .frame(width: 34, alignment: .trailing)
-                        }
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Output \(index + 1) meter")
-                        .accessibilityValue(level.formatted(.percent.precision(.fractionLength(0))))
-                    }
-                    Text("Post-mix peak from the audio engine. Meters clear when nothing is playing.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
-            case .fade where page == "Levels":
-                Toggle("Relative to current level", isOn: field(\.relative))
-                Slider(value: field(\.fadeToDb), in: -60...(cue.relative ? 60 : 0)) { Text("Level") }
-                Text("\(cue.fadeToDb, specifier: "%.1f") dB").monospacedDigit()
-                Toggle("Stop target when done", isOn: field(\.stopTargetWhenDone))
-            case .fade:
-                LabeledContent("Duration") { TimeField(label: "Duration", seconds: field(\.durationSecs)) }
-                Picker("Curve", selection: field(\.curve)) {
-                    Text("Linear").tag(CurveDto.linear)
-                    Text("Equal power").tag(CurveDto.equalPower)
-                    Text("Logarithmic").tag(CurveDto.logarithmic)
-                    Text("S-curve").tag(CurveDto.sCurve)
-                }
-                Toggle("Stop target when done", isOn: field(\.stopTargetWhenDone))
-            case .control:
-                Picker("Action", selection: field(\.controlAction)) {
-                    Text("Start").tag(ControlActionDto.start)
-                    Text("Stop").tag(ControlActionDto.stop)
-                    Text("Pause").tag(ControlActionDto.pause)
-                    Text("Load").tag(ControlActionDto.load)
-                    Text("Reset").tag(ControlActionDto.reset)
-                    Text("Go To").tag(ControlActionDto.goTo)
-                    Text("Arm").tag(ControlActionDto.arm)
-                    Text("Disarm").tag(ControlActionDto.disarm)
-                    Text("Devamp").tag(ControlActionDto.devamp)
-                    Text("Target").tag(ControlActionDto.target)
-                }
-                if cue.controlAction == .load {
-                    LabeledContent("Load audio to time") { TimeField(label: "Load time", seconds: field(\.loadTime)) }
-                } else if cue.controlAction == .target {
-                    TextField("Assign cue number", text: field(\.assignedNumber))
-                }
-            case .group:
-                Text("Expansion mode")
-                    .font(.headline)
-                GroupModeGrid(mode: field(\.groupMode))
-                Text("Timeline starts every child together; Start First variants start one child and move the playhead; Playlist plays children in order; Random starts each armed child once before repeating.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            default: EmptyView()
             }
-        }.frame(maxWidth: 380)
+
+        default:
+            EmptyView()
+        }
+    }
+}
+
+private struct FadeCurvePreview: View {
+    let curve: CurveDto
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let pad: CGFloat = 10
+            let innerW = max(1, w - pad * 2)
+            let innerH = max(1, h - pad * 2)
+
+            ZStack {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color.primary.opacity(0.05))
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
+
+                Path { path in
+                    path.move(to: CGPoint(x: pad, y: pad + innerH / 2))
+                    path.addLine(to: CGPoint(x: w - pad, y: pad + innerH / 2))
+                }
+                .stroke(Color.primary.opacity(0.08), style: StrokeStyle(lineWidth: 1, dash: [3]))
+
+                Path { path in
+                    let steps = 48
+                    for i in 0...steps {
+                        let t = Double(i) / Double(steps)
+                        let yNorm = evaluate(t)
+                        let pt = CGPoint(x: pad + CGFloat(t) * innerW, y: pad + (1 - CGFloat(yNorm)) * innerH)
+                        if i == 0 {
+                            path.move(to: pt)
+                        } else {
+                            path.addLine(to: pt)
+                        }
+                    }
+                }
+                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func evaluate(_ t: Double) -> Double {
+        switch curve {
+        case .linear: t
+        case .equalPower: sin(t * .pi / 2)
+        case .logarithmic: log10(1 + 9 * t)
+        case .sCurve: 0.5 - 0.5 * cos(t * .pi)
+        }
     }
 }
 

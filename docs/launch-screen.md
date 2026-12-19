@@ -50,8 +50,8 @@ handoff closure in `ShowWorkspace.swift`:
 restored cue-list scene cannot flip `workspace.showsWelcome` during startup.
 
 The launch screen reads `icon.png` from the app bundle. `apps/macos/build.sh` copies the
-asset catalog source image into `Contents/Resources/icon.png` after `actool` runs. The asset
-catalog still supplies the Dock and Finder icon.
+transparent source image into `Contents/Resources/icon.png`, and copies `apps/macos/fineq.icns`
+into `Contents/Resources/fineq.icns` for the Dock and Finder icon.
 
 ## Build and verify
 

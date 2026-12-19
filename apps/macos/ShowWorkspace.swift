@@ -1067,14 +1067,10 @@ final class FineQAppDelegate: NSObject, NSApplicationDelegate {
 
         // A restored cue-list window must stay out of the way until the operator opens a
         // show. The Welcome window is reused when it already exists.
-        for window in NSApp.windows where window.identifier?.rawValue == "cue-list" {
+        for window in NSApp.windows where window.isCueListWindow {
             window.orderOut(nil)
         }
-        if let welcome = NSApp.windows.first(where: {
-            $0.identifier?.rawValue == "welcome" || $0.title == "Welcome to fineQ"
-        }) {
-            welcome.makeKeyAndOrderFront(nil)
-        }
+        NSApp.windows.first(where: \.isWelcomeWindow)?.makeKeyAndOrderFront(nil)
         // If the Welcome scene was not restored, the live cue-list scene opens it.
         NotificationCenter.default.post(name: .fineQLaunchScreenFinished, object: nil)
     }
@@ -1082,6 +1078,27 @@ final class FineQAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // The main menu is usually installed after `applicationWillFinishLaunching`.
         LaunchScreenController.shared.suppressMainMenu()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleRevealMainWindow(_:)),
+            name: .fineQRevealMainWindow,
+            object: nil
+        )
+    }
+
+    @objc private func handleRevealMainWindow(_ notification: Notification) {
+        guard !LaunchScreenController.shared.isActive else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !LaunchScreenController.shared.isActive else { return }
+            NSApp.unhide(nil)
+            let predicate: (NSWindow) -> Bool = (self.workspace?.showsWelcome ?? true)
+                ? { $0.isWelcomeWindow }
+                : { $0.isCueListWindow }
+            if let window = NSApp.windows.first(where: predicate) {
+                window.revealAndFocus()
+                NSApp.activate(ignoringOtherApps: true)
+            }
+        }
     }
 
     /// macOS can order the Welcome scene back on screen when an "Open With" event arrives,
@@ -1094,8 +1111,7 @@ final class FineQAppDelegate: NSObject, NSApplicationDelegate {
     private func closeWelcomeIfShowIsActive() {
         guard let workspace, !workspace.showsWelcome else { return }
         DispatchQueue.main.async {
-            for window in NSApp.windows
-            where window.identifier?.rawValue == "welcome" || window.title == "Welcome to fineQ" {
+            for window in NSApp.windows where window.isWelcomeWindow {
                 window.close()
             }
         }
@@ -1133,17 +1149,11 @@ final class FineQAppDelegate: NSObject, NSApplicationDelegate {
             return false
         }
         guard let workspace else { return true }
-        if workspace.showsWelcome {
-            if let welcome = sender.windows.first(where: { $0.identifier?.rawValue == "welcome" }) {
-                welcome.makeKeyAndOrderFront(nil)
-                return false
-            }
-            return true
-        }
-        if let cueList = sender.windows.first(where: {
-            $0.identifier?.rawValue == "cue-list" || $0.title.contains("Main Cue List")
-        }) {
-            cueList.makeKeyAndOrderFront(nil)
+        let predicate: (NSWindow) -> Bool = workspace.showsWelcome
+            ? { $0.isWelcomeWindow }
+            : { $0.isCueListWindow }
+        if let window = sender.windows.first(where: predicate) {
+            window.revealAndFocus()
             return false
         }
         return true
@@ -1162,5 +1172,20 @@ final class FineQAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         workspace?.hardStopAudio()
+    }
+}
+
+extension NSWindow {
+    var isWelcomeWindow: Bool {
+        identifier?.rawValue.hasPrefix("welcome") == true || title == "Welcome to fineQ"
+    }
+
+    var isCueListWindow: Bool {
+        identifier?.rawValue.hasPrefix("cue-list") == true || title.contains("Main Cue List")
+    }
+
+    func revealAndFocus() {
+        if isMiniaturized { deminiaturize(nil) }
+        makeKeyAndOrderFront(nil)
     }
 }

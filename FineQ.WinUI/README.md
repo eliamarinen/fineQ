@@ -21,7 +21,7 @@ that reference.
 | `App.xaml`, `App.xaml.cs` | WinUI `Application`, static `Window` / `DispatcherQueue` / `WindowHandle` accessors |
 | `MainWindow.xaml`, `MainWindow.xaml.cs` | Window, title bar, icon and root `Frame` |
 | `MainPage.xaml`, `MainPage.xaml.cs` | Page hosted by the root `Frame` |
-| `Views/` | WinUI views as they are ported (inspector, launch screen, report consent) |
+| `Views/` | WinUI views as they are ported (transport, cue toolbox, cue list, editor, inspector, settings, dialogs, launch screen) |
 | `ViewModels/` | WinUI view models (`CommunityToolkit.Mvvm`), ported from the reference |
 | `Services/` | WinUI-specific services: dispatcher, dialogs, pickers, clipboard, keyboard chords |
 | `Assets/` | App icon, tile and splash images |

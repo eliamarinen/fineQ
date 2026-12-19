@@ -64,14 +64,14 @@
             BorderThickness="0,0,0,1">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="38" />
-                    <ColumnDefinition Width="72" />
-                    <ColumnDefinition Width="*" MinWidth="180" />
-                    <ColumnDefinition Width="170" />
-                    <ColumnDefinition Width="80" />
-                    <ColumnDefinition Width="80" />
-                    <ColumnDefinition Width="68" />
-                    <ColumnDefinition Width="80" />
+                    <ColumnDefinition Width="44" />
+                    <ColumnDefinition Width="52" />
+                    <ColumnDefinition Width="*" MinWidth="150" />
+                    <ColumnDefinition Width="126" MinWidth="92" />
+                    <ColumnDefinition Width="64" />
+                    <ColumnDefinition Width="64" />
+                    <ColumnDefinition Width="58" />
+                    <ColumnDefinition Width="64" />
                 </Grid.ColumnDefinitions>
 
                 <TextBlock
@@ -142,26 +142,60 @@
                 <DataTemplate>
                     <Grid Height="26">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="38" />
-                            <ColumnDefinition Width="72" />
-                            <ColumnDefinition Width="*" MinWidth="180" />
-                            <ColumnDefinition Width="170" />
-                            <ColumnDefinition Width="80" />
-                            <ColumnDefinition Width="80" />
-                            <ColumnDefinition Width="68" />
-                            <ColumnDefinition Width="80" />
+                            <ColumnDefinition Width="44" />
+                            <ColumnDefinition Width="52" />
+                            <ColumnDefinition Width="*" MinWidth="150" />
+                            <ColumnDefinition Width="126" MinWidth="92" />
+                            <ColumnDefinition Width="64" />
+                            <ColumnDefinition Width="64" />
+                            <ColumnDefinition Width="58" />
+                            <ColumnDefinition Width="64" />
                         </Grid.ColumnDefinitions>
 
-                        <!-- Status glyph: standby, running, paused or broken. -->
-                        <TextBlock
+                        <!-- Status glyphs: standby, running/paused/audition, loaded, broken. -->
+                        <StackPanel
                             Grid.Column="0"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
-                            FontFamily="Segoe UI Symbol"
-                            FontSize="{StaticResource CueRowFontSize}"
-                            Foreground="{Binding Converter={StaticResource StatusGlyphBrush}}"
-                            Text="{Binding StatusGlyph}"
-                            ToolTipService.ToolTip="{Binding Converter={StaticResource StatusTooltip}}" />
+                            Orientation="Horizontal"
+                            Spacing="2">
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="Standby"
+                                FontFamily="Segoe UI Symbol"
+                                FontSize="{StaticResource CueRowFontSize}"
+                                Foreground="{ThemeResource AccentBrush}"
+                                Text="&#x2192;"
+                                ToolTipService.ToolTip="Standby"
+                                Visibility="{Binding StandbyVisibility}" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="{Binding RunTooltip}"
+                                FontFamily="Segoe UI Symbol"
+                                FontSize="{StaticResource CueRowFontSize}"
+                                Foreground="{ThemeResource TextPrimaryBrush}"
+                                Text="{Binding RunGlyph}"
+                                ToolTipService.ToolTip="{Binding RunTooltip}"
+                                Visibility="{Binding RunVisibility}" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="Loaded"
+                                FontFamily="Segoe UI Symbol"
+                                FontSize="{StaticResource CueRowFontSize}"
+                                Foreground="{ThemeResource LoadedBrush}"
+                                Text="&#x23FA;"
+                                ToolTipService.ToolTip="Loaded and ready to start"
+                                Visibility="{Binding LoadedVisibility}" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="Broken or missing target"
+                                FontFamily="Segoe UI Symbol"
+                                FontSize="{StaticResource CueRowFontSize}"
+                                Foreground="{ThemeResource WarningBrush}"
+                                Text="&#x26A0;"
+                                ToolTipService.ToolTip="Broken or missing target"
+                                Visibility="{Binding BrokenVisibility}" />
+                        </StackPanel>
 
                         <TextBlock
                             Grid.Column="1"
@@ -172,10 +206,13 @@
                             Foreground="{ThemeResource TextPrimaryBrush}"
                             Text="{Binding Number}" />
 
-                        <!-- Name: colour bar, depth indent, group weight and flag. -->
+                        <!-- Name: colour bar, kind glyph, group badge, hotkey, depth indent, name and flag. -->
                         <Grid Grid.Column="2" Margin="8,0">
                             <Grid Margin="{Binding Cue.Depth, Converter={StaticResource DepthToMargin}}">
                                 <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
@@ -192,6 +229,44 @@
 
                                 <TextBlock
                                     Grid.Column="1"
+                                    Margin="0,0,6,0"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="{Binding KindName}"
+                                    FontFamily="{StaticResource GlyphFontFamily}"
+                                    FontSize="{StaticResource CueRowFontSize}"
+                                    Foreground="{Binding ColorBrush}"
+                                    Text="{Binding KindGlyph}"
+                                    ToolTipService.ToolTip="{Binding KindName}" />
+
+                                <Border
+                                    Grid.Column="2"
+                                    Margin="0,0,6,0"
+                                    Padding="5,1"
+                                    VerticalAlignment="Center"
+                                    Background="{ThemeResource OverlayHoverBrush}"
+                                    CornerRadius="8"
+                                    Visibility="{Binding IsGroup, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock
+                                        FontFamily="{StaticResource UiFontFamily}"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Foreground="{ThemeResource TextSecondaryBrush}"
+                                        Text="{Binding GroupModeLabel}" />
+                                </Border>
+
+                                <TextBlock
+                                    Grid.Column="3"
+                                    Margin="0,0,6,0"
+                                    VerticalAlignment="Center"
+                                    FontFamily="{StaticResource MonoFontFamily}"
+                                    FontSize="10"
+                                    Foreground="{ThemeResource TextSecondaryBrush}"
+                                    Text="{Binding HotkeyLabel}"
+                                    ToolTipService.ToolTip="Hotkey"
+                                    Visibility="{Binding HotkeyVisibility}" />
+
+                                <TextBlock
+                                    Grid.Column="4"
                                     VerticalAlignment="Center"
                                     FontFamily="{StaticResource UiFontFamily}"
                                     FontSize="{StaticResource CueRowFontSize}"
@@ -201,7 +276,7 @@
                                     TextTrimming="CharacterEllipsis" />
 
                                 <TextBlock
-                                    Grid.Column="2"
+                                    Grid.Column="5"
                                     Margin="6,0,4,0"
                                     VerticalAlignment="Center"
                                     FontFamily="Segoe UI Symbol"
@@ -238,15 +313,22 @@
                             HorizontalAlignment="Stretch"
                             VerticalAlignment="Stretch" />
 
-                        <TextBlock
+                        <Button
                             Grid.Column="6"
+                            MinWidth="0"
+                            MinHeight="0"
+                            Padding="4"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
+                            AutomationProperties.Name="Cycle continue mode"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Click="OnContinueClick"
+                            Content="{Binding ContinueGlyph}"
                             FontFamily="{StaticResource UiFontFamily}"
-                            FontSize="{StaticResource CueRowFontSize}"
+                            FontSize="13"
                             Foreground="{ThemeResource TextPrimaryBrush}"
-                            Text="{Binding ContinueGlyph}"
-                            ToolTipService.ToolTip="{Binding Cue.ContinueMode}" />
+                            ToolTipService.ToolTip="Cycle continue mode" />
 
                         <TextBlock
                             Grid.Column="7"
@@ -270,5 +352,44 @@
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>
+
+        <Grid
+            x:Name="EmptyStatePanel"
+            Grid.Row="0"
+            Grid.RowSpan="2"
+            AllowDrop="True"
+            AutomationProperties.Name="Empty cue list"
+            Background="{ThemeResource WindowBackgroundBrush}"
+            ContextRequested="OnContextRequested"
+            DragOver="OnDragOver"
+            Drop="OnDrop"
+            Visibility="Collapsed">
+            <StackPanel
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="8"
+                MaxWidth="360">
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    FontSize="28"
+                    Foreground="{ThemeResource TextTertiaryBrush}"
+                    Style="{StaticResource GlyphTextStyle}"
+                    Text="{StaticResource IconKindAudio}" />
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    FontSize="15"
+                    FontWeight="SemiBold"
+                    Foreground="{ThemeResource TextSecondaryBrush}"
+                    Text="No cues yet" />
+                <TextBlock
+                    x:Name="EmptyStateHintText"
+                    HorizontalAlignment="Center"
+                    FontSize="12"
+                    Foreground="{ThemeResource TextTertiaryBrush}"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap"
+                    Text="Use the toolbar above, right-click here, or drop audio files to add cues." />
+            </StackPanel>
+        </Grid>
     </Grid>
 </UserControl>

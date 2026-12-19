@@ -26,8 +26,11 @@ namespace FineQ_WinUI;
 /// </remarks>
 public sealed partial class MainWindow : Window
 {
-    private const int DefaultWidth = 1180;
-    private const int DefaultHeight = 760;
+    private const int MaxDefaultWidth = 1280;
+    private const int MaxDefaultHeight = 880;
+    private const int MinDefaultWidth = 780;
+    private const int MinDefaultHeight = 520;
+    private const int WorkAreaInset = 64;
 
     private bool _initialSizeApplied;
 
@@ -39,7 +42,8 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
 
         Title = "fineQ";
-        CenterOnPrimaryDisplay();
+        // Sizing happens once Loaded supplies a XamlRoot with the real DPI;
+        // sizing here too would jump from an unscaled 1.0 size on high-DPI screens.
 
         try
         {
@@ -53,9 +57,9 @@ public sealed partial class MainWindow : Window
 
         RootFrame.Navigate(typeof(MainPage));
 
-        // Window sizing uses physical pixels. Re-center once the content has a
-        // XamlRoot so the 1180 x 760 design size stays correct on high-DPI
-        // displays.
+        // Size once the content has a XamlRoot so the macOS-style default (work
+        // area inset by 64 DIP, clamped to 780 x 520..1280 x 880 DIP and to the
+        // work area) stays correct on high-DPI displays.
         WindowRoot.Loaded += (_, _) => ApplyInitialSize();
 
         // Preview (tunneling) so operator shortcuts reach the window before a
@@ -100,12 +104,28 @@ public sealed partial class MainWindow : Window
 
     private void CenterOnPrimaryDisplay()
     {
+        // Match the macOS default: inset the work area by 64 DIPs, then clamp
+        // to 780 x 520 (minimum) and 1280 x 880 (maximum) in DIPs.
         var scale = WindowRoot.XamlRoot?.RasterizationScale ?? 1.0;
-        var width = (int)Math.Round(DefaultWidth * scale);
-        var height = (int)Math.Round(DefaultHeight * scale);
+        if (scale <= 0)
+        {
+            scale = 1.0;
+        }
 
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
         var work = area.WorkArea;
+
+        var workWidthDip = work.Width / scale;
+        var workHeightDip = work.Height / scale;
+        // The macOS minimum is a design target, not a reason to overflow a small
+        // or high-DPI display: clamp to the work area last.
+        var widthDip = Math.Min(workWidthDip,
+            Math.Min(MaxDefaultWidth, Math.Max(MinDefaultWidth, workWidthDip - WorkAreaInset)));
+        var heightDip = Math.Min(workHeightDip,
+            Math.Min(MaxDefaultHeight, Math.Max(MinDefaultHeight, workHeightDip - WorkAreaInset)));
+
+        var width = (int)Math.Round(widthDip * scale);
+        var height = (int)Math.Round(heightDip * scale);
 
         var x = work.X + Math.Max(0, (work.Width - width) / 2);
         var y = work.Y + Math.Max(0, (work.Height - height) / 2);
@@ -130,6 +150,40 @@ public sealed partial class MainWindow : Window
         {
             // A size failure must not stop the shell from opening.
         }
+
+        try
+        {
+            ApplySizeConstraints();
+        }
+        catch (Exception)
+        {
+            // Resize limits are defensive; a presenter/API failure must not stop the shell.
+        }
+    }
+
+    private void ApplySizeConstraints()
+    {
+        if (AppWindow.Presenter is not OverlappedPresenter presenter)
+        {
+            return;
+        }
+
+        // OverlappedPresenter limits are in physical pixels, not DIPs. Clamp
+        // the minimum to the work area so a small display can still launch.
+        var scale = WindowRoot.XamlRoot?.RasterizationScale ?? 1.0;
+        if (scale <= 0)
+        {
+            scale = 1.0;
+        }
+
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
+        var work = area.WorkArea;
+        var minWidthDip = Math.Min(MinDefaultWidth, (int)Math.Floor(work.Width / scale));
+        var minHeightDip = Math.Min(MinDefaultHeight, (int)Math.Floor(work.Height / scale));
+
+        presenter.PreferredMinimumWidth = (int)Math.Ceiling(Math.Max(1, minWidthDip) * scale);
+        presenter.PreferredMinimumHeight = (int)Math.Ceiling(Math.Max(1, minHeightDip) * scale);
+        // No maximum: like macOS, 1280 x 880 is only the initial default, not a cap.
     }
 
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)

@@ -404,6 +404,16 @@ public partial class App : Application
 
             AppLog.Info("CRASH_REPORT_SHOWN");
 
+            // Prefer the external Win32 TaskDialog; fall back to CrashReportWindow if unavailable.
+            var hwnd = Window is not null
+                ? WinRT.Interop.WindowNative.GetWindowHandle(Window)
+                : IntPtr.Zero;
+            if (NativeCrashDialog.TryShow(notice, hwnd))
+            {
+                Window?.Activate();
+                return;
+            }
+
             var report = new CrashReportWindow(notice);
             _crashReportWindow = report;
             report.Closed += (_, _) =>
@@ -412,6 +422,7 @@ public partial class App : Application
                 {
                     _crashReportWindow = null;
                 }
+                Window?.Activate();
             };
 
             report.Activate();

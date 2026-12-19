@@ -4,9 +4,13 @@
 
     Layout:
       * TransportBar                  top, hidden while the welcome surface is up
+      * 32px title bar is drawn by MainWindow above this page
+      * Notices                       inline engine-fault and recovery banners
+      * Divider
+      * CueToolsBar                   cue-kind and transport-cue toolbox strip
+      * Divider
       * WelcomeView                   pre-show surface when Workspace.ShowsWelcome
-      * CueListView + InspectorView   show surface, cue list above the inspector
-      * status strip                  output error, unsaved marker, running count
+      * CueListView + InspectorView   show surface, cue list above a divider and inspector
       * LaunchScreen overlay          last child, covers the shell during launch
 
     The shell views are created in code by PrepareShell() rather than declared
@@ -22,6 +26,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:views="using:FineQ.Windows.Views"
+    xmlns:local="using:FineQ_WinUI"
     Background="{ThemeResource WindowBackgroundBrush}"
     mc:Ignorable="d">
 
@@ -30,8 +35,11 @@
         <Grid x:Name="ShellRoot" Visibility="Collapsed">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
             <ContentControl
@@ -41,7 +49,84 @@
                 VerticalContentAlignment="Stretch"
                 IsTabStop="False" />
 
-            <Grid Grid.Row="1">
+            <!-- Inline notices, matching the macOS shell's notice stack. -->
+            <StackPanel
+                Grid.Row="1"
+                Orientation="Vertical"
+                Visibility="{x:Bind IsShowVisible, Mode=OneWay}">
+                <Border
+                    Padding="16,5"
+                    Background="{ThemeResource ErrorSubtleBrush}"
+                    Visibility="{x:Bind HasEngineFault, Mode=OneWay}">
+                    <TextBlock
+                        AutomationProperties.LiveSetting="Assertive"
+                        AutomationProperties.Name="Playback engine fault"
+                        Text="Playback engine stopped after an internal error. Saving is disabled; restart fineQ."
+                        ToolTipService.ToolTip="Playback engine stopped after an internal error. Saving is disabled; restart fineQ."
+                        Foreground="{ThemeResource ErrorBrush}"
+                        FontSize="12"
+                        TextTrimming="CharacterEllipsis"
+                        VerticalAlignment="Center" />
+                </Border>
+
+                <Border
+                    Padding="16,5"
+                    Background="{ThemeResource WarningSubtleBrush}"
+                    Visibility="{x:Bind HasRecoveryNotice, Mode=OneWay}">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock
+                            Grid.Column="0"
+                            AutomationProperties.LiveSetting="Polite"
+                            AutomationProperties.Name="Recovery notice"
+                            Text="{x:Bind RecoveryText, Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind RecoveryText, Mode=OneWay}"
+                            Foreground="{ThemeResource WarningBrush}"
+                            FontSize="12"
+                            TextTrimming="CharacterEllipsis"
+                            VerticalAlignment="Center" />
+
+                        <Button
+                            Grid.Column="1"
+                            MinHeight="0"
+                            MinWidth="0"
+                            Padding="8,2"
+                            AutomationProperties.Name="Dismiss recovery notice"
+                            AutomationProperties.HelpText="Clear the recovery notice"
+                            Click="OnDismissRecovery"
+                            Content="Dismiss"
+                            Style="{StaticResource FineQButtonStyle}" />
+                    </Grid>
+                </Border>
+            </StackPanel>
+
+            <Border
+                Grid.Row="2"
+                Height="1"
+                Margin="0"
+                Background="{ThemeResource DividerBrush}"
+                Visibility="{x:Bind IsShowVisible, Mode=OneWay}" />
+
+            <ContentControl
+                x:Name="CueToolsHost"
+                Grid.Row="3"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch"
+                IsTabStop="False"
+                Visibility="{x:Bind IsShowVisible, Mode=OneWay}" />
+
+            <Border
+                Grid.Row="4"
+                Height="1"
+                Margin="0"
+                Background="{ThemeResource DividerBrush}"
+                Visibility="{x:Bind IsShowVisible, Mode=OneWay}" />
+
+            <Grid Grid.Row="5">
                 <ContentControl
                     x:Name="WelcomeHost"
                     HorizontalContentAlignment="Stretch"
@@ -51,9 +136,9 @@
 
                 <Grid x:Name="ShowRoot" Visibility="{x:Bind IsShowVisible, Mode=OneWay}">
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="2*" MinHeight="160" />
+                        <RowDefinition Height="2*" MinHeight="96" />
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" MinHeight="180" />
+                        <RowDefinition Height="*" MinHeight="160" />
                     </Grid.RowDefinitions>
 
                     <ContentControl
@@ -63,12 +148,25 @@
                         VerticalContentAlignment="Stretch"
                         IsTabStop="False" />
 
-                    <!-- A fixed divider stands in for the WPF GridSplitter. -->
-                    <Border
+                    <!-- A draggable full-width splitter resizes the cue list and inspector. -->
+                    <local:SplitterBorder
+                        x:Name="InspectorSplitter"
                         Grid.Row="1"
-                        Height="1"
-                        Margin="12,4"
-                        Background="{ThemeResource DividerBrush}" />
+                        Height="8"
+                        VerticalAlignment="Stretch"
+                        Background="Transparent"
+                        Visibility="{x:Bind IsShowVisible, Mode=OneWay}"
+                        AutomationProperties.Name="Resize cue list and inspector"
+                        PointerPressed="OnInspectorSplitterPointerPressed"
+                        PointerMoved="OnInspectorSplitterPointerMoved"
+                        PointerReleased="OnInspectorSplitterPointerReleased"
+                        PointerCanceled="OnInspectorSplitterPointerCanceled"
+                        DoubleTapped="OnInspectorSplitterDoubleTapped">
+                        <Border
+                            Height="1"
+                            VerticalAlignment="Center"
+                            Background="{ThemeResource DividerBrush}" />
+                    </local:SplitterBorder>
 
                     <ContentControl
                         x:Name="InspectorHost"
@@ -78,48 +176,6 @@
                         IsTabStop="False" />
                 </Grid>
             </Grid>
-
-            <!-- Status strip: the inline surface for output faults and show state. -->
-            <Border
-                Grid.Row="2"
-                Height="26"
-                Background="{ThemeResource SurfaceBrush}"
-                BorderBrush="{ThemeResource DividerBrush}"
-                BorderThickness="0,1,0,0">
-                <Grid Margin="10,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <TextBlock
-                        Grid.Column="0"
-                        Text="{x:Bind Workspace.OutputError, Mode=OneWay}"
-                        Foreground="{ThemeResource ErrorBrush}"
-                        FontSize="11"
-                        TextTrimming="CharacterEllipsis"
-                        VerticalAlignment="Center" />
-
-                    <StackPanel
-                        Grid.Column="1"
-                        Orientation="Horizontal"
-                        Spacing="14"
-                        VerticalAlignment="Center">
-                        <TextBlock
-                            Text="Unsaved changes"
-                            Foreground="{ThemeResource WarningBrush}"
-                            FontSize="11"
-                            VerticalAlignment="Center"
-                            Visibility="{x:Bind IsDirty, Mode=OneWay}" />
-                        <TextBlock
-                            Text="{x:Bind RunningText, Mode=OneWay}"
-                            Foreground="{ThemeResource TextSecondaryBrush}"
-                            FontSize="11"
-                            VerticalAlignment="Center"
-                            Visibility="{x:Bind HasRunning, Mode=OneWay}" />
-                    </StackPanel>
-                </Grid>
-            </Border>
         </Grid>
 
         <!--

@@ -5,6 +5,8 @@ import SwiftUI
 extension Notification.Name {
     /// Posted once the launch screen has handed control back to the app's window flow.
     static let fineQLaunchScreenFinished = Notification.Name("fineQ.launchScreen.finished")
+    /// Posted when a modal alert closes and the app should ensure its main window is visible.
+    static let fineQRevealMainWindow = Notification.Name("fineQ.mainWindow.reveal")
 }
 
 /// The fineQ launch screen: a small borderless window shown while the app's scenes are
@@ -400,13 +402,22 @@ struct LaunchScreenHandoff: ViewModifier {
     @Environment(\.openWindow) private var openWindow
 
     func body(content: Content) -> some View {
-        content.onReceive(NotificationCenter.default.publisher(for: .fineQLaunchScreenFinished)) { _ in
-            guard workspace.showsWelcome else { return }
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .fineQLaunchScreenFinished)) { _ in
+                revealWelcomeIfNeeded()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .fineQRevealMainWindow)) { _ in
+                revealWelcomeIfNeeded()
+            }
+    }
+
+    private func revealWelcomeIfNeeded() {
+        guard workspace.showsWelcome, !LaunchScreenController.shared.isActive else { return }
+        DispatchQueue.main.async {
             openWindow(id: "welcome")
             DispatchQueue.main.async {
-                NSApp.windows.first {
-                    $0.identifier?.rawValue == "welcome" || $0.title == "Welcome to fineQ"
-                }?.makeKeyAndOrderFront(nil)
+                NSApp.windows.first(where: \.isWelcomeWindow)?.revealAndFocus()
+                NSApp.unhide(nil)
                 NSApp.activate(ignoringOtherApps: true)
             }
         }

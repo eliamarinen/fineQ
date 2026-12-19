@@ -6,7 +6,7 @@ and later and builds with the Swift toolchain that ships with Xcode.
 ## Requirements
 
 - macOS 13 (Ventura) or later.
-- Xcode or the Xcode Command Line Tools, including `swiftc`, `actool` and `codesign`.
+- Xcode or the Xcode Command Line Tools, including `swiftc` and `codesign`.
 - Rust stable with `cargo` on `PATH`.
 - A checkout of the repository:
 

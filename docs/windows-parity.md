@@ -43,7 +43,7 @@ surface but lives under `FineQ.WinUI/`. If a path does not exist yet, the status
 
 | Concern | Now | Status |
 | --- | --- | --- |
-| Shell | WinUI 3 `FineQ.WinUI/App.xaml.cs`, `MainWindow.xaml`, `MainPage.xaml` | **In progress**: window, title bar and icon exist; cue surfaces still being ported |
+| Shell | WinUI 3 `FineQ.WinUI/App.xaml.cs`, `MainWindow.xaml`, `MainPage.xaml` | **In progress**: window, title bar, transport, cue toolbox and inline notices exist; remaining cue surfaces still being ported |
 | Generated bindings | `apps/windows/bindings/fineq_ffi.cs`, linked by both projects | **Shared** unchanged |
 | Platform layer | `apps/windows/Platform/*.cs`, linked into `FineQ.WinUI` | **Shared** unchanged, no WPF dependency |
 | Services | `FineQCoreService`, `AppLog`, `CrashReporter`, `RecentShows` from `apps/windows/Services/`, linked into `FineQ.WinUI` | **Shared** unchanged |
@@ -57,10 +57,10 @@ surface but lives under `FineQ.WinUI/`. If a path does not exist yet, the status
 | Cue model, transport, groups, undo, persistence | `crates/fineq-*` via `Core` | same Rust crates via `uniffi.fineq_ffi` | **Core** |
 | Generated bindings | `target/macos/bindings/fineq_ffi.swift` | `apps/windows/bindings/fineq_ffi.cs` | **Core** (generated; not compiled here) |
 | Application shell | SwiftUI `FineQApp.swift` | WinUI 3 `FineQ.WinUI/App.xaml.cs`, `MainWindow.xaml`, `MainPage.xaml`, `Views/` (WPF reference: `apps/windows/Views/MainWindow.xaml`) | **In progress** (WinUI views and view models are being ported; the WPF reference has source for every contract view) |
-| Workspace state and commands | `ShowWorkspace`, `RunningModel` | `ViewModels/WorkspaceViewModel.cs`, `ViewModels/CueRowViewModel.cs` (reference) | **Partial** (source present in the reference, never compiled there; not yet re-hosted in WinUI) |
+| Workspace state and commands | `ShowWorkspace`, `RunningModel` | `FineQ.WinUI/ViewModels/WorkspaceViewModel.cs`, `FineQ.WinUI/ViewModels/CueRowViewModel.cs` | **Partial** (ported into WinUI; not yet compiled or verified on Windows) |
 | Output | `ShowOutput` (AVFoundation/CoreMIDI/Network) | `Platform/WindowsOutputSink.cs`, `AudioOutput.cs`, `MidiOutput.cs`, `OscOutput.cs` (shared into `FineQ.WinUI`) | **Partial** (NAudio/WinMM source present; no hardware run) |
 | Input | `ShowInput` (UDP OSC + CoreMIDI) | `Services/OscInput.cs`, `Services/MidiInput.cs` | **Planned** (no listener source yet; `Core.HandleOscPacket` is unused) |
-| Remappable shortcuts | `KeyboardBindings.swift` | `Services/KeyboardBindings.cs` | **Partial** (store and reference UI; WinUI key dispatch not written, several commands still unimplemented) |
+| Remappable shortcuts | `KeyboardBindings.swift` | `Services/KeyboardBindings.cs` | **Partial** (store and reference UI; `MainWindow` key dispatch wired, several commands still unimplemented) |
 | Settings | `ShowSettings.swift` | `Views/SettingsView.xaml`, `Views/KeyboardSettingsView.xaml` | **Partial** (source present; MIDI hooks fall back to reflection) |
 | Show files (.fineq) | UTType package | folder/package path handled by core | **Core** model; Windows pickers/recent list **Partial**; shell association **Planned** |
 
@@ -127,10 +127,10 @@ the Windows contract command (where one exists) and the real Windows status.
 | Move cue up/down | `Core.MoveCue(±1)` | `MoveCueUpCommand`, `MoveCueDownCommand` | **Partial** |
 | Duplicate cue | `duplicate()` | none in contract | **Partial** (`DuplicateSelectedCommand`, `DuplicateCue`) |
 | Save / Open / New | File menu, recent shows | `SaveCommand`, `OpenCommand`, `NewCommand` | **Partial**; Save As and unsaved-change prompt are incomplete |
-| Show Settings / Warnings | sheets | `ShowSettingsCommand`, `ShowWarningsCommand` | **Partial**; commands raise events, shell wiring pending |
+| Show Settings / Warnings | sheets | `ShowSettingsCommand`, `ShowWarningsCommand` | **Partial**; events are wired; Settings opens a window and Cue Warnings a dialog; warnings content still being ported |
 | Toggle Show Mode | read-only performance mode, persisted | `ToggleShowModeCommand` | **Partial**; persistence planned |
-| Double-GO protection | `Snapshot.GoBlocked`, red GO border | `Snapshot.GoBlocked` | **Core** state; UI **Partial** (`TransportBar` binds `Live.GoBlocked`) |
-| Engine fault / recovery notice | `Snapshot.EngineFaulted`, `RecoveryNotice` | same | **Core** state; UI **Planned** |
+| Double-GO protection | `Snapshot.GoBlocked`, colored GO border | `Snapshot.GoBlocked` | **Core** state; UI **Partial** (`TransportBar`: green armed, orange broken, red blocked/panicking, gray idle) |
+| Engine fault / recovery notice | `Snapshot.EngineFaulted`, `RecoveryNotice` | same | **Core** state; UI **Partial** (inline banners in `MainPage.xaml`) |
 
 ### Contract gaps found while mapping
 
@@ -188,7 +188,7 @@ stop & restart, devamp, plus play next/previous for Playlist groups.
 | Drag/drop audio onto list or Group row | `ImportFiles`, drag/drop in the WPF reference | **Partial** in the reference; the WinUI port needs WinRT `DataPackageView` handling instead |
 | Double-click names the cue | `EditingCue` | **Partial** |
 | Text size small/medium/large, elapsed/remaining toggle | settings/preferences | **Planned** (not in contract) |
-| Active Cues popover with per-row pause/resume/stop and progress | `ActiveCuesView` (or TransportBar popover) | **Planned** |
+| Active Cues popover with per-row pause/resume/stop and progress | `Views/ActiveCuesView.xaml` hosted in the running-count flyout | **Partial** (popover and per-row controls implemented; unverified on Windows) |
 | Show Mode banner and disabled editing | `MainWindow`/`TransportBar` | **Partial** (buttons disabled; banner may differ) |
 | Search/filter | macOS has none | N/A |
 
@@ -205,8 +205,8 @@ stop & restart, devamp, plus play next/previous for Playlist groups.
 | Import into a Group row as children | `AddAudioCuesIn(parentId, …)` | **Core** edit; UI **Partial** |
 | Finder/Dock “Open With” de-duplication | command-line/open handling in the WPF reference; WinUI needs app activation | **Blocked** until a Windows shell integration exists |
 | Show Mode remembered across launches | settings persistence | **Planned** |
-| Recovery notice banner | `Snapshot.RecoveryNotice` | **Core** state; UI **Planned** |
-| Engine fault state | `Snapshot.EngineFaulted` | **Core** state; UI **Planned** |
+| Recovery notice banner | `Snapshot.RecoveryNotice` | **Core** state; UI **Partial** (inline banner with Dismiss calling `ClearRecoveryNotice`) |
+| Engine fault state | `Snapshot.EngineFaulted` | **Core** state; UI **Partial** (inline banner) |
 | Hard stop before quit | `App.OnExit` / window close | **Partial** (`MainWindow.OnWindowClosed` calls `HardStop`; `App.OnExit` does not) |
 
 ## Settings parity
@@ -297,7 +297,8 @@ declarations exist, not that the mapping is usable.
 
 1. **Window model.** macOS uses separate Welcome, cue-list and Inspector windows.
    The contract targets one `MainWindow` hosting `WelcomeView`, `TransportBar`,
-   `CueListView` and `InspectorView`. That is an intentional layout difference.
+   `CueToolsBar`, inline engine-fault/recovery notices, `CueListView` and
+   `InspectorView`. That is an intentional layout difference.
 2. **Menus and shortcuts.** macOS menu key equivalents reflect remapped bindings.
    The Windows UI must rebuild its `MenuBar` items and `KeyboardAccelerator`
    descriptions from the same store. Implicit Alt mnemonics and access keys can collide

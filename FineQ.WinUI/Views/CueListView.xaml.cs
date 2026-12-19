@@ -141,6 +141,7 @@ public sealed partial class CueListView : UserControl
         {
             _syncingSelection = false;
         }
+        UpdateEmptyState();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
@@ -163,6 +164,7 @@ public sealed partial class CueListView : UserControl
         {
             _subscribedWorkspace.PropertyChanged -= OnWorkspacePropertyChanged;
             _subscribedWorkspace.SelectedCues.CollectionChanged -= OnSelectedCuesChanged;
+            _subscribedWorkspace.Cues.CollectionChanged -= OnCuesChanged;
         }
 
         _subscribedWorkspace = workspace;
@@ -170,7 +172,24 @@ public sealed partial class CueListView : UserControl
         {
             workspace.PropertyChanged += OnWorkspacePropertyChanged;
             workspace.SelectedCues.CollectionChanged += OnSelectedCuesChanged;
+            workspace.Cues.CollectionChanged += OnCuesChanged;
         }
+        UpdateEmptyState();
+    }
+
+    private void OnCuesChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        UpdateEmptyState();
+    }
+
+    private void UpdateEmptyState()
+    {
+        bool empty = (Workspace?.Cues.Count ?? 0) == 0;
+        EmptyStatePanel.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        CueGrid.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        EmptyStateHintText.Text = (Workspace?.ShowMode ?? false)
+            ? "Exit Show Mode to add cues."
+            : "Use the toolbar above, right-click here, or drop audio files to add cues.";
     }
 
     private void OnWorkspacePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -181,6 +200,11 @@ public sealed partial class CueListView : UserControl
             || string.Equals(e.PropertyName, nameof(WorkspaceViewModel.IsCueListUpdating), StringComparison.Ordinal))
         {
             ScheduleSelectionSync();
+            UpdateEmptyState();
+        }
+        else if (string.Equals(e.PropertyName, nameof(WorkspaceViewModel.ShowMode), StringComparison.Ordinal))
+        {
+            UpdateEmptyState();
         }
     }
 
@@ -546,6 +570,25 @@ public sealed partial class CueListView : UserControl
         }
 
         e.Handled = true;
+    }
+
+    // MARK: - Continue mode
+
+    private void OnContinueClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: CueRowViewModel row })
+        {
+            return;
+        }
+
+        var workspace = FineQ_WinUI.App.Workspace;
+        if (workspace is null)
+        {
+            return;
+        }
+
+        workspace.CycleContinueMode(row.Cue.Id);
+        workspace.Refresh();
     }
 
     // MARK: - Keyboard

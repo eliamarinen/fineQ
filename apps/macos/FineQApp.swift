@@ -366,7 +366,7 @@ private func promptForCueNumber(
 }
 
 @MainActor
-private func toggleInspectorWindow(open: () -> Void) {
+func toggleInspectorWindow(open: () -> Void) {
     if let window = NSApp.windows.first(where: { $0.title.contains("Cue Inspector") }) {
         if window.isVisible {
             window.performClose(nil)
@@ -674,7 +674,9 @@ private struct CueListView: View {
                     showsShowModeInfo.toggle()
                 } label: {
                     HStack(spacing: 4) {
-                        WingMark(size: 13, tint: .white)
+                        Image(systemName: "eye")
+                            .font(.system(size: 11, weight: .semibold))
+                            .accessibilityHidden(true)
                         Text("SHOW MODE")
                     }
                     .font(.caption.bold())
@@ -968,29 +970,11 @@ private struct CueListView: View {
 
             Spacer()
 
-            Button {
-                workspace.showMode.toggle()
-            } label: {
-                WingMark(size: 17, tint: .white)
-                    .frame(width: 22, height: 22)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 4)
-                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 6))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 6)
-                            .strokeBorder(
-                                Color.white.opacity(workspace.showMode ? 0.9 : 0.18),
-                                lineWidth: workspace.showMode ? 2 : 1
-                            )
-                    }
-                    .contentShape(RoundedRectangle(cornerRadius: 6))
-            }
-            .buttonStyle(.plain)
-            .help(workspace.showMode
-                  ? "Exit Show Mode (\(keyboard.display(for: .exitShowMode) ?? "no shortcut"))"
-                  : "Editing is active. Enter Show Mode (\(keyboard.display(for: .enterShowMode) ?? "no shortcut"))")
-            .accessibilityLabel(workspace.showMode ? "Exit Show Mode" : "Show Mode")
-            .accessibilityHint(workspace.showMode ? "Returns to Edit Mode" : "Enters Show Mode")
+            ShowModeToggle(
+                isShowMode: $workspace.showMode,
+                enterShortcut: keyboard.display(for: .enterShowMode),
+                exitShortcut: keyboard.display(for: .exitShowMode)
+            )
 
             if !workspace.showMode, let selected {
                 Menu {
@@ -1006,6 +990,7 @@ private struct CueListView: View {
         .controlSize(.large)
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
+        .frame(minHeight: 50)
     }
 
     /// Compact overflow for the six less common transport actions. Their icons are now direct
@@ -1447,28 +1432,62 @@ extension KindDto {
     }
 }
 
-/// The fineQ wing mark from the bundled app icon, shared by the Show Mode controls.
-private struct WingMark: View {
-    var size: CGFloat
-    var tint: Color = .accentColor
+/// Explicit macOS 13+ sliding Edit / View toggle for Show Mode. Avoids AppKit bezel
+/// styling glitches on SDK 15.5 builds.
+private struct ShowModeToggle: View {
+    @Binding var isShowMode: Bool
+    let enterShortcut: String?
+    let exitShortcut: String?
+    @State private var hovered = false
+
+    private let trackShape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+    private let thumbShape = RoundedRectangle(cornerRadius: 5, style: .continuous)
 
     var body: some View {
-        Group {
-            if let url = Bundle.main.url(forResource: "icon", withExtension: "png"),
-               let image = NSImage(contentsOf: url) {
-                Image(nsImage: image)
-                    .renderingMode(.template)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-            } else {
-                Image(systemName: "wind")
-                    .resizable()
-                    .scaledToFit()
+        Button {
+            isShowMode.toggle()
+        } label: {
+            ZStack(alignment: .leading) {
+                thumbShape
+                    .fill(isShowMode ? Color.accentColor : Color.primary.opacity(hovered ? 0.22 : 0.17))
+                    .overlay {
+                        thumbShape.strokeBorder(
+                            isShowMode ? Color.white.opacity(0.22) : Color.primary.opacity(0.22),
+                            lineWidth: 1
+                        )
+                    }
+                    .frame(width: 28, height: 26)
+                    .offset(x: isShowMode ? 28 : 0)
+
+                HStack(spacing: 0) {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 13, weight: isShowMode ? .regular : .semibold))
+                        .foregroundStyle(isShowMode ? Color.secondary : Color.primary)
+                        .frame(width: 28, height: 26)
+
+                    Image(systemName: "eye")
+                        .font(.system(size: 12.5, weight: isShowMode ? .semibold : .regular))
+                        .foregroundStyle(isShowMode ? Color.white : Color.secondary)
+                        .frame(width: 28, height: 26)
+                }
             }
+            .animation(.spring(response: 0.22, dampingFraction: 0.85), value: isShowMode)
+            .padding(3)
+            .background(Color.primary.opacity(hovered ? 0.11 : 0.08), in: trackShape)
+            .overlay {
+                trackShape.strokeBorder(Color.primary.opacity(0.16), lineWidth: 1)
+            }
+            .contentShape(trackShape)
         }
-        .foregroundStyle(tint)
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .help(isShowMode
+              ? "Show Mode (view only). Click to edit (\(exitShortcut ?? "no shortcut"))"
+              : "Edit Mode. Click to enter Show Mode (\(enterShortcut ?? "no shortcut"))")
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Show Mode")
+        .accessibilityValue(isShowMode ? "View only" : "Editing")
+        .accessibilityHint(isShowMode ? "Returns to Edit Mode" : "Enters Show Mode")
     }
 }

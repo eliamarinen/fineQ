@@ -69,6 +69,7 @@ struct WelcomeView: View {
         VStack(spacing: 14) {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
+                .interpolation(.high)
                 .scaledToFit()
                 .frame(width: 112, height: 112)
                 .accessibilityHidden(true)
@@ -85,16 +86,15 @@ struct WelcomeView: View {
                 .padding(.horizontal, 24)
             VStack(spacing: 10) {
                 Button { workspace.newShow() } label: {
-                    Label("New Show", systemImage: "plus").frame(maxWidth: .infinity)
+                    Label("New Show", systemImage: "plus")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(WelcomeButtonStyle(prominent: true))
                 .keyboardShortcut(.defaultAction)
                 Button { workspace.chooseShow() } label: {
-                    Label("Browse Shows", systemImage: "folder").frame(maxWidth: .infinity)
+                    Label("Browse Shows", systemImage: "folder")
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(WelcomeButtonStyle(prominent: false))
             }
-            .controlSize(.large)
             .frame(maxWidth: 320)
             .padding(.top, 20)
         }
@@ -142,6 +142,55 @@ struct WelcomeView: View {
             .scrollContentBackground(.hidden)
             .padding(.top, 12)
             .accessibilityLabel("Recent Shows")
+        }
+    }
+}
+
+/// Explicit macOS 13+ button chrome for the welcome pane. Avoids AppKit's
+/// `.borderedProminent` / `.bordered` compatibility bezel glitch when a binary
+/// built on the macOS 15 CI SDK runs on newer macOS versions in dark mode or
+/// while the window is inactive.
+private struct WelcomeButtonStyle: ButtonStyle {
+    let prominent: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        WelcomeButtonBody(
+            configuration: configuration,
+            prominent: prominent
+        )
+    }
+
+    private struct WelcomeButtonBody: View {
+        let configuration: Configuration
+        let prominent: Bool
+        @State private var hovered = false
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            configuration.label
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(prominent ? Color.white : Color.primary)
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, minHeight: 34)
+                .background {
+                    if prominent {
+                        shape.fill(Color.accentColor)
+                            .overlay(shape.fill(Color.white.opacity(hovered && !configuration.isPressed ? 0.10 : 0)))
+                            .overlay(shape.fill(Color.black.opacity(configuration.isPressed ? 0.18 : 0)))
+                    } else {
+                        shape.fill(Color.primary.opacity(
+                            configuration.isPressed ? 0.06 : (hovered ? 0.14 : 0.09)
+                        ))
+                    }
+                }
+                .overlay {
+                    shape.strokeBorder(
+                        prominent ? Color.white.opacity(0.14) : Color.primary.opacity(0.16),
+                        lineWidth: 1
+                    )
+                }
+                .contentShape(shape)
+                .onHover { hovered = $0 }
         }
     }
 }

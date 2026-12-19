@@ -138,55 +138,114 @@ internal static class AppLog
                 return "No recent log entries.";
             }
 
+            const long TailBudgetBytes = 64 * 1024;
             var files = Directory.GetFiles(LogsDirectory, "app-*.log")
                 .OrderByDescending(path => Path.GetFileName(path), StringComparer.Ordinal)
-                .Take(3)
-                .OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal)
-                .ToList();
+                .Take(3);
 
-            var lines = new List<string>();
-            foreach (var path in files)
-            {
-                try
-                {
-                    foreach (var line in File.ReadLines(path))
-                    {
-                        if (line.Length > MaxLineLength || !LinePattern.IsMatch(line))
-                        {
-                            continue;
-                        }
-
-                        lines.Add(line);
-                        if (lines.Count > limit)
-                        {
-                            lines.RemoveAt(0);
-                        }
-                    }
-                }
-                catch (Exception)
-                {
-                    // A locked or unreadable file is skipped; the other days still count.
-                }
-            }
-
-            if (lines.Count == 0)
+            var collected = CollectRecentLines(files, limit, TailBudgetBytes);
+            if (collected.Count == 0)
             {
                 return "No recent log entries.";
             }
 
-            var text = string.Join(Environment.NewLine, lines);
-            while (text.Length > MaxExcerptChars && lines.Count > 1)
-            {
-                lines.RemoveAt(0);
-                text = string.Join(Environment.NewLine, lines);
-            }
-
-            return text;
+            collected.Reverse();
+            return string.Join(Environment.NewLine, collected);
         }
         catch (Exception error)
         {
             Debug.WriteLine("Could not read the app log: " + error.Message);
             return "The app log could not be read.";
+        }
+    }
+
+    // Reads only the tail of each newest file so alert opening stays constant-time as logs grow.
+    private static List<string> CollectRecentLines(
+        IEnumerable<string> files,
+        int limit,
+        long tailBudgetBytes)
+    {
+        var collected = new List<string>(limit);
+        var totalChars = 0;
+
+        foreach (var path in files)
+        {
+            var tailLines = ReadTailLines(path, tailBudgetBytes);
+            if (tailLines is null)
+            {
+                continue;
+            }
+
+            for (var index = tailLines.Length - 1; index >= 0; index--)
+            {
+                var line = tailLines[index].TrimEnd('\r');
+                if (line.Length == 0 || line.Length > MaxLineLength || !LinePattern.IsMatch(line))
+                {
+                    continue;
+                }
+
+                var added = line.Length + (collected.Count == 0 ? 0 : Environment.NewLine.Length);
+                if (collected.Count > 0 && totalChars + added > MaxExcerptChars)
+                {
+                    return collected;
+                }
+
+                collected.Add(line);
+                totalChars += added;
+                if (collected.Count >= limit)
+                {
+                    return collected;
+                }
+            }
+        }
+
+        return collected;
+    }
+
+    private static string[]? ReadTailLines(string path, long maxBytes)
+    {
+        try
+        {
+            using var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            var startOffset = stream.Length > maxBytes ? stream.Length - maxBytes : 0;
+            stream.Seek(startOffset, SeekOrigin.Begin);
+
+            var length = (int)(stream.Length - startOffset);
+            var buffer = new byte[length];
+            var totalRead = 0;
+            while (totalRead < length)
+            {
+                var read = stream.Read(buffer, totalRead, length - totalRead);
+                if (read <= 0)
+                {
+                    break;
+                }
+
+                totalRead += read;
+            }
+
+            var contentOffset = 0;
+            // Drop the first partial line before UTF-8 decoding when seeking mid-file.
+            if (startOffset > 0)
+            {
+                var newline = Array.IndexOf(buffer, (byte)'\n', 0, totalRead);
+                if (newline >= 0)
+                {
+                    contentOffset = newline + 1;
+                }
+            }
+
+            var text = Encoding.UTF8.GetString(buffer, contentOffset, totalRead - contentOffset);
+            return text.Split('\n');
+        }
+        catch (Exception)
+        {
+            // A locked or unreadable file is skipped; the other days still count.
+            return null;
         }
     }
 

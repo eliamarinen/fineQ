@@ -249,7 +249,7 @@ final class ErrorCenter: NSObject, NSWindowDelegate {
 
     private var errorWindow: NSWindow?
     private var errorModel: ErrorWindowModel?
-    private var crashWindow: NSWindow?
+    private var presentingCrashAlert = false
 
     private override init() {
         super.init()
@@ -415,23 +415,14 @@ final class ErrorCenter: NSObject, NSWindowDelegate {
     }
 
     private func presentCrashReport(_ notice: CrashReportNotice) {
-        if let window = crashWindow, window.isVisible {
-            window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            return
-        }
-
+        guard !presentingCrashAlert else { return }
+        presentingCrashAlert = true
         AppLog.info("CRASH_REPORT_SHOWN")
-        let model = CrashReportWindowModel(notice: notice)
-        let view = CrashReportWindowView(model: model, reporter: CrashReporter.shared)
-        let hosting = NSHostingController(rootView: view)
-        let window = makeWindow(title: "fineQ crash report", hosting: hosting)
-        window.delegate = self
-
-        crashWindow = window
-        model.window = window
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.async { [weak self] in
+            defer { self?.presentingCrashAlert = false }
+            CrashReportAlert.present(notice, reporter: CrashReporter.shared)
+            NotificationCenter.default.post(name: .fineQRevealMainWindow, object: nil)
+        }
     }
 
     // MARK: - Window delegate
@@ -450,10 +441,6 @@ final class ErrorCenter: NSObject, NSWindowDelegate {
                 exit(1)
             }
             return
-        }
-
-        if window === crashWindow {
-            crashWindow = nil
         }
     }
 

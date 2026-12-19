@@ -176,9 +176,11 @@ enum AppLog {
     }
 
     /// The most recent redacted log lines, oldest first, or a plain message when the log is
-    /// empty. Only lines that match the structured write format are returned.
+    /// empty. Reads only the tail of the newest files so opening an alert stays fast even as
+    /// logs approach `maxFileBytes`. Only lines matching the structured write format survive.
     static func readExcerpt(maxLines: Int = 30) -> String {
         let limit = min(max(maxLines, 1), maxExcerptLines)
+        let tailBudget: UInt64 = 64 * 1024
 
         lock.lock()
         defer { lock.unlock() }
@@ -197,37 +199,62 @@ enum AppLog {
             .filter { $0.lastPathComponent.hasPrefix("app-") && $0.pathExtension == "log" }
             .sorted { $0.lastPathComponent > $1.lastPathComponent }
             .prefix(3)
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
 
-        var lines: [String] = []
-        for url in ordered {
-            guard let data = try? Data(contentsOf: url),
-                  let text = String(data: data, encoding: .utf8)
-            else { continue }
-
-            for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
-                var line = String(rawLine)
-                if line.hasSuffix("\r") { line.removeLast() }
-                guard !line.isEmpty else { continue }
-                guard isValidLine(line) else { continue }
-
-                lines.append(line)
-                if lines.count > limit {
-                    lines.removeFirst()
-                }
-            }
-        }
-
-        guard !lines.isEmpty else {
+        var collected = collectRecentLines(from: ordered, limit: limit, tailBudget: tailBudget)
+        guard !collected.isEmpty else {
             return "No recent log entries."
         }
 
-        var excerpt = lines.joined(separator: "\n")
-        while excerpt.count > maxExcerptCharacters, lines.count > 1 {
-            lines.removeFirst()
-            excerpt = lines.joined(separator: "\n")
+        collected.reverse()
+        return collected.joined(separator: "\n")
+    }
+
+    private static func collectRecentLines(
+        from urls: ArraySlice<URL>,
+        limit: Int,
+        tailBudget: UInt64
+    ) -> [String] {
+        var collected: [String] = []
+        collected.reserveCapacity(limit)
+        var totalChars = 0
+
+        for url in urls {
+            guard let text = readTail(of: url, maxBytes: tailBudget) else { continue }
+            for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false).reversed() {
+                var line = String(rawLine)
+                if line.hasSuffix("\r") { line.removeLast() }
+                guard !line.isEmpty, isValidLine(line) else { continue }
+
+                let added = line.count + (collected.isEmpty ? 0 : 1)
+                if !collected.isEmpty, totalChars + added > maxExcerptCharacters {
+                    return collected
+                }
+                collected.append(line)
+                totalChars += added
+                if collected.count >= limit {
+                    return collected
+                }
+            }
         }
-        return excerpt
+        return collected
+    }
+
+    private static func readTail(of url: URL, maxBytes: UInt64) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let fileSize = try? handle.seekToEnd() else { return nil }
+        let startOffset = fileSize > maxBytes ? fileSize - maxBytes : 0
+        do {
+            try handle.seek(toOffset: startOffset)
+            var data = try handle.readToEnd() ?? Data()
+            // Drop the first partial line when seeking into the middle of a file.
+            if startOffset > 0, let newline = data.firstIndex(of: 0x0A) {
+                data = data.suffix(from: data.index(after: newline))
+            }
+            return String(data: data, encoding: .utf8)
+        } catch {
+            return nil
+        }
     }
 
     /// Opens the logs folder in Finder. Returns false when Finder cannot show it; callers

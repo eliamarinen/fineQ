@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <!--
-    Header toolbar: GO with the current standby cue, one-click transport-cue creation,
-    transport utilities, Show Mode, warnings and settings.
+    Header transport, mirroring the macOS fineQ window:
 
-    The transport-cue toolbox is a CommandBar so the commands overflow into a native menu
-    when the window is narrow, replacing the WPF ToolBarTray/ToolBar.
+      Row 0: large GO button with the standby + notes strips beside it.
+             The standby strip's running count opens the Active Cues popover.
+      Row 1: Stop All and Panic on the right. Pause All, Resume All, Reset All,
+             Show Mode, warnings and settings live in the toolbox/menus, as on macOS.
 -->
 <UserControl
     x:Class="FineQ.Windows.Views.TransportBar"
@@ -13,7 +14,6 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     x:Name="TransportRoot"
-    Height="72"
     AutomationProperties.Name="Transport bar"
     mc:Ignorable="d">
 
@@ -39,205 +39,215 @@
         </Style>
 
         <Style x:Key="GoButtonStyle" TargetType="Button">
-            <Setter Property="Width" Value="84" />
-            <Setter Property="Height" Value="48" />
-            <Setter Property="FontSize" Value="20" />
-            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Width" Value="96" />
+            <Setter Property="Height" Value="61" />
+            <Setter Property="FontSize" Value="39" />
+            <Setter Property="FontWeight" Value="Normal" />
             <Setter Property="Foreground" Value="{ThemeResource AccentTextBrush}" />
             <Setter Property="Background" Value="{ThemeResource AccentBrush}" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="3" />
-            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="BorderBrush" Value="{ThemeResource GoIdleBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="10" />
             <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
             <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
-
-        <Style x:Key="ShowModeToggleStyle" TargetType="ToggleButton">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="{ThemeResource TextPrimaryBrush}" />
-            <Setter Property="Padding" Value="10,6" />
-            <Setter Property="MinHeight" Value="32" />
-            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
     </UserControl.Resources>
 
     <Border
-        Background="{ThemeResource SurfaceBrush}"
+        Background="{ThemeResource TransportBarBackgroundBrush}"
         BorderBrush="{ThemeResource DividerBrush}"
-        BorderThickness="0,0,0,1"
-        Padding="10,8">
-        <Grid ColumnSpacing="8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+        BorderThickness="0"
+        Padding="16,10">
+        <Grid RowSpacing="6">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-            <!-- GO -->
-            <Button
-                x:Name="GoButton"
-                Grid.Column="0"
-                AutomationProperties.HelpText="Starts the cue shown on standby."
-                AutomationProperties.Name="GO"
-                Content="GO"
-                Style="{StaticResource GoButtonStyle}"
-                ToolTipService.ToolTip="GO: start the cue on standby" />
+            <!-- Row 0: GO with standby and notes strips -->
+            <Grid Grid.Row="0" ColumnSpacing="14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="96" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
 
-            <!-- Standby -->
-            <Border
-                Grid.Column="1"
-                MinWidth="150"
-                MaxWidth="240"
-                Padding="10,3"
-                AutomationProperties.Name="Standby cue"
-                Background="#0D000000"
-                BorderBrush="{ThemeResource DividerStrongBrush}"
-                BorderThickness="1"
-                CornerRadius="6"
-                ToolTipService.ToolTip="Cue currently on standby">
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock
-                        FontSize="10"
-                        FontWeight="SemiBold"
-                        Foreground="{ThemeResource TextSecondaryBrush}"
-                        Text="STANDBY" />
-                    <StackPanel Margin="0,2,0,0" Orientation="Horizontal" Spacing="6">
-                        <TextBlock
-                            FontSize="13"
-                            FontWeight="SemiBold"
-                            Foreground="{ThemeResource TextPrimaryBrush}"
-                            Text="{x:Bind StandbyNumber, Mode=OneWay}"
-                            VerticalAlignment="Center" />
-                        <TextBlock
-                            FontSize="12"
-                            Foreground="{ThemeResource TextPrimaryBrush}"
-                            Text="{x:Bind StandbyName, Mode=OneWay}"
-                            TextTrimming="CharacterEllipsis"
-                            VerticalAlignment="Center" />
-                    </StackPanel>
+                <!-- GO -->
+                <Button
+                    x:Name="GoButton"
+                    Grid.Column="0"
+                    AutomationProperties.HelpText="Starts the cue shown on standby."
+                    AutomationProperties.Name="GO"
+                    Content="GO"
+                    Style="{StaticResource GoButtonStyle}"
+                    ToolTipService.ToolTip="GO: start the cue on standby" />
+
+                <StackPanel
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Spacing="5">
+                    <!-- Standby strip -->
+                    <Border
+                        Height="27"
+                        Padding="8,0"
+                        AutomationProperties.Name="Standby cue"
+                        Background="{ThemeResource OverlayHoverBrush}"
+                        BorderBrush="{ThemeResource DividerBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        ToolTipService.ToolTip="Cue currently on standby">
+                        <Grid ColumnSpacing="8" VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                Grid.Column="0"
+                                FontSize="12"
+                                Foreground="{ThemeResource TextSecondaryBrush}"
+                                Text="Standby &#x2192;"
+                                VerticalAlignment="Center" />
+                            <TextBlock
+                                Grid.Column="1"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                Foreground="{ThemeResource TextPrimaryBrush}"
+                                Text="{x:Bind StandbyNumber, Mode=OneWay}"
+                                VerticalAlignment="Center" />
+                            <TextBlock
+                                Grid.Column="2"
+                                MaxWidth="260"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                Foreground="{ThemeResource TextPrimaryBrush}"
+                                Text="{x:Bind StandbyName, Mode=OneWay}"
+                                ToolTipService.ToolTip="{x:Bind StandbyName, Mode=OneWay}"
+                                TextTrimming="CharacterEllipsis"
+                                VerticalAlignment="Center" />
+                            <TextBlock
+                                Grid.Column="3"
+                                FontSize="11"
+                                Foreground="{ThemeResource WarningBrush}"
+                                Text="broken &#x00B7; GO skips it"
+                                VerticalAlignment="Center"
+                                Visibility="{x:Bind BrokenVisibility, Mode=OneWay}" />
+                            <StackPanel
+                                Grid.Column="5"
+                                VerticalAlignment="Center"
+                                Orientation="Horizontal"
+                                Spacing="8">
+                                <TextBlock
+                                    FontSize="12"
+                                    Foreground="{ThemeResource ErrorBrush}"
+                                    Text="Panicking &#x00B7; Panic again to hard stop"
+                                    VerticalAlignment="Center"
+                                    Visibility="{x:Bind PanickingVisibility, Mode=OneWay}" />
+                                <TextBlock
+                                    FontSize="12"
+                                    Foreground="{ThemeResource ErrorBrush}"
+                                    Text="GO blocked"
+                                    VerticalAlignment="Center"
+                                    Visibility="{x:Bind GoBlockedVisibility, Mode=OneWay}" />
+                                <Button
+                                    x:Name="RunningCountButton"
+                                    MinWidth="0"
+                                    MinHeight="0"
+                                    Padding="2,0"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="{x:Bind RunningLabel, Mode=OneWay}"
+                                    AutomationProperties.HelpText="Opens a popover with pause, resume and stop controls"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    CornerRadius="4"
+                                    ToolTipService.ToolTip="Show active cues and controls"
+                                    Visibility="{x:Bind RunningVisibility, Mode=OneWay}">
+                                    <Button.Flyout>
+                                        <Flyout x:Name="RunningCountFlyout" Placement="Bottom" />
+                                    </Button.Flyout>
+                                    <TextBlock
+                                        FontSize="12"
+                                        Foreground="{ThemeResource TextSecondaryBrush}"
+                                        Text="{x:Bind RunningLabel, Mode=OneWay}"
+                                        VerticalAlignment="Center" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Notes / output error strip -->
+                    <Border
+                        MinHeight="26"
+                        Padding="8,0"
+                        AutomationProperties.Name="Standby notes"
+                        BorderBrush="{ThemeResource DividerBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4">
+                        <Grid VerticalAlignment="Center">
+                            <TextBlock
+                                FontSize="12"
+                                Foreground="{ThemeResource TextSecondaryBrush}"
+                                Text="{x:Bind NotesText, Mode=OneWay}"
+                                ToolTipService.ToolTip="{x:Bind NotesText, Mode=OneWay}"
+                                TextTrimming="CharacterEllipsis"
+                                VerticalAlignment="Center"
+                                Visibility="{x:Bind NotesVisibility, Mode=OneWay}" />
+                            <Grid
+                                ColumnSpacing="6"
+                                Visibility="{x:Bind ErrorVisibility, Mode=OneWay}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    Grid.Column="0"
+                                    FontSize="12"
+                                    Foreground="{ThemeResource WarningBrush}"
+                                    Style="{StaticResource GlyphTextStyle}"
+                                    Text="&#xE7BA;"
+                                    VerticalAlignment="Center" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    FontSize="12"
+                                    Foreground="{ThemeResource WarningBrush}"
+                                    Text="{x:Bind OutputErrorText, Mode=OneWay}"
+                                    ToolTipService.ToolTip="{x:Bind OutputErrorText, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis"
+                                    VerticalAlignment="Center" />
+                                <Button
+                                    x:Name="DismissErrorButton"
+                                    Grid.Column="2"
+                                    Width="24"
+                                    Height="24"
+                                    MinHeight="0"
+                                    Padding="0"
+                                    AutomationProperties.Name="Dismiss error"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    CornerRadius="4"
+                                    Style="{StaticResource IconButtonStyle}"
+                                    ToolTipService.ToolTip="Dismiss error">
+                                    <TextBlock
+                                        FontSize="11"
+                                        Style="{StaticResource GlyphTextStyle}"
+                                        Text="&#xE711;" />
+                                </Button>
+                            </Grid>
+                        </Grid>
+                    </Border>
                 </StackPanel>
-            </Border>
+            </Grid>
 
-            <!-- Transport-cue creation. Native, compact overflow on narrow windows. -->
-            <CommandBar
-                Grid.Column="2"
-                HorizontalAlignment="Left"
-                VerticalAlignment="Center"
-                AutomationProperties.Name="Create transport cue"
-                Background="Transparent"
-                ClosedDisplayMode="Compact"
-                DefaultLabelPosition="Collapsed"
-                IsDynamicOverflowEnabled="True"
-                OverflowButtonVisibility="Auto">
-                <AppBarButton
-                    x:Name="StartCueButton"
-                    AutomationProperties.Name="Add Start transport cue"
-                    Label="Start"
-                    ToolTipService.ToolTip="Add Start transport cue">
-                    <AppBarButton.Icon>
-                        <FontIcon FontFamily="{StaticResource GlyphFontFamily}" Glyph="&#xE768;" />
-                    </AppBarButton.Icon>
-                </AppBarButton>
-                <AppBarButton
-                    x:Name="StopCueButton"
-                    AutomationProperties.Name="Add Stop transport cue"
-                    Label="Stop"
-                    ToolTipService.ToolTip="Add Stop transport cue">
-                    <AppBarButton.Icon>
-                        <FontIcon FontFamily="{StaticResource GlyphFontFamily}" Glyph="&#xE71A;" />
-                    </AppBarButton.Icon>
-                </AppBarButton>
-                <AppBarButton
-                    x:Name="PauseCueButton"
-                    AutomationProperties.Name="Add Pause transport cue"
-                    Label="Pause"
-                    ToolTipService.ToolTip="Add Pause transport cue">
-                    <AppBarButton.Icon>
-                        <FontIcon FontFamily="{StaticResource GlyphFontFamily}" Glyph="&#xE769;" />
-                    </AppBarButton.Icon>
-                </AppBarButton>
-                <AppBarButton
-                    x:Name="LoadCueButton"
-                    AutomationProperties.Name="Add Load transport cue"
-                    Label="Load"
-                    ToolTipService.ToolTip="Add Load transport cue">
-                    <AppBarButton.Icon>
-                        <FontIcon FontFamily="{StaticResource GlyphFontFamily}" Glyph="&#xE958;" />
-                    </AppBarButton.Icon>
-                </AppBarButton>
-                <AppBarButton
-                    x:Name="ResetCueButton"
-                    AutomationProperties.Name="Add Reset transport cue"
-                    Label="Reset"
-                    ToolTipService.ToolTip="Add Reset transport cue">
-                    <AppBarButton.Icon>
-                        <FontIcon FontFamily="{StaticResource GlyphFontFamily}" Glyph="&#xE7A7;" />
-                    </AppBarButton.Icon>
-                </AppBarButton>
-                <AppBarButton
-                    x:Name="GoToCueButton"
-                    AutomationProperties.Name="Add Go To transport cue"
-                    Label="Go To"
-                    ToolTipService.ToolTip="Add Go To transport cue">
-                    <AppBarButton.Icon>
-                        <FontIcon FontFamily="{StaticResource GlyphFontFamily}" Glyph="&#xE8AD;" />
-                    </AppBarButton.Icon>
-                </AppBarButton>
-                <AppBarButton
-                    x:Name="ArmCueButton"
-                    AutomationProperties.Name="Add Arm transport cue"
-                    Label="Arm"
-                    ToolTipService.ToolTip="Add Arm transport cue">
-                    <AppBarButton.Icon>
-                        <FontIcon FontFamily="{StaticResource GlyphFontFamily}" Glyph="&#xEA18;" />
-                    </AppBarButton.Icon>
-                </AppBarButton>
-                <AppBarButton
-                    x:Name="DisarmCueButton"
-                    AutomationProperties.Name="Add Disarm transport cue"
-                    Label="Disarm"
-                    ToolTipService.ToolTip="Add Disarm transport cue">
-                    <AppBarButton.Icon>
-                        <FontIcon FontFamily="{StaticResource GlyphFontFamily}" Glyph="&#xE711;" />
-                    </AppBarButton.Icon>
-                </AppBarButton>
-                <AppBarButton
-                    x:Name="DevampCueButton"
-                    AutomationProperties.Name="Add Devamp transport cue"
-                    Label="Devamp"
-                    ToolTipService.ToolTip="Add Devamp transport cue">
-                    <AppBarButton.Icon>
-                        <FontIcon FontFamily="{StaticResource GlyphFontFamily}" Glyph="&#xE74F;" />
-                    </AppBarButton.Icon>
-                </AppBarButton>
-                <AppBarButton
-                    x:Name="TargetCueButton"
-                    AutomationProperties.Name="Add Target transport cue"
-                    Label="Target"
-                    ToolTipService.ToolTip="Add Target transport cue">
-                    <AppBarButton.Icon>
-                        <FontIcon FontFamily="{StaticResource GlyphFontFamily}" Glyph="&#xEB44;" />
-                    </AppBarButton.Icon>
-                </AppBarButton>
-                <AppBarSeparator />
-                <AppBarButton
-                    x:Name="ControlCueButton"
-                    AutomationProperties.Name="Add Control cue"
-                    Label="Control"
-                    ToolTipService.ToolTip="Add Control cue">
-                    <AppBarButton.Icon>
-                        <FontIcon FontFamily="{StaticResource GlyphFontFamily}" Glyph="&#xE8AB;" />
-                    </AppBarButton.Icon>
-                </AppBarButton>
-            </CommandBar>
-
-            <!-- Transport utilities -->
+            <!-- Row 1: only Stop All then Panic, right-aligned with caption text -->
             <StackPanel
-                Grid.Column="3"
+                Grid.Row="1"
+                HorizontalAlignment="Right"
                 VerticalAlignment="Center"
                 Orientation="Horizontal"
                 Spacing="2">
@@ -247,8 +257,11 @@
                     Style="{StaticResource BarButtonStyle}"
                     ToolTipService.ToolTip="Stop All: immediate stop of every running cue">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Style="{StaticResource GlyphTextStyle}" Text="&#xE71A;" />
-                        <TextBlock Text="Stop All" VerticalAlignment="Center" />
+                        <TextBlock
+                            FontSize="12"
+                            Style="{StaticResource GlyphTextStyle}"
+                            Text="&#xE71A;" />
+                        <TextBlock FontSize="12" Text="Stop All" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
                 <Button
@@ -259,91 +272,16 @@
                     ToolTipService.ToolTip="Panic: fade everything out, then hard stop on a second press">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <TextBlock
+                            FontSize="12"
                             Foreground="{ThemeResource ErrorBrush}"
                             Style="{StaticResource GlyphTextStyle}"
                             Text="&#xE7BA;" />
-                        <TextBlock Foreground="{ThemeResource ErrorBrush}" Text="Panic" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Button
-                    x:Name="PauseAllButton"
-                    AutomationProperties.Name="Pause All"
-                    Style="{StaticResource IconButtonStyle}"
-                    ToolTipService.ToolTip="Pause All running cues">
-                    <TextBlock Style="{StaticResource GlyphTextStyle}" Text="&#xE769;" />
-                </Button>
-                <Button
-                    x:Name="ResumeAllButton"
-                    AutomationProperties.Name="Resume All"
-                    Style="{StaticResource IconButtonStyle}"
-                    ToolTipService.ToolTip="Resume All paused cues">
-                    <TextBlock Style="{StaticResource GlyphTextStyle}" Text="&#xE768;" />
-                </Button>
-                <Button
-                    x:Name="ResetAllButton"
-                    AutomationProperties.Name="Reset All"
-                    Style="{StaticResource IconButtonStyle}"
-                    ToolTipService.ToolTip="Reset All cues">
-                    <TextBlock Style="{StaticResource GlyphTextStyle}" Text="&#xE7A7;" />
-                </Button>
-            </StackPanel>
-
-            <!-- Running state, Show Mode, warnings and settings -->
-            <StackPanel
-                Grid.Column="4"
-                VerticalAlignment="Center"
-                Orientation="Horizontal"
-                Spacing="4">
-                <TextBlock
-                    Margin="0,0,6,0"
-                    AutomationProperties.Name="Running cues"
-                    FontSize="11"
-                    Foreground="{ThemeResource TextSecondaryBrush}"
-                    Text="{x:Bind RunningLabel, Mode=OneWay}"
-                    VerticalAlignment="Center" />
-
-                <ToggleButton
-                    x:Name="ShowModeToggle"
-                    AutomationProperties.Name="Show Mode"
-                    Style="{StaticResource ShowModeToggleStyle}"
-                    ToolTipService.ToolTip="Show Mode: hide editing affordances during a performance">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Style="{StaticResource GlyphTextStyle}" Text="&#xE890;" />
-                        <TextBlock Text="Show Mode" VerticalAlignment="Center" />
-                    </StackPanel>
-                </ToggleButton>
-
-                <Button
-                    x:Name="WarningsButton"
-                    AutomationProperties.Name="Warnings"
-                    Style="{StaticResource IconButtonStyle}"
-                    ToolTipService.ToolTip="Warnings">
-                    <Grid Width="18" Height="18">
                         <TextBlock
-                            HorizontalAlignment="Center"
-                            Style="{StaticResource GlyphTextStyle}"
-                            Text="&#xE7BA;"
+                            FontSize="12"
+                            Foreground="{ThemeResource ErrorBrush}"
+                            Text="Panic"
                             VerticalAlignment="Center" />
-                        <Ellipse
-                            Width="8"
-                            Height="8"
-                            Margin="0,-2,-2,0"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Top"
-                            Fill="#D13438"
-                            Visibility="{x:Bind WarningsVisibility, Mode=OneWay}" />
-                    </Grid>
-                </Button>
-
-                <Button
-                    x:Name="SettingsButton"
-                    AutomationProperties.Name="Settings"
-                    Style="{StaticResource IconButtonStyle}"
-                    ToolTipService.ToolTip="Settings">
-                    <TextBlock
-                        FontSize="15"
-                        Style="{StaticResource GlyphTextStyle}"
-                        Text="&#xE713;" />
+                    </StackPanel>
                 </Button>
             </StackPanel>
         </Grid>

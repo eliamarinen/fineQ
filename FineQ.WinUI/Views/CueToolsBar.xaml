@@ -1,0 +1,414 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+    Cue toolbox strip, mirroring the macOS fineQ window: cue-kind and
+    transport-cue buttons grouped into pills on the window background,
+    with the Cue Actions menu and the accent Show Mode button on the right.
+-->
+<UserControl
+    x:Class="FineQ.Windows.Views.CueToolsBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:local="using:FineQ.Windows.Views"
+    x:Name="CueToolsRoot"
+    mc:Ignorable="d">
+
+    <UserControl.Resources>
+        <local:CueEditorBooleanToVisibilityConverter x:Key="BoolToVis" />
+        <local:CueEditorInverseBooleanToVisibilityConverter x:Key="InverseBoolToVis" />
+        <Style x:Key="ToolboxButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{ThemeResource TextPrimaryBrush}" />
+        </Style>
+
+        <Style x:Key="PillBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource OverlayHoverBrush}" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="3,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </UserControl.Resources>
+
+    <Border MinHeight="50" Padding="12,9" Background="{ThemeResource WindowBackgroundBrush}">
+        <Grid>
+        <ScrollViewer
+            x:Name="CueToolboxScroller"
+            MinHeight="34"
+            Margin="0,0,152,0"
+            AutomationProperties.Name="Cue toolbox"
+            Visibility="{Binding ShowMode, Converter={StaticResource InverseBoolToVis}}"
+            HorizontalScrollBarVisibility="Auto"
+            HorizontalScrollMode="Enabled"
+            VerticalScrollBarVisibility="Disabled"
+            VerticalScrollMode="Disabled"
+            VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <!-- Cue kinds: Audio, Fade -->
+                <Border Style="{StaticResource PillBorderStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="0">
+                        <Button
+                            x:Name="AudioCueButton"
+                            AutomationProperties.Name="Add Audio cue"
+                            Style="{StaticResource ToolboxButtonStyle}"
+                            ToolTipService.ToolTip="Add Audio cue">
+                            <TextBlock
+                                FontSize="15"
+                                Style="{StaticResource GlyphTextStyle}"
+                                Text="{StaticResource IconKindAudio}" />
+                        </Button>
+                        <Button
+                            x:Name="FadeCueButton"
+                            AutomationProperties.Name="Add Fade cue"
+                            Style="{StaticResource ToolboxButtonStyle}"
+                            ToolTipService.ToolTip="Add Fade cue">
+                            <TextBlock
+                                FontSize="15"
+                                Style="{StaticResource GlyphTextStyle}"
+                                Text="{StaticResource IconKindFade}" />
+                        </Button>
+                    </StackPanel>
+                </Border>
+
+                <!-- Cue kinds: Group, Wait, Memo -->
+                <Border Style="{StaticResource PillBorderStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="0">
+                        <Button
+                            x:Name="GroupCueButton"
+                            AutomationProperties.Name="Add Group cue"
+                            Style="{StaticResource ToolboxButtonStyle}"
+                            ToolTipService.ToolTip="Add Group cue">
+                            <TextBlock
+                                FontSize="15"
+                                Style="{StaticResource GlyphTextStyle}"
+                                Text="{StaticResource IconKindGroup}" />
+                        </Button>
+                        <Button
+                            x:Name="WaitCueButton"
+                            AutomationProperties.Name="Add Wait cue"
+                            Style="{StaticResource ToolboxButtonStyle}"
+                            ToolTipService.ToolTip="Add Wait cue">
+                            <TextBlock
+                                FontSize="15"
+                                Style="{StaticResource GlyphTextStyle}"
+                                Text="{StaticResource IconKindWait}" />
+                        </Button>
+                        <Button
+                            x:Name="MemoCueButton"
+                            AutomationProperties.Name="Add Memo cue"
+                            Style="{StaticResource ToolboxButtonStyle}"
+                            ToolTipService.ToolTip="Add Memo cue">
+                            <TextBlock
+                                FontSize="15"
+                                Style="{StaticResource GlyphTextStyle}"
+                                Text="{StaticResource IconKindMemo}" />
+                        </Button>
+                    </StackPanel>
+                </Border>
+
+                <!-- Cue kinds: Control, Network, MIDI -->
+                <Border Style="{StaticResource PillBorderStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="0">
+                        <Button
+                            x:Name="ControlKindButton"
+                            AutomationProperties.Name="Add Control cue kind"
+                            Style="{StaticResource ToolboxButtonStyle}"
+                            ToolTipService.ToolTip="Add Control cue kind">
+                            <TextBlock
+                                FontSize="15"
+                                Style="{StaticResource GlyphTextStyle}"
+                                Text="{StaticResource IconKindControl}" />
+                        </Button>
+                        <Button
+                            x:Name="NetworkCueButton"
+                            AutomationProperties.Name="Add Network cue"
+                            Style="{StaticResource ToolboxButtonStyle}"
+                            ToolTipService.ToolTip="Add Network cue">
+                            <TextBlock
+                                FontSize="15"
+                                Style="{StaticResource GlyphTextStyle}"
+                                Text="{StaticResource IconKindNetwork}" />
+                        </Button>
+                        <Button
+                            x:Name="MidiCueButton"
+                            AutomationProperties.Name="Add MIDI cue"
+                            Style="{StaticResource ToolboxButtonStyle}"
+                            ToolTipService.ToolTip="Add MIDI cue">
+                            <TextBlock
+                                FontSize="15"
+                                Style="{StaticResource GlyphTextStyle}"
+                                Text="{StaticResource IconKindMidi}" />
+                        </Button>
+                    </StackPanel>
+                </Border>
+
+                <!-- Transport cues: Start, Stop, Pause, Load, Reset -->
+                <Border Style="{StaticResource PillBorderStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="0">
+                        <Button
+                            x:Name="StartCueButton"
+                            AutomationProperties.Name="Add Start transport cue"
+                            Style="{StaticResource ToolboxButtonStyle}"
+                            ToolTipService.ToolTip="Add Start transport cue">
+                            <TextBlock
+                                FontSize="15"
+                                Style="{StaticResource GlyphTextStyle}"
+                                Text="&#xE768;" />
+                        </Button>
+                        <Button
+                            x:Name="StopCueButton"
+                            AutomationProperties.Name="Add Stop transport cue"
+                            Style="{StaticResource ToolboxButtonStyle}"
+                            ToolTipService.ToolTip="Add Stop transport cue">
+                            <TextBlock
+                                FontSize="15"
+                                Style="{StaticResource GlyphTextStyle}"
+                                Text="&#xE71A;" />
+                        </Button>
+                        <Button
+                            x:Name="PauseCueButton"
+                            AutomationProperties.Name="Add Pause transport cue"
+                            Style="{StaticResource ToolboxButtonStyle}"
+                            ToolTipService.ToolTip="Add Pause transport cue">
+                            <TextBlock
+                                FontSize="15"
+                                Style="{StaticResource GlyphTextStyle}"
+                                Text="&#xE769;" />
+                        </Button>
+                        <Button
+                            x:Name="LoadCueButton"
+                            AutomationProperties.Name="Add Load transport cue"
+                            Style="{StaticResource ToolboxButtonStyle}"
+                            ToolTipService.ToolTip="Add Load transport cue">
+                            <TextBlock
+                                FontSize="15"
+                                Style="{StaticResource GlyphTextStyle}"
+                                Text="&#xE958;" />
+                        </Button>
+                        <Button
+                            x:Name="ResetCueButton"
+                            AutomationProperties.Name="Add Reset transport cue"
+                            Style="{StaticResource ToolboxButtonStyle}"
+                            ToolTipService.ToolTip="Add Reset transport cue">
+                            <TextBlock
+                                FontSize="15"
+                                Style="{StaticResource GlyphTextStyle}"
+                                Text="&#xE7A7;" />
+                        </Button>
+                    </StackPanel>
+                </Border>
+
+                <!-- Transport cues: Go To, Arm, Disarm, Target, Devamp, Control -->
+                <Border Style="{StaticResource PillBorderStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="0">
+                        <Button
+                            x:Name="GoToCueButton"
+                            AutomationProperties.Name="Add Go To transport cue"
+                            Style="{StaticResource ToolboxButtonStyle}"
+                            ToolTipService.ToolTip="Add Go To transport cue">
+                            <TextBlock
+                                FontSize="15"
+                                Style="{StaticResource GlyphTextStyle}"
+                                Text="&#xE8AD;" />
+                        </Button>
+                        <Button
+                            x:Name="ArmCueButton"
+                            AutomationProperties.Name="Add Arm transport cue"
+                            Style="{StaticResource ToolboxButtonStyle}"
+                            ToolTipService.ToolTip="Add Arm transport cue">
+                            <TextBlock
+                                FontSize="15"
+                                Style="{StaticResource GlyphTextStyle}"
+                                Text="&#xEA18;" />
+                        </Button>
+                        <Button
+                            x:Name="DisarmCueButton"
+                            AutomationProperties.Name="Add Disarm transport cue"
+                            Style="{StaticResource ToolboxButtonStyle}"
+                            ToolTipService.ToolTip="Add Disarm transport cue">
+                            <TextBlock
+                                FontSize="15"
+                                Style="{StaticResource GlyphTextStyle}"
+                                Text="&#xE711;" />
+                        </Button>
+                        <Button
+                            x:Name="TargetCueButton"
+                            AutomationProperties.Name="Add Target transport cue"
+                            Style="{StaticResource ToolboxButtonStyle}"
+                            ToolTipService.ToolTip="Add Target transport cue">
+                            <TextBlock
+                                FontSize="15"
+                                Style="{StaticResource GlyphTextStyle}"
+                                Text="&#xEB44;" />
+                        </Button>
+                        <Button
+                            x:Name="DevampCueButton"
+                            AutomationProperties.Name="Add Devamp transport cue"
+                            Style="{StaticResource ToolboxButtonStyle}"
+                            ToolTipService.ToolTip="Add Devamp transport cue">
+                            <TextBlock
+                                FontSize="15"
+                                Style="{StaticResource GlyphTextStyle}"
+                                Text="&#xE74F;" />
+                        </Button>
+                        <Button
+                            x:Name="ControlCueButton"
+                            AutomationProperties.Name="Add Control transport cue"
+                            Style="{StaticResource ToolboxButtonStyle}"
+                            ToolTipService.ToolTip="Add Control transport cue">
+                            <TextBlock
+                                FontSize="15"
+                                Style="{StaticResource GlyphTextStyle}"
+                                Text="&#xE8AB;" />
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Show Mode collapses the toolbox to a read-only label, as on macOS. -->
+        <StackPanel
+            Orientation="Horizontal"
+            Spacing="6"
+            VerticalAlignment="Center"
+            Visibility="{Binding ShowMode, Converter={StaticResource BoolToVis}}">
+            <TextBlock
+                Foreground="{ThemeResource TextSecondaryBrush}"
+                Style="{StaticResource GlyphTextStyle}"
+                Text="&#xE72E;" />
+            <TextBlock
+                FontSize="12"
+                Foreground="{ThemeResource TextSecondaryBrush}"
+                Text="Read-only" />
+        </StackPanel>
+
+        <!-- Trailing tools, kept visible in Show Mode for the Show Mode toggle. -->
+        <StackPanel
+            HorizontalAlignment="Right"
+            VerticalAlignment="Center"
+            Orientation="Horizontal"
+            Spacing="8">
+            <Button
+                x:Name="WarningsButton"
+                Width="32"
+                Height="32"
+                MinWidth="0"
+                MinHeight="0"
+                Padding="0"
+                AutomationProperties.Name="Show warnings"
+                Background="Transparent"
+                BorderThickness="0"
+                CornerRadius="4"
+                Foreground="{ThemeResource TextPrimaryBrush}"
+                ToolTipService.ToolTip="Show warnings">
+                <Grid Width="18" Height="18">
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        Style="{StaticResource GlyphTextStyle}"
+                        Text="&#xE7BA;"
+                        VerticalAlignment="Center" />
+                    <Ellipse
+                        Width="8"
+                        Height="8"
+                        Margin="0,-2,-2,0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Fill="{ThemeResource ErrorBrush}"
+                        Visibility="{x:Bind WarningsVisibility, Mode=OneWay}" />
+                </Grid>
+            </Button>
+            <Button
+                x:Name="CueActionsButton"
+                Width="32"
+                Height="32"
+                MinWidth="0"
+                MinHeight="0"
+                Padding="0"
+                AutomationProperties.Name="More transport and show actions"
+                Background="Transparent"
+                BorderThickness="0"
+                CornerRadius="4"
+                Foreground="{ThemeResource TextPrimaryBrush}"
+                ToolTipService.ToolTip="More transport and show actions">
+                <Button.Flyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem x:Name="PauseAllMenuItem" Text="Pause All" />
+                        <MenuFlyoutItem x:Name="ResumeAllMenuItem" Text="Resume All" />
+                        <MenuFlyoutItem x:Name="ResetAllMenuItem" Text="Reset All" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem x:Name="SettingsMenuItem" Text="Settings…" />
+                        <MenuFlyoutItem x:Name="ShowWarningsMenuItem" Text="Show Warnings…" />
+                    </MenuFlyout>
+                </Button.Flyout>
+                <TextBlock Style="{StaticResource GlyphTextStyle}" Text="&#xE712;" />
+            </Button>
+            <!-- Custom sliding Edit (pencil) / View (eye) toggle matching macOS ShowModeToggle. -->
+            <Button
+                x:Name="ShowModeButton"
+                Width="64"
+                Height="32"
+                MinWidth="64"
+                MinHeight="32"
+                Padding="3"
+                AutomationProperties.Name="Show Mode"
+                Background="#14FFFFFF"
+                BorderBrush="#29FFFFFF"
+                BorderThickness="1"
+                CornerRadius="7"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch"
+                ToolTipService.ToolTip="Edit Mode / Show Mode (view only)">
+                <Grid>
+                    <Border
+                        x:Name="ShowModeThumb"
+                        Width="28"
+                        Height="24"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        Background="#2BFFFFFF"
+                        BorderBrush="#38FFFFFF"
+                        BorderThickness="1"
+                        CornerRadius="5">
+                        <Border.RenderTransform>
+                            <TranslateTransform x:Name="ShowModeThumbTransform" X="0" />
+                        </Border.RenderTransform>
+                    </Border>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="28" />
+                            <ColumnDefinition Width="28" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            x:Name="EditModeGlyph"
+                            Grid.Column="0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            FontSize="12.5"
+                            Foreground="{ThemeResource TextPrimaryBrush}"
+                            Style="{StaticResource GlyphTextStyle}"
+                            Text="{StaticResource IconEdit}" />
+                        <TextBlock
+                            x:Name="ViewModeGlyph"
+                            Grid.Column="1"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            FontSize="12.5"
+                            Foreground="{ThemeResource TextSecondaryBrush}"
+                            Style="{StaticResource GlyphTextStyle}"
+                            Text="{StaticResource IconView}" />
+                    </Grid>
+                </Grid>
+            </Button>
+        </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

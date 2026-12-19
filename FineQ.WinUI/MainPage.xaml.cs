@@ -5,8 +5,10 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using FineQ.Windows.ViewModels;
 using FineQ.Windows.Views;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Windows.Graphics;
@@ -14,9 +16,23 @@ using Windows.Graphics;
 namespace FineQ_WinUI;
 
 /// <summary>
-/// The shell: transport, welcome/show content, the inspector and the status
-/// strip. The page binds to the shared <see cref="WorkspaceViewModel"/> that
-/// App composes; it never creates a workspace or a core.
+/// A grid that shows the vertical resize cursor while hovering the inspector
+/// splitter. WinUI 3 exposes ProtectedCursor only to derived elements, and it
+/// must be assigned after the element is loaded.
+/// </summary>
+public sealed class SplitterBorder : Grid
+{
+    public SplitterBorder()
+    {
+        Loaded += (_, _) =>
+            ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeNorthSouth);
+    }
+}
+
+/// <summary>
+/// The shell: transport, notices, cue toolbox, welcome/show content and the
+/// inspector. The page binds to the shared <see cref="WorkspaceViewModel"/> that App composes;
+/// it never creates a workspace or a core.
 /// </summary>
 /// <remarks>
 /// The child views are created by <see cref="PrepareShell"/> after App has
@@ -26,10 +42,17 @@ namespace FineQ_WinUI;
 /// </remarks>
 public sealed partial class MainPage : Page, INotifyPropertyChanged
 {
+    private const double MinCueListHeight = 96;
+    private const double MinInspectorHeight = 160;
+    private const double SplitterHeight = 8;
+
     private bool _shellPrepared;
     private bool _launchDismissed;
     private bool _warningsOpen;
     private Window? _settingsWindow;
+    private bool _inspectorDragging;
+    private double _inspectorDragStartY;
+    private double _inspectorDragStartHeight;
 
     public MainPage()
     {
@@ -48,14 +71,14 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
     /// <summary>True while the cue list and inspector should be on screen.</summary>
     public bool IsShowVisible => App.Workspace is { ShowsWelcome: false };
 
-    public bool IsDirty => App.Workspace?.IsDirty == true;
+    /// <summary>True while the core has stopped after an internal fault.</summary>
+    public bool HasEngineFault => App.Workspace?.Snapshot?.EngineFaulted == true;
 
-    public bool HasRunning => App.Workspace is { RunningCount: > 0 };
+    /// <summary>The recovery banner text, or an empty string when there is none.</summary>
+    public string RecoveryText => App.Workspace?.Snapshot?.RecoveryNotice ?? string.Empty;
 
-    public string RunningText =>
-        App.Workspace is { RunningCount: > 0 } workspace
-            ? workspace.RunningCount + " running"
-            : string.Empty;
+    /// <summary>True while the recovery banner should be shown.</summary>
+    public bool HasRecoveryNotice => RecoveryText.Length > 0;
 
     /// <summary>
     /// True once the shell views exist and the launch surface has been
@@ -87,6 +110,7 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
 
         WelcomeHost.Content = new WelcomeView { DataContext = workspace };
         TransportHost.Content = new TransportBar { DataContext = workspace };
+        CueToolsHost.Content = new CueToolsBar { DataContext = workspace };
         CueListHost.Content = new CueListView { DataContext = workspace };
         InspectorHost.Content = new InspectorView { DataContext = workspace };
 
@@ -99,7 +123,7 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
 
         UpdateChrome();
         UpdateWindowTitle();
-        Bindings.Update();
+        RefreshNotices();
     }
 
     /// <summary>
@@ -169,18 +193,49 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
                 break;
 
             case nameof(WorkspaceViewModel.IsDirty):
-                Notify(nameof(IsDirty));
+                // The dirty marker lives in the window title now; the old
+                // status-strip text is gone.
                 UpdateWindowTitle();
                 break;
 
-            case nameof(WorkspaceViewModel.RunningCount):
-                Notify(nameof(HasRunning));
-                Notify(nameof(RunningText));
+            case nameof(WorkspaceViewModel.Snapshot):
+                RefreshNotices();
                 break;
 
             case nameof(WorkspaceViewModel.Title):
                 UpdateWindowTitle();
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Pushes the inline engine-fault and recovery notices. Bindings.Update
+    /// refreshes the remaining x:Bind values on the shell.
+    /// </summary>
+    private void RefreshNotices()
+    {
+        Notify(nameof(HasEngineFault));
+        Notify(nameof(RecoveryText));
+        Notify(nameof(HasRecoveryNotice));
+        Bindings.Update();
+    }
+
+    private void OnDismissRecovery(object sender, RoutedEventArgs e)
+    {
+        var workspace = App.Workspace;
+        if (workspace is null)
+        {
+            return;
+        }
+
+        try
+        {
+            workspace.Core.ClearRecoveryNotice();
+            workspace.Refresh();
+        }
+        catch (Exception exception)
+        {
+            workspace.OutputError = "Couldn’t dismiss the recovery notice: " + exception.Message;
         }
     }
 
@@ -329,6 +384,66 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
         {
             _warningsOpen = false;
         }
+    }
+
+    private void OnInspectorSplitterPointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (ShowRoot.ActualHeight <= 0)
+        {
+            return;
+        }
+
+        _inspectorDragStartY = e.GetCurrentPoint(ShowRoot).Position.Y;
+        _inspectorDragStartHeight = ShowRoot.RowDefinitions[0].ActualHeight;
+        _inspectorDragging = InspectorSplitter.CapturePointer(e.Pointer);
+        e.Handled = true;
+    }
+
+    private void OnInspectorSplitterPointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_inspectorDragging || ShowRoot.ActualHeight <= 0)
+        {
+            return;
+        }
+
+        var currentY = e.GetCurrentPoint(ShowRoot).Position.Y;
+        var delta = currentY - _inspectorDragStartY;
+
+        // Keep the cue list at least 96px and leave room for the inspector's
+        // 160px minimum plus the 8px splitter. Never let the upper bound fall
+        // below the lower bound, which would make Math.Clamp throw.
+        var maxHeight = Math.Max(MinCueListHeight, ShowRoot.ActualHeight - MinInspectorHeight - SplitterHeight);
+        var newHeight = Math.Clamp(_inspectorDragStartHeight + delta, MinCueListHeight, maxHeight);
+
+        ShowRoot.RowDefinitions[0].Height = new GridLength(newHeight, GridUnitType.Pixel);
+        e.Handled = true;
+    }
+
+    private void OnInspectorSplitterPointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        EndInspectorDrag();
+    }
+
+    private void OnInspectorSplitterPointerCanceled(object sender, PointerRoutedEventArgs e)
+    {
+        EndInspectorDrag();
+    }
+
+    private void EndInspectorDrag()
+    {
+        if (!_inspectorDragging)
+        {
+            return;
+        }
+
+        _inspectorDragging = false;
+        InspectorSplitter.ReleasePointerCaptures();
+    }
+
+    private void OnInspectorSplitterDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        ShowRoot.RowDefinitions[0].Height = new GridLength(2, GridUnitType.Star);
+        e.Handled = true;
     }
 
     private void Notify([CallerMemberName] string? propertyName = null)

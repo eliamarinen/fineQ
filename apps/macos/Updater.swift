@@ -59,7 +59,14 @@ final class Updater {
                     }
                     return
                 }
-                guard await self.confirmInstall(manifest) else { return }
+                // Wait for the launch screen to close so the modal alert is not hidden behind it.
+                while !interactive && LaunchScreenController.shared.isActive {
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                }
+                guard await self.confirmInstall(manifest) else {
+                    NotificationCenter.default.post(name: .fineQRevealMainWindow, object: nil)
+                    return
+                }
                 try await self.downloadAndInstall(manifest)
             } catch {
                 if interactive {
@@ -387,7 +394,9 @@ final class Updater {
         alert.messageText = title
         alert.informativeText = message
         alert.addButton(withTitle: "OK")
-        present(alert)
+        present(alert) { _ in
+            NotificationCenter.default.post(name: .fineQRevealMainWindow, object: nil)
+        }
     }
 
     private func showError(_ error: Error) {
@@ -396,19 +405,22 @@ final class Updater {
         alert.messageText = "Could not check for updates"
         alert.informativeText = error.localizedDescription
         alert.addButton(withTitle: "OK")
-        present(alert)
+        present(alert) { _ in
+            NotificationCenter.default.post(name: .fineQRevealMainWindow, object: nil)
+        }
     }
 
     private func present(
         _ alert: NSAlert,
         completion: ((NSApplication.ModalResponse) -> Void)? = nil
     ) {
-        if let window = NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible }) {
-            alert.beginSheetModal(for: window) { response in completion?(response) }
-            return
-        }
+        NSApp.activate(ignoringOtherApps: true)
         let response = alert.runModal()
-        completion?(response)
+        alert.window.orderOut(nil)
+        // Let AppKit finish tearing down the modal session before reopening/focusing windows.
+        DispatchQueue.main.async {
+            completion?(response)
+        }
     }
 
     private func present(_ alert: NSAlert) async -> NSApplication.ModalResponse {
