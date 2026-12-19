@@ -4,62 +4,45 @@ Audio output setup, MIDI messages and triggers, and OSC remote control.
 
 ## Audio outputs and auditioning
 
-- Audio cues route to your configured output devices. Override the device per cue on the
-  **I/O** tab.
-- In **Show Settings > Audition output**, pick a separate **Audition device** (for
-  example, headphones). Pressing `⌥V` plays the selected Audio cue there without moving
-  the playhead.
-- If you connect or disconnect an audio interface while fineQ is open, click
-  **Refresh Devices** in Show Settings or the cue's **I/O** tab.
-- If a show references a disconnected device, fineQ shows a warning in **Warnings**.
+Audio cues route to your configured output devices, and you can override the device per
+cue on the I/O tab. To rehearse on headphones, pick a separate Audition device under
+Show Settings > Audition output. Pressing `⌥V` plays the selected Audio cue there without
+moving the playhead.
+
+If you plug in or unplug an audio interface while fineQ is open, click Refresh Devices
+in Show Settings or on the cue's I/O tab. When a show references a disconnected device,
+fineQ puts a warning in the Warnings window.
 
 ## MIDI
 
-### Sending MIDI
+To send MIDI, add a MIDI cue and pick a destination in Settings. fineQ supports Note On
+(channel, note, velocity), Note Off (channel, note, velocity), Control Change (channel,
+controller, value), Program Change (channel, program), and MIDI Show Control (device ID,
+command format, command, cue number).
 
-Add a **MIDI** cue and pick a destination in **Settings**. Supported message types:
-
-- **Note On** (channel, note, velocity)
-- **Note Off** (channel, note, velocity)
-- **Control Change (CC)** (channel, controller, value)
-- **Program Change** (channel, program)
-- **MIDI Show Control (MSC)** (device ID, command format, command, cue number)
-
-### Receiving MIDI triggers
-
-Enable **Enable MIDI input (fineQ Input)** in **Show Settings > Remote control**. fineQ
-publishes a virtual MIDI input port named **`fineQ Input`**.
-
-On any cue's **Triggers** tab, assign a MIDI Note or Control Change message (channel and
-number). Note On and CC messages with velocity or value above 0 fire the cue.
+To receive MIDI triggers, turn on Enable MIDI input (`fineQ Input`) under Show Settings
+> Remote control. fineQ creates a virtual MIDI input port named `fineQ Input`. Then open
+a cue's Triggers tab and assign a Note or Control Change message with channel and
+number. Note On and CC messages with velocity or value above 0 fire the cue.
 
 !!! note "Session-only switch"
 
-    *Enable MIDI input* resets each session. Each cue's assigned MIDI trigger is saved in
-    your `.fineq` show file.
+    The Enable MIDI input toggle resets each session, so turn it back on after a relaunch.
+    Individual cue MIDI triggers save inside your `.fineq` show file.
 
 ## OSC (Open Sound Control)
 
-### Sending OSC
+To send OSC, add a Network cue and enter the host, port, OSC address (default
+`/cue/go`), and optional Integer, Float, String, or Boolean arguments. Click Send Message
+in the editor to test it.
 
-Add a **Network** cue and set the host, port, OSC address (default `/cue/go`), and
-optional typed arguments:
-
-- Integer
-- Float
-- String
-- Boolean
-
-Click **Send Message** in the editor to test it.
-
-### Receiving OSC
-
-Enable **Listen for OSC on 127.0.0.1** in **Show Settings > Remote control**. Default
-port: **`53001`** (configurable from `1024` to `65535`).
+To receive OSC, turn on Listen for OSC on `127.0.0.1` under Show Settings > Remote
+control. The default port is `53001`, and you can change it to anything between `1024`
+and `65535`.
 
 !!! note "Local-only listener"
 
-    On macOS, fineQ listens on `127.0.0.1` only. It is not exposed directly to the local
+    On macOS, fineQ listens on `127.0.0.1` only. It isn't exposed directly to your local
     network.
 
 Built-in OSC addresses:
@@ -67,16 +50,16 @@ Built-in OSC addresses:
 | Address | Action |
 | --- | --- |
 | `/go` | Fire GO (honors standby and double-GO protections) |
-| `/panic` | Fade out all running cues |
-| `/stop` or `/workspace/stopAll` | Hard-stop all running cues |
-| `/pause` or `/workspace/pauseAll` | Pause all running cues |
-| `/resume` or `/workspace/resumeAll` | Resume all paused cues |
+| `/panic` | Fade out running cues |
+| `/stop` or `/workspace/stopAll` | Hard-stop running cues |
+| `/pause` or `/workspace/pauseAll` | Pause running cues |
+| `/resume` or `/workspace/resumeAll` | Resume paused cues |
 | `/reset` or `/workspace/resetAll` | Reset the show |
 | `/playhead/next` | Move standby playhead to the next cue |
 | `/playhead/previous` | Move standby playhead to the previous cue |
 | `/cue/<number>/start` | Start the cue with matching `<number>` |
 | `/cue/<number>/stop` | Stop the cue with matching `<number>` |
 
-You can also set a custom **OSC trigger** address on any cue's **Triggers** tab. If 2 cues
-share the same number, number-addressed OSC commands ignore that number to avoid firing
-the wrong cue.
+You can also set a custom OSC trigger address on a cue's Triggers tab. If 2 cues share
+the same number, number-addressed OSC commands ignore that number so they don't fire the
+wrong cue.

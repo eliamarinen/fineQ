@@ -4,41 +4,26 @@ Show Settings options and the default macOS keyboard shortcuts.
 
 ## Show Settings reference
 
-### Transport
-
-- **Minimum time between GO:** cooldown (seconds) for double-GO protection.
-- **Require a key up before re-arming GO:** stops a held GO key from firing repeatedly.
-- **Panic duration:** fade-out length (seconds) for **Panic**.
-- **Auto-number new cues:** assigns sequential numbers as you add cues.
-- **Enable auto-load for new cues:** turns on auto-load by default for new cues.
-- **Lock playhead to selection:** keeps the standby playhead on the selected row.
-
-### Remote control
-
-- **Listen for OSC on 127.0.0.1** and **Listen port** (default `53001`). See
-  [Audio, MIDI, and OSC](connections.md).
-- **Enable MIDI input (fineQ Input):** turns on the virtual MIDI trigger input port for
-  the current session.
-
-### Audition output
-
-- **Audition device:** pick a dedicated output for `⌥V`, or choose *Same as cue output*.
-- **Refresh Devices:** re-scans connected audio outputs.
-
-### Performance
-
-- Reminder that Show Mode is remembered across launches so a show machine reopens locked.
-
-### Privacy
-
-- Controls opt-in anonymous crash and error reporting (off by default). See
-  [Privacy and troubleshooting](privacy-and-safety.md).
+| Section | Setting | What it does |
+| --- | --- | --- |
+| Transport | Minimum time between GO | Cooldown window (seconds) for double-GO protection. |
+| Transport | Require a key up before re-arming GO | Stops a held GO key from firing repeatedly. |
+| Transport | Panic duration | Fade-out length (seconds) for Panic. |
+| Transport | Auto-number new cues | Assigns sequential numbers as you add cues. |
+| Transport | Enable auto-load for new cues | Turns on auto-load by default for new cues. |
+| Transport | Lock playhead to selection | Keeps the standby playhead on the selected row. |
+| Remote control | Listen for OSC on 127.0.0.1 | Enables the local OSC listener (default port `53001`). See [Audio, MIDI, and OSC](connections.md). |
+| Remote control | Enable MIDI input (fineQ Input) | Publishes the virtual MIDI trigger port for this session. |
+| Audition output | Audition device | Output for `⌥V`, or Same as cue output. |
+| Audition output | Refresh Devices | Re-scans connected audio outputs. |
+| Performance | Show Mode note | Reminds you that Show Mode persists across launches. |
+| Privacy | Anonymous reporting | Opt-in crash and error reporting (off by default). See [Privacy and troubleshooting](privacy-and-safety.md). |
 
 ## Default keyboard shortcuts (macOS)
 
-All 35 operator shortcuts can be remapped in **Show Settings > Keyboard**. Standard
-macOS File, Edit, and Window shortcuts (`⌘N`, `⌘O`, `⌘S`, `⌘Z`, `⌘C`, `⌘V`, `⌘Q`, `⌘W`,
-`⌘,`) stay fixed.
+You can remap the 35 operator shortcuts under Show Settings > Keyboard. Standard macOS
+File, Edit, and Window shortcuts (`⌘N`, `⌘O`, `⌘S`, `⌘Z`, `⌘C`, `⌘V`, `⌘Q`, `⌘W`, `⌘,`)
+stay fixed.
 
 ### Transport
 
@@ -102,11 +87,9 @@ macOS File, Edit, and Window shortcuts (`⌘N`, `⌘O`, `⌘S`, `⌘Z`, `⌘C`, 
 
 ## Remapping shortcuts
 
-1. Open **Show Settings > Keyboard**.
-2. Click the shortcut you want to change and press the new key or chord.
-3. If the key is taken or reserved by macOS, fineQ displays a conflict message and keeps
-   the old binding.
-4. Click **Restore Defaults** to revert.
+Open Show Settings > Keyboard, click the shortcut you want to change, and press a new key
+or chord. If it's already taken or reserved by macOS, fineQ shows a conflict message and
+keeps the old binding. Click Restore Defaults to reset the layout.
 
-Unmodified single-key shortcuts (`Space`, `P`, `F`, etc.) are disabled while typing in a
-text field.
+Unmodified single-key shortcuts (`Space`, `P`, `F`, etc.) pause while you're typing in
+a text field.

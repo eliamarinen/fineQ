@@ -13,7 +13,7 @@ How to install fineQ, build a show, connect audio and remote control, and run a 
 | Chapter | Covers |
 | --- | --- |
 | [Getting started](getting-started.md) | Installing fineQ, creating shows, importing audio, and saving `.fineq` bundles. |
-| [Cue types and groups](cues.md) | All 8 cue types, timing, continue modes, and group modes. |
+| [Cue types and groups](cues.md) | The 8 cue types, timing, continue modes, and group modes. |
 | [Running a show](running-a-show.md) | GO safety, standby playhead, Panic, Preview, Audition, Active Cues, Warnings, and Show Mode. |
 | [Audio, MIDI, and OSC](connections.md) | Output devices, private auditioning, MIDI messages and triggers, and OSC remote control. |
 | [Settings and shortcuts](settings-and-shortcuts.md) | Show Settings options, default macOS keyboard shortcuts, and remapping. |
@@ -21,17 +21,18 @@ How to install fineQ, build a show, connect audio and remote control, and run a 
 
 ## Platform status
 
-- **macOS (13 Ventura or later):** Available on the [Download](../releases.md) page.
-- **Windows:** In development, not released yet. See the [Windows parity map](../windows-parity.md).
+macOS 13 Ventura or later is available now on the [Download](../releases.md) page. The
+Windows app is still in development and isn't released yet. Track progress on the
+[Windows parity map](../windows-parity.md).
 
 !!! warning "Using a Mac for a live show?"
 
-    If you are using a Mac today, use [QLab](https://qlab.app/). fineQ is an independent
+    If you're using a Mac today, use [QLab](https://qlab.app/). fineQ is an independent
     project inspired by it, and QLab is more stable and reliable on macOS.
 
 ## License
 
-fineQ is free for **personal, non-commercial use** under the
+fineQ is free for personal, non-commercial use under the
 [Business Source License 1.1](https://github.com/eliamarinen/fineQ/blob/main/LICENSE).
 Commercial, organizational, internal business, and client work require a separate
 commercial license.
