@@ -13,3 +13,5 @@ apps/windows/Releases/
 # Local agent instructions
 /AGENTS.md
 /agents.md
+apps/macos/AGENTS.md
+FineQ.WinUI/AGENTS.md
