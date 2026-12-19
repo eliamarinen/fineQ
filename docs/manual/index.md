@@ -1,40 +1,37 @@
 # User Manual
 
-Welcome to the fineQ User Manual. This guide walks through everything you need to
-install fineQ, build a show, connect audio and remote control, and run a calm,
-dependable performance.
+How to install fineQ, build a show, connect audio and remote control, and run a performance.
 
-!!! info "Looking to compile or contribute?"
+!!! info "Compiling or contributing?"
 
     Build instructions, update signing, release pipelines, and Windows development notes
-    live in the **Developing** section: [macOS Build & Verify](../macos.md) and
-    [Windows Build & Verify](../windows-build.md).
+    are under **Developing**: [macOS build and verify](../macos.md) and
+    [Windows build and verify](../windows-build.md).
 
-## What is in this manual
+## Chapters
 
-| Chapter | What you will learn |
+| Chapter | Covers |
 | --- | --- |
-| [Getting Started](getting-started.md) | Installing fineQ, opening your first show, importing audio, and saving `.fineq` bundles. |
-| [Cue Types & Groups](cues.md) | Every cue type (Audio, Fade, Group, Wait, Control, Network/OSC, MIDI, Memo), timing, and Group modes. |
-| [Running a Show](running-a-show.md) | Using GO safely, standby playhead, Panic, Preview, Audition, Active Cues, Warnings, and Show Mode. |
-| [Audio, MIDI & OSC](connections.md) | Output devices, private auditioning, MIDI messages and triggers, and remote control over OSC. |
-| [Settings & Shortcuts](settings-and-shortcuts.md) | Show Settings options, the full default keyboard shortcut list, and remapping shortcuts. |
-| [Privacy & Troubleshooting](privacy-and-safety.md) | Optional anonymous crash reporting, error windows, show-day checklist, and common fixes. |
+| [Getting started](getting-started.md) | Installing fineQ, creating shows, importing audio, and saving `.fineq` bundles. |
+| [Cue types and groups](cues.md) | All 8 cue types, timing, continue modes, and group modes. |
+| [Running a show](running-a-show.md) | GO safety, standby playhead, Panic, Preview, Audition, Active Cues, Warnings, and Show Mode. |
+| [Audio, MIDI, and OSC](connections.md) | Output devices, private auditioning, MIDI messages and triggers, and OSC remote control. |
+| [Settings and shortcuts](settings-and-shortcuts.md) | Show Settings options, default macOS keyboard shortcuts, and remapping. |
+| [Privacy and troubleshooting](privacy-and-safety.md) | Opt-in crash reporting, error windows, show-day checklist, and common fixes. |
 
-## Platform availability
+## Platform status
 
-- **macOS (13 Ventura or later):** Available now from the [Download](../releases.md) page.
-- **Windows:** Currently in development and not yet released. See the
-  [Windows parity map](../windows-parity.md) for current progress.
+- **macOS (13 Ventura or later):** Available on the [Download](../releases.md) page.
+- **Windows:** In development, not released yet. See the [Windows parity map](../windows-parity.md).
 
-!!! warning "Note for Mac productions"
+!!! warning "Using a Mac for a live show?"
 
-    fineQ is an independent project inspired by QLab. If you are running a live production
-    on macOS today and need maximum stability, we recommend [QLab](https://qlab.app/).
+    If you are using a Mac today, use [QLab](https://qlab.app/). fineQ is an independent
+    project inspired by it, and QLab is more stable and reliable on macOS.
 
 ## License
 
-fineQ is free to use for **personal, non-commercial purposes** under the
+fineQ is free for **personal, non-commercial use** under the
 [Business Source License 1.1](https://github.com/eliamarinen/fineQ/blob/main/LICENSE).
 Commercial, organizational, internal business, and client work require a separate
 commercial license.

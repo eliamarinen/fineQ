@@ -1,6 +1,6 @@
 ---
-title: fineQ — Show control made calm
-description: Cue-based show control for live audio, fades, MIDI, and OSC — designed for calm, focused booths.
+title: fineQ
+description: Cue-based show control for audio, fades, MIDI, and OSC.
 hide:
   - navigation
   - toc
@@ -8,121 +8,99 @@ hide:
 
 <section class="fineq-hero">
   <div class="fineq-hero__brand">
-    <img class="fineq-hero__logo" src="assets/logo.svg" alt="" width="76" height="48">
+    <img class="fineq-hero__logo" src="assets/logo.svg" alt="" width="72" height="45">
     <h1 class="fineq-hero__title">fineQ</h1>
   </div>
 
   <figure class="fineq-hero__media">
-    <img src="https://i.postimg.cc/43xBCJzy/shot-1x-(1).png" alt="fineQ show control workspace showing a cue list, transport controls, and cue inspector" loading="eager">
+    <img src="https://i.postimg.cc/43xBCJzy/shot-1x-(1).png" alt="fineQ cue list, transport controls, and inspector" loading="eager">
   </figure>
 
   <p class="fineq-hero__subtitle">
-    Cue-based show control for theater, live events, and performance booths.
-    Fire audio, shape fades, and keep your whole show moving on a single key press.
+    Show control for audio, fades, MIDI, and OSC. Build a cue list, hit Space to fire the next cue, and keep Esc ready if something goes wrong.
   </p>
 
   <div class="fineq-hero__actions">
     <a class="md-button md-button--primary fineq-cta" href="releases/">Download fineQ</a>
-    <a class="md-button fineq-cta" href="manual/">Read the User Manual</a>
+    <a class="md-button fineq-cta" href="manual/">User Manual</a>
   </div>
 </section>
 
 <section class="fineq-section">
-  <div class="fineq-section__header">
-    <h2>Built for the booth, not the clutter</h2>
-    <p>Everything stays visible, predictable, and easy to hit under show-night pressure.</p>
-  </div>
-
-  <div class="fineq-features">
-    <article class="fineq-card">
-      <h3>Standby-safe GO</h3>
-      <p>Keep your eyes on the stage. Double-GO protection, optional key-up re-arming, and clear color cues help prevent accidental double triggers.</p>
-    </article>
-
-    <article class="fineq-card">
-      <h3>Audio &amp; smooth fades</h3>
-      <p>Drop in sound effects and music, trim and loop them on the waveform, route outputs, and blend levels effortlessly with natural fade curves.</p>
-    </article>
-
-    <article class="fineq-card">
-      <h3>Groups &amp; playlists</h3>
-      <p>Run whole moments together on a timeline, step through sequences manually, shuffle background playlists with crossfades, or pick cues at random.</p>
-    </article>
-
-    <article class="fineq-card">
-      <h3>Show Mode protection</h3>
-      <p>Lock the cue list into a read-only view before doors open so a stray click never changes a level, target, or timing mid-performance.</p>
-    </article>
-
-    <article class="fineq-card">
-      <h3>Talks to the rest of your rig</h3>
-      <p>Send lighting, sound, and show-control cues via OSC and MIDI, or trigger fineQ remotely from consoles and control surfaces.</p>
-    </article>
-
-    <article class="fineq-card">
-      <h3>Portable show files</h3>
-      <p>Every show travels as a single <code>.fineq</code> file with full undo history, color tags, flags, and clear warnings when something needs attention.</p>
-    </article>
-  </div>
-</section>
-
-<section class="fineq-section">
-  <div class="fineq-section__header">
-    <h2>From rehearsal to curtain call</h2>
-  </div>
-
-  <div class="fineq-steps">
-    <div class="fineq-step">
-      <span class="fineq-step__num">1</span>
-      <h3>Build your cue list</h3>
-      <p>Drag audio straight into your show, add fades, waits, groups, and reminders, and organize moments with numbers and colors.</p>
+  <h2>What you can run with it</h2>
+  <dl class="fineq-list">
+    <div>
+      <dt>Standby-safe GO</dt>
+      <dd>Double-GO cooldown and optional key-up re-arm stop accidental double fires. When a press is blocked, the GO button turns red.</dd>
     </div>
-    <div class="fineq-step">
-      <span class="fineq-step__num">2</span>
-      <h3>Rehearse with confidence</h3>
-      <p>Preview cues without moving the playhead, audition tracks privately on headphones, and clear any warnings before tech ends.</p>
+    <div>
+      <dt>Audio and fades</dt>
+      <dd>Drop in sound files, trim on the waveform, loop or change playback rate, pick an output device, and fade levels with 4 curves.</dd>
     </div>
-    <div class="fineq-step">
-      <span class="fineq-step__num">3</span>
-      <h3>Run the show</h3>
-      <p>Switch to Show Mode, press <strong>Space</strong> to GO, and keep <strong>Esc</strong> ready for a smooth Panic fade whenever live theater surprises you.</p>
+    <div>
+      <dt>Groups and playlists</dt>
+      <dd>Fire children together on a timeline, step through manually, pick one at random, or run a shuffled playlist with crossfades.</dd>
     </div>
-  </div>
+    <div>
+      <dt>Show Mode</dt>
+      <dd>Lock the cue list read-only before doors open so a stray click cannot change timings, levels, or targets. Stays locked on relaunch.</dd>
+    </div>
+    <div>
+      <dt>MIDI and OSC</dt>
+      <dd>Send OSC messages and MIDI notes, CC, program changes, or MSC to other gear. Trigger fineQ from consoles or controllers.</dd>
+    </div>
+    <div>
+      <dt>Single-file shows</dt>
+      <dd>Shows save as portable <code>.fineq</code> bundles with undo history, colors, flags, and warnings for missing files or offline devices.</dd>
+    </div>
+  </dl>
+</section>
+
+<section class="fineq-section fineq-note">
+  <p>
+    <strong>On a Mac? Use <a href="https://qlab.app/">QLab</a> for live shows.</strong>
+    fineQ is an independent project inspired by it. QLab is still more stable and reliable on macOS.
+  </p>
 </section>
 
 <section class="fineq-section">
-  <div class="fineq-note">
-    <strong>Running a show on Mac today?</strong>
-    <p>
-      fineQ is an independent project inspired by QLab. If you need battle-tested stability
-      for a live production on macOS right now, we recommend
-      <a href="https://qlab.app/">QLab</a> — it remains the safer, more mature choice on Mac.
-    </p>
-  </div>
+  <h2>Typical show workflow</h2>
+  <ol class="fineq-workflow">
+    <li>
+      <strong>Build the cue list.</strong>
+      Drag audio files into the list, add fades, waits, groups, and memos, then number and color the cues that matter.
+    </li>
+    <li>
+      <strong>Check it before doors.</strong>
+      Preview cues without moving the playhead, audition tracks privately on headphones, and clear any warnings.
+    </li>
+    <li>
+      <strong>Run the show.</strong>
+      Turn on Show Mode, press Space for GO, and double-tap Esc to hard-stop if a fade is too slow.
+    </li>
+  </ol>
 </section>
 
 <section class="fineq-section">
+  <h2>Platforms</h2>
   <div class="fineq-platforms">
-    <article class="fineq-platform">
-      <span class="fineq-status fineq-status--available">Available</span>
-      <h3>macOS</h3>
-      <p>Ready to download for macOS 13 and later. Includes audio playback, fades, groups, MIDI, OSC, custom shortcuts, and in-app update checks.</p>
-      <a href="releases/">Get fineQ for macOS →</a>
-    </article>
-    <article class="fineq-platform">
-      <span class="fineq-status fineq-status--soon">In progress</span>
-      <h3>Windows</h3>
-      <p>A Windows version is actively being built so booths on Windows can enjoy the same clean cue-list workflow.</p>
-      <a href="windows-parity/">Check Windows progress →</a>
-    </article>
+    <div>
+      <h3>macOS <span class="fineq-platform-state">Available</span></h3>
+      <p>Runs on macOS 13 and later. Audio, fades, groups, MIDI, OSC, custom shortcuts, and update checks are working today.</p>
+      <a href="releases/">Download for macOS</a>
+    </div>
+    <div>
+      <h3>Windows <span class="fineq-platform-state">In progress</span></h3>
+      <p>A native Windows version is being built against the same cue engine. No public installer is posted yet.</p>
+      <a href="windows-parity/">Read the parity map</a>
+    </div>
   </div>
 </section>
 
-<section class="fineq-section fineq-bottom-cta">
-  <h2>Ready to explore fineQ?</h2>
-  <p>Free for personal, non-commercial use. Commercial licenses are available for venues, businesses, and client productions.</p>
+<section class="fineq-section fineq-footer-cta">
+  <p>Free for personal, non-commercial use. Venues, businesses, and client work require a commercial license.</p>
   <div class="fineq-hero__actions">
-    <a class="md-button md-button--primary fineq-cta" href="manual/getting-started/">Get Started</a>
-    <a class="md-button fineq-cta" href="macos/">Contributing &amp; Developing</a>
+    <a class="md-button md-button--primary fineq-cta" href="manual/getting-started/">Read the manual</a>
+    <a class="md-button fineq-cta" href="macos/">Developing</a>
   </div>
 </section>

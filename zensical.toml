@@ -1,7 +1,7 @@
 [project]
 site_name = "fineQ"
 site_url = "https://fineq.puriteum.com/"
-site_description = "Cue-based show control for live audio, fades, MIDI, and OSC — designed for calm, focused booths."
+site_description = "Cue-based show control for audio, fades, MIDI, and OSC."
 site_author = "eliamarinen"
 copyright = "&copy; 2026 eliamarinen. Business Source License 1.1."
 
@@ -16,22 +16,22 @@ nav = [
   { "Home" = "index.md" },
   { "User Manual" = [
     { "Overview" = "manual/index.md" },
-    { "Getting Started" = "manual/getting-started.md" },
-    { "Cue Types & Groups" = "manual/cues.md" },
-    { "Running a Show" = "manual/running-a-show.md" },
-    { "Audio, MIDI & OSC" = "manual/connections.md" },
-    { "Settings & Shortcuts" = "manual/settings-and-shortcuts.md" },
-    { "Privacy & Troubleshooting" = "manual/privacy-and-safety.md" },
+    { "Getting started" = "manual/getting-started.md" },
+    { "Cue types and groups" = "manual/cues.md" },
+    { "Running a show" = "manual/running-a-show.md" },
+    { "Audio, MIDI, and OSC" = "manual/connections.md" },
+    { "Settings and shortcuts" = "manual/settings-and-shortcuts.md" },
+    { "Privacy and troubleshooting" = "manual/privacy-and-safety.md" },
   ] },
   { "Developing" = [
     { "macOS" = [
-      { "Build & Verify" = "macos.md" },
-      { "Updates & Signing" = "macos-updates.md" },
+      { "Build and verify" = "macos.md" },
+      { "Updates and signing" = "macos-updates.md" },
     ] },
     { "Windows" = [
-      { "Build & Verify" = "windows-build.md" },
+      { "Build and verify" = "windows-build.md" },
       { "Releases" = "windows-release.md" },
-      { "Parity Map" = "windows-parity.md" },
+      { "Parity map" = "windows-parity.md" },
     ] },
   ] },
   { "Download" = "releases.md" },
@@ -77,8 +77,8 @@ features = [
 repo = "fontawesome/brands/github"
 
 [project.theme.font]
-text = "Inter"
-code = "JetBrains Mono"
+text = "IBM Plex Sans"
+code = "IBM Plex Mono"
 
 [[project.theme.palette]]
 media = "(prefers-color-scheme: light)"

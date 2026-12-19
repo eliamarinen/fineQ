@@ -54,8 +54,8 @@ reflects the published releases.
 Release assets are matched by platform token, so keep `macos` or `windows` in the file
 name when uploading a build.
 
-New to fineQ? Head to the [User Manual](manual/index.md) or
-[Getting Started](manual/getting-started.md) after installing.
+New to fineQ? Read the [User Manual](manual/index.md) or
+[Getting started](manual/getting-started.md) after installing.
 
 ## Build from source
 
@@ -65,8 +65,8 @@ cd fineQ
 sh apps/macos/verify.sh
 ```
 
-Compiling and verification steps live under **Developing**:
-[macOS Build & Verify](macos.md) and [Windows Build & Verify](windows-build.md).
+Build and verification steps live under **Developing**:
+[macOS build and verify](macos.md) and [Windows build and verify](windows-build.md).
 
 ## License
 

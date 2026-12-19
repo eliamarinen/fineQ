@@ -99,8 +99,8 @@ window.
 
 ## Related pages
 
-- [User Manual](manual/index.md) and [Settings & Shortcuts](manual/settings-and-shortcuts.md) for day-to-day operation.
-- [Updates & Signing](macos-updates.md) for the in-app updater and release signing keys.
+- [User Manual](manual/index.md) and [Settings and shortcuts](manual/settings-and-shortcuts.md) for day-to-day operation.
+- [Updates and signing](macos-updates.md) for the in-app updater and release signing keys.
 - [Download](releases.md) for release assets and installation notes.
 - [Windows parity map](windows-parity.md) for the shared-core surface and the Windows
   frontend status.

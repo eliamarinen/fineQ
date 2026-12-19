@@ -1,73 +1,70 @@
-# Cue Types & Groups
+# Cue types and groups
 
-Every moment in fineQ is a **cue** in your cue list. Select any cue to edit its timing,
-behavior, and routing in the **Inspector**.
+Each row in the cue list is a cue. Select a cue to edit its timing, behavior, and routing
+in the **Inspector**.
 
-## The eight cue types
+## The 8 cue types
 
 | Cue type | Purpose |
 | --- | --- |
-| **Audio** | Plays a sound effect, music track, or ambient bed with optional trim, loops, playback rate, fades, and level routing. |
-| **Fade** | Smoothly changes the volume level of a target Audio cue over time, with an optional stop-when-done action. |
-| **Group** | Organizes child cues together and controls how they run (all at once, sequentially, as a playlist, or at random). |
-| **Wait** | Holds for a set duration before triggering whatever follows — useful for spacing timed sequences. |
+| **Audio** | Plays a sound effect, music track, or ambient bed with trim, loops, playback rate, fades, and level routing. |
+| **Fade** | Changes the volume of a target Audio cue over time, with an optional stop-when-done setting. |
+| **Group** | Holds child cues and controls how they run: together, sequentially, as a playlist, or at random. |
+| **Wait** | Holds for a set duration before triggering whatever follows. |
 | **Control** | Sends a transport action (Start, Stop, Pause, Load, Reset, Go To, Arm, Disarm, Devamp, or Target) to another cue. |
-| **Network (OSC)** | Sends an OSC message over your network to lighting consoles, mixers, or other show-control software. |
-| **MIDI** | Sends a MIDI message (Note On, Note Off, Control Change, Program Change, or MIDI Show Control). |
-| **Memo** | A non-firing note or reminder inside the cue list — handy for stage directions or standby reminders. |
+| **Network (OSC)** | Sends an OSC message over the network to consoles, mixers, or other show software. |
+| **MIDI** | Sends Note On, Note Off, Control Change, Program Change, or MIDI Show Control (MSC). |
+| **Memo** | A non-firing note row inside the cue list for stage directions or reminders. |
 
-## Anatomy of a cue
+## Basics tab (all cues)
 
-Every cue shares the same core settings on the **Basics** tab:
+Every cue shares the same core fields:
 
-- **Number** — an optional label (for example `1`, `2.1`, or `ACT1`) used for navigation
-  and remote OSC triggers. Turn on *Auto-number new cues* in Show Settings to assign
-  numbers automatically.
-- **Name & Notes** — describe what the cue does for yourself or another operator.
-- **Target** — points a Fade or Control cue at another cue, or holds an Audio cue's file.
-- **Pre-wait** — delay after triggering before the cue's main action starts.
-- **Duration** — how long the cue runs.
-- **Post-wait** — delay before a continuing cue moves on.
-- **Continue mode** — decides what happens automatically when this cue runs:
-    - **Do Not Continue:** stop and wait for your next manual **GO**.
-    - **Auto-Continue (`↓`):** immediately trigger the next cue after this cue starts
-      (honoring post-wait).
+- **Number:** optional label (for example `1`, `2.1`, or `ACT1`) used for navigation and
+  OSC triggers. Enable *Auto-number new cues* in Show Settings to assign numbers
+  automatically.
+- **Name and Notes:** label and notes for the cue.
+- **Target:** points a Fade or Control cue at another cue, or holds an Audio cue's file.
+- **Pre-wait:** delay after triggering before the cue action starts.
+- **Duration:** how long the cue runs.
+- **Post-wait:** delay before a continuing cue moves on.
+- **Continue mode:** what happens automatically when the cue runs:
+    - **Do Not Continue:** stop and wait for the next manual **GO**.
+    - **Auto-Continue (`↓`):** trigger the next cue after this cue starts (after post-wait).
     - **Auto-Follow (`↳`):** wait until this cue finishes (plus post-wait), then trigger
       the next cue.
-- **Color** — high-contrast booth tag (*None, Red, Orange, Yellow, Green, Cyan, Blue,
-  Purple, Pink*) to make important cues stand out at a glance.
-- **Flag** — marks a cue visually so you can spot it quickly during tech or show calls.
-- **Armed / Disarmed** — disarmed cues are skipped or held back from firing. Turn on
-  *Skip if disarmed* when you want sequences to jump right past them.
-- **Auto-load** — automatically prepares the cue before it fires.
+- **Color:** high-contrast tag (*None, Red, Orange, Yellow, Green, Cyan, Blue, Purple,
+  Pink*).
+- **Flag:** visual marker on the cue row.
+- **Armed / Disarmed:** disarmed cues do not fire. Enable *Skip if disarmed* to jump past
+  them in sequences.
+- **Auto-load:** prepares the cue before it fires.
 
 Press `C` to cycle a selected cue's continue mode, or `F` to toggle its flag.
 
 ## Audio cues
 
-Audio cues give you three dedicated Inspector tabs:
+Audio cues add 3 Inspector tabs:
 
-- **I/O** — choose the audio patch or override the output device for this cue, and
-  refresh detected devices if you plug in an interface mid-rehearsal.
-- **Time & Loops** — view the waveform, trim start and end points, enable looping or set
-  a play count, adjust playback rate (with optional *preserve pitch*), and add an
-  integrated fade.
-- **Levels** — adjust master level (dB), pan, and the input-to-output level matrix (with
-  quick *silent* and *diagonal* presets), and watch live post-mix output meters.
+- **I/O:** pick the audio patch or override the output device for this cue, and refresh
+  connected devices.
+- **Time & Loops:** waveform trim (start/end), loop or play count, playback rate (with
+  optional *preserve pitch*), and integrated fade.
+- **Levels:** master level (dB), pan, input-to-output level matrix (with *silent* and
+  *diagonal* presets), and live post-mix output meters.
 
 ## Fade cues
 
-Fade cues adjust the level of a targeted Audio cue smoothly over time.
+Fade cues change the level of a targeted Audio cue over time.
 
-- **Curve** — set duration, choose a fade curve (**Linear**, **Equal Power**,
-  **Logarithmic**, or **S-Curve**), and optionally enable **Stop target when done**.
-- **Levels** — set the target gain in dB and choose whether it is absolute or **Relative**
-  to the cue's current level.
+- **Curve:** duration, curve (**Linear**, **Equal Power**, **Logarithmic**, or
+  **S-Curve**), and optional **Stop target when done**.
+- **Levels:** target gain in dB, either absolute or **Relative** to the cue's current
+  level.
 
-## Group cues & modes
+## Group cues and modes
 
-A **Group** cue holds child cues underneath it in the cue list. Choose from five modes on
-the **Mode** tab:
+A **Group** cue contains child cues. Pick one of 5 modes on the **Mode** tab:
 
 | Mode | What happens when the Group fires |
 | --- | --- |
@@ -79,44 +76,40 @@ the **Mode** tab:
 
 ### Playlist options
 
-When a Group is set to **Playlist**, the **Playlist** tab lets you configure:
+When a Group is set to **Playlist**, the **Playlist** tab adds:
 
-- **Shuffle** — plays children in a shuffled order (you can view the active shuffle order
-  right in the Inspector).
-- **Loop** — restarts the playlist from the beginning when the last track finishes.
-- **Crossfade** — overlap the end of one track into the start of the next with a custom
-  crossfade duration and independent fade-out / fade-in curves. fineQ warns you if the
-  crossfade is longer than one of the tracks in the playlist.
+- **Shuffle:** plays children in shuffled order. The active shuffle order is shown in the
+  Inspector.
+- **Loop:** restarts from the beginning after the last track finishes.
+- **Crossfade:** overlaps the end of one track with the start of the next using a set
+  crossfade duration and separate fade-out and fade-in curves. fineQ warns if the
+  crossfade is longer than any child track.
 
 ## Control cues
 
-A **Control** cue lets you automate transport actions inside your cue list. Choose one of
-ten actions:
+Control cues run transport actions inside the cue list. There are 10 actions:
 
 - **Start**, **Stop**, **Pause**, **Load**, **Reset**
-- **Go To** — moves the standby playhead to the target cue
-- **Arm** / **Disarm** — turns the target cue's armed state on or off
-- **Devamp** — exits the current loop iteration of a looping cue and lets it stop cleanly
-  when it finishes
-- **Target** — assigns a new target or number dynamically
+- **Go To:** moves the standby playhead to the target cue
+- **Arm / Disarm:** turns the target cue's armed state on or off
+- **Devamp:** leaves the current loop iteration of a looping cue and stops when it finishes
+- **Target:** assigns a target or number dynamically
 
-Quick presets for adding Start, Stop, Pause, Load, and Reset cues are bound by default to
-`⌥⌘1` through `⌥⌘5`.
+Shortcuts `⌥⌘1` through `⌥⌘5` add Start, Stop, Pause, Load, and Reset cues directly.
 
-## Triggers & second-trigger behavior
+## Triggers and second-trigger behavior
 
-Any cue can be triggered beyond the main **GO** button via the **Triggers** tab:
+On the **Triggers** tab, any cue can also fire from:
 
-- **Hotkey** — a dedicated keyboard shortcut that fires that cue directly.
-- **OSC trigger** — a custom OSC address (for example `/custom/fire`) that starts the cue
-  when received on fineQ's listen port.
-- **MIDI trigger** — a MIDI Note or Control Change message on a chosen channel.
+- **Hotkey:** a dedicated key or chord that fires that cue directly.
+- **OSC trigger:** a custom OSC address (for example `/custom/fire`) received on fineQ's
+  listen port.
+- **MIDI trigger:** a MIDI Note or Control Change message on a chosen channel.
 
-You can also choose what happens if a cue receives a **second trigger** while it is
-already running:
+Set what happens if a cue receives a **second trigger** while it is already running:
 
 - *Do nothing* (default)
-- *Panic* (fade out and stop using the show's panic duration)
+- *Panic* (fade out using the show's panic duration)
 - *Stop*
 - *Hard stop*
 - *Hard stop & restart*
