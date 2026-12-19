@@ -28,6 +28,11 @@ on:
         required: false
         default: false
         type: boolean
+      prerelease:
+        description: "Mark the GitHub release as a pre-release (auto-enabled for versions containing '-')"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -77,6 +82,7 @@ jobs:
         env:
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
         run: |
           set -euo pipefail
 
@@ -110,9 +116,15 @@ jobs:
             tag="v$version"
           fi
 
+          is_prerelease="false"
+          if [ "${INPUT_PRERELEASE:-false}" = "true" ] || [[ "$version" == *-* ]]; then
+            is_prerelease="true"
+          fi
+
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "Releasing fineQ $version from tag $tag"
+          echo "prerelease=$is_prerelease" >> "$GITHUB_OUTPUT"
+          echo "Releasing fineQ $version from tag $tag (prerelease=$is_prerelease)"
 
       - name: Install uniffi-bindgen-cs 0.12.1 (UniFFI 0.32.2)
         shell: bash
@@ -224,16 +236,22 @@ jobs:
           VPK_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APP_VERSION: ${{ steps.version.outputs.version }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          IS_PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
           set -euo pipefail
-          vpk upload github \
-            --repoUrl "https://github.com/${{ github.repository }}" \
-            --channel "$CHANNEL" \
-            --outputDir "$RELEASES_DIR" \
-            --tag "$RELEASE_TAG" \
-            --releaseName "fineQ $APP_VERSION" \
-            --merge \
+          args=(
+            --repoUrl "https://github.com/${{ github.repository }}"
+            --channel "$CHANNEL"
+            --outputDir "$RELEASES_DIR"
+            --tag "$RELEASE_TAG"
+            --releaseName "fineQ $APP_VERSION"
+            --merge
             --publish
+          )
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            args+=(--pre)
+          fi
+          vpk upload github "${args[@]}"
 
       # Release descriptions follow the Microsoft PowerToys format: a short
       # summary, an installer hash table, then grouped highlights with links.
@@ -244,13 +262,23 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APP_VERSION: ${{ steps.version.outputs.version }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          IS_PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
           set -euo pipefail
 
           previous=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
+          mapfile -t prior_tags < <(git tag --sort=-v:refname | grep -Fxv "$RELEASE_TAG" || true)
+          latest_prior_tag="${prior_tags[0]:-}"
           notes=release-notes.md
           {
-            echo "This release moves the fineQ Windows frontend to WinUI 3 while keeping the Velopack installer and updater."
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              echo "> [!WARNING]"
+              echo "> This is an **untested pre-release** (\`$RELEASE_TAG\`). Expect rough edges and do not use it for a live show without testing it first."
+              echo
+              echo "Untested pre-release build of fineQ $APP_VERSION for Windows (WinUI 3, Velopack installer) and macOS (ad-hoc signed)."
+            else
+              echo "fineQ $APP_VERSION for Windows (WinUI 3, Velopack installer) and macOS (ad-hoc signed)."
+            fi
             echo
             echo "## Installer Hashes"
             echo
@@ -265,13 +293,23 @@ jobs:
             echo
             echo "## Highlights"
             echo
-            if [ -n "$previous" ]; then
+            if [ -n "$previous" ] && { [ -z "$latest_prior_tag" ] || [ "$previous" = "$latest_prior_tag" ]; }; then
               git log --pretty='%H %s' "$previous"..HEAD | while IFS=' ' read -r sha subject; do
                 echo "- $subject in [${sha:0:7}](https://github.com/${{ github.repository }}/commit/$sha)"
               done
             else
-              echo "- First WinUI 3 release of the Windows frontend."
+              if [ -n "$latest_prior_tag" ] && [ "$previous" != "$latest_prior_tag" ]; then
+                echo "_Note: \`$latest_prior_tag\` is not an ancestor of this commit; showing the latest commits on this branch._"
+                echo
+              fi
+              git log -n 15 --pretty='%H %s' | while IFS=' ' read -r sha subject; do
+                echo "- $subject in [${sha:0:7}](https://github.com/${{ github.repository }}/commit/$sha)"
+              done
             fi
           } > "$notes"
 
-          gh release edit "$RELEASE_TAG" --notes-file "$notes"
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            gh release edit "$RELEASE_TAG" --notes-file "$notes" --prerelease
+          else
+            gh release edit "$RELEASE_TAG" --notes-file "$notes"
+          fi

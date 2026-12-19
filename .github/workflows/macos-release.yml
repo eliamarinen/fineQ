@@ -10,6 +10,11 @@ on:
         description: "Release tag (for example v0.2.0)"
         required: true
         type: string
+      prerelease:
+        description: "Mark the GitHub release as a pre-release (auto-enabled for tags containing '-')"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -31,6 +36,7 @@ jobs:
         shell: bash
         env:
           INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
@@ -44,10 +50,15 @@ jobs:
           esac
           VERSION="${TAG#v}"
           BUILD="$(git rev-list --count HEAD)"
+          IS_PRERELEASE="false"
+          if [ "${INPUT_PRERELEASE:-false}" = "true" ] || [[ "$VERSION" == *-* ]]; then
+            IS_PRERELEASE="true"
+          fi
           echo "TAG=$TAG" >> "$GITHUB_ENV"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "BUILD=$BUILD" >> "$GITHUB_ENV"
-          echo "Releasing $TAG (version $VERSION, build $BUILD)"
+          echo "IS_PRERELEASE=$IS_PRERELEASE" >> "$GITHUB_ENV"
+          echo "Releasing $TAG (version $VERSION, build $BUILD, prerelease $IS_PRERELEASE)"
 
       - name: Stamp Info.plist
         shell: bash
@@ -108,7 +119,11 @@ jobs:
           SIGNATURE="$(printf '%s\n' "$SPARKLE_PRIVATE_KEY" | \
             "$SPARKLE_BIN/sign_update" --ed-key-file - -p "$ZIP")"
           MIN_OS="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' apps/macos/Info.plist)"
-          NOTES="fineQ ${VERSION} for macOS ${MIN_OS} or later."
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            NOTES="Untested pre-release of fineQ ${VERSION} for macOS ${MIN_OS} or later."
+          else
+            NOTES="fineQ ${VERSION} for macOS ${MIN_OS} or later."
+          fi
           jq -n \
             --arg version "$VERSION" \
             --argjson build "$BUILD" \
@@ -126,9 +141,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          NOTES="fineQ ${VERSION} for macOS 13 or later."
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "fineQ ${VERSION}" --notes "$NOTES"
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            NOTES="$(cat <<EOF
+          > [!WARNING]
+          > This is an **untested pre-release** (\`${TAG}\`). Expect rough edges and do not use it for a live show without testing it first.
+
+          fineQ ${VERSION} for macOS 13 or later.
+          EOF
+          )"
+            if ! gh release view "$TAG" >/dev/null 2>&1; then
+              gh release create "$TAG" --title "fineQ ${VERSION}" --notes "$NOTES" --prerelease
+            else
+              gh release edit "$TAG" --prerelease
+            fi
+          else
+            NOTES="fineQ ${VERSION} for macOS 13 or later."
+            if ! gh release view "$TAG" >/dev/null 2>&1; then
+              gh release create "$TAG" --title "fineQ ${VERSION}" --notes "$NOTES"
+            fi
           fi
           gh release upload "$TAG" \
             "$ZIP" \
