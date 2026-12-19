@@ -1,7 +1,7 @@
 [project]
 site_name = "fineQ"
 site_url = "https://fineq.puriteum.com/"
-site_description = "Native macOS show-control application with a Rust core, plus an in-progress Windows frontend."
+site_description = "Cue-based show control for live audio, fades, MIDI, and OSC — designed for calm, focused booths."
 site_author = "eliamarinen"
 copyright = "&copy; 2026 eliamarinen. Business Source License 1.1."
 
@@ -14,14 +14,25 @@ site_dir = "site"
 
 nav = [
   { "Home" = "index.md" },
-  { "macOS" = [
-    { "Guide" = "macos.md" },
-    { "Updates" = "macos-updates.md" },
+  { "User Manual" = [
+    { "Overview" = "manual/index.md" },
+    { "Getting Started" = "manual/getting-started.md" },
+    { "Cue Types & Groups" = "manual/cues.md" },
+    { "Running a Show" = "manual/running-a-show.md" },
+    { "Audio, MIDI & OSC" = "manual/connections.md" },
+    { "Settings & Shortcuts" = "manual/settings-and-shortcuts.md" },
+    { "Privacy & Troubleshooting" = "manual/privacy-and-safety.md" },
   ] },
-  { "Windows" = [
-    { "Build and verify" = "windows-build.md" },
-    { "Releases" = "windows-release.md" },
-    { "Parity map" = "windows-parity.md" },
+  { "Developing" = [
+    { "macOS" = [
+      { "Build & Verify" = "macos.md" },
+      { "Updates & Signing" = "macos-updates.md" },
+    ] },
+    { "Windows" = [
+      { "Build & Verify" = "windows-build.md" },
+      { "Releases" = "windows-release.md" },
+      { "Parity Map" = "windows-parity.md" },
+    ] },
   ] },
   { "Download" = "releases.md" },
   { "GitHub" = "https://github.com/eliamarinen/fineQ" },
@@ -72,12 +83,16 @@ code = "JetBrains Mono"
 [[project.theme.palette]]
 media = "(prefers-color-scheme: light)"
 scheme = "default"
+primary = "blue"
+accent = "blue"
 toggle.icon = "lucide/sun"
 toggle.name = "Switch to dark mode"
 
 [[project.theme.palette]]
 media = "(prefers-color-scheme: dark)"
 scheme = "slate"
+primary = "blue"
+accent = "blue"
 toggle.icon = "lucide/moon"
 toggle.name = "Switch to light mode"
 

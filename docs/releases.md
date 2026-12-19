@@ -40,19 +40,22 @@ reflects the published releases.
 !!! note "Windows builds are not published yet"
 
     The Windows frontend is still being brought up and has not been compiled or released.
-    See [Build and verify](windows-build.md) and the
-    [parity map](windows-parity.md) for the current state.
+    See [Windows Build & Verify](windows-build.md) and the
+    [Windows Parity Map](windows-parity.md) under **Developing** for the current state.
 
 ## Which file do I need?
 
 | File | Platform | Use |
 | --- | --- | --- |
 | `fineQ-<version>-macos-arm64.zip` | macOS 13+ on Apple silicon | Unzip and move `fineQ.app` to Applications. |
-| Windows build | Windows 10/11 x64 | **Not published yet.** Build from source or follow [Build and verify](windows-build.md). |
+| Windows build | Windows 10/11 x64 | **Not published yet.** Build from source or follow [Windows Build & Verify](windows-build.md). |
 | Source code | Any platform | Download the tag archive from GitHub Releases or clone the repository. |
 
 Release assets are matched by platform token, so keep `macos` or `windows` in the file
 name when uploading a build.
+
+New to fineQ? Head to the [User Manual](manual/index.md) or
+[Getting Started](manual/getting-started.md) after installing.
 
 ## Build from source
 
@@ -62,8 +65,8 @@ cd fineQ
 sh apps/macos/verify.sh
 ```
 
-The macOS build requirements and Gatekeeper notes are on the [macOS page](macos.md).
-Windows build and verification steps live in [Build and verify](windows-build.md).
+Compiling and verification steps live under **Developing**:
+[macOS Build & Verify](macos.md) and [Windows Build & Verify](windows-build.md).
 
 ## License
 

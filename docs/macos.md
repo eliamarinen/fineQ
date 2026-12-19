@@ -1,7 +1,8 @@
-# macOS
+# Building fineQ for macOS
 
 fineQ's macOS app is a native SwiftUI frontend over the Rust core. It targets macOS 13
-and later and builds with the Swift toolchain that ships with Xcode.
+and later and builds with the Swift toolchain that ships with Xcode. For day-to-day usage
+and shortcuts, see the [User Manual](manual/index.md).
 
 ## Requirements
 
@@ -98,6 +99,8 @@ window.
 
 ## Related pages
 
+- [User Manual](manual/index.md) and [Settings & Shortcuts](manual/settings-and-shortcuts.md) for day-to-day operation.
+- [Updates & Signing](macos-updates.md) for the in-app updater and release signing keys.
 - [Download](releases.md) for release assets and installation notes.
 - [Windows parity map](windows-parity.md) for the shared-core surface and the Windows
   frontend status.
