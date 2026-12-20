@@ -41,6 +41,8 @@ internal sealed class CueEditorKindChoice
     public string Label { get; }
 }
 
+internal sealed record CueEditorFadeModeChoice(bool IsRelative, string Label);
+
 internal sealed class CueEditorMidiTriggerChoice
 {
     public CueEditorMidiTriggerChoice(bool isControlChange, string label)
@@ -174,8 +176,8 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
         };
         FadeModeChoices = new[]
         {
-            new CueEditorMidiTriggerChoice(false, "Absolute"),
-            new CueEditorMidiTriggerChoice(true, "Relative"),
+            new CueEditorFadeModeChoice(false, "Absolute"),
+            new CueEditorFadeModeChoice(true, "Relative"),
         };
         ContinueChoices = new[] { ContinueDto.DoNotContinue, ContinueDto.AutoContinue, ContinueDto.AutoFollow };
         ControlActionChoices = new[]
@@ -1288,7 +1290,7 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
         Apply(c => c with
         {
             MasterDb = 0f,
-            LevelMatrix = MatrixDiagonal(),
+            LevelMatrix = MatrixDiagonal(c.LevelMatrix ?? Array.Empty<float[]>()),
         });
     }
 
@@ -1302,7 +1304,7 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
         Apply(c => c with
         {
             MasterDb = -60f,
-            LevelMatrix = MatrixSilent(),
+            LevelMatrix = MatrixSilent(c.LevelMatrix ?? Array.Empty<float[]>()),
         });
     }
 
@@ -1402,7 +1404,7 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
 
     public IReadOnlyList<FadeAudioDomainDto> FadeAudioDomainChoices { get; }
 
-    public IReadOnlyList<CueEditorMidiTriggerChoice> FadeModeChoices { get; }
+    public IReadOnlyList<CueEditorFadeModeChoice> FadeModeChoices { get; }
 
     public FadeCurveShapeDto FadeCurveShape
     {
@@ -1517,14 +1519,14 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
         }
     }
 
-    public CueEditorMidiTriggerChoice SelectedFadeMode
+    public CueEditorFadeModeChoice SelectedFadeMode
     {
-        get => FadeModeChoices.First(c => c.IsCc == Relative);
+        get => FadeModeChoices.First(c => c.IsRelative == Relative);
         set
         {
             if (value is not null)
             {
-                Relative = value.IsCc;
+                Relative = value.IsRelative;
             }
         }
     }
