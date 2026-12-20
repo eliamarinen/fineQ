@@ -1365,3 +1365,9 @@ extension NSWindow {
         makeKeyAndOrderFront(nil)
     }
 }
+
+extension CueDto {
+    var displayName: String {
+        name.isEmpty ? "Untitled cue" : name
+    }
+}

@@ -1473,12 +1473,6 @@ private struct CueWindowChrome: NSViewRepresentable {
     func updateNSView(_ view: WindowProbe, context: Context) { view.edited = edited }
 }
 
-extension CueDto {
-    var displayName: String {
-        name.isEmpty ? "Untitled cue" : name
-    }
-}
-
 extension KindDto {
     var icon: (title: String, symbol: String) {
         switch self {
