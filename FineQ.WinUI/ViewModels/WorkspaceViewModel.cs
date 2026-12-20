@@ -23,6 +23,17 @@ namespace FineQ.Windows.ViewModels;
 /// </summary>
 internal sealed record CueMoveRequest(string SourceId, string? TargetId, bool AsChild = false);
 
+internal enum CueEditorField
+{
+    Number,
+    Name,
+    Notes,
+    Target,
+    PreWait,
+    Duration,
+    PostWait,
+}
+
 /// <summary>
 /// The single shared view model behind every Windows view.
 ///
@@ -52,6 +63,7 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     private Dictionary<string, CueDto> _cueById = new(StringComparer.Ordinal);
     private Dictionary<string, List<CueDto>> _childrenByParent = new(StringComparer.Ordinal);
     private Dictionary<string, RunningDto> _runningById = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _collapsedGroupIds = new(StringComparer.Ordinal);
 
     private Snapshot _snapshot = null!;
     private Snapshot _savedSnapshot = null!;
@@ -442,6 +454,39 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     /// <summary>Raised by Edit Selected so the cue list can focus the inline name editor.</summary>
     public event EventHandler<string>? EditCueRequested;
 
+    /// <summary>Focuses a specific Basics field in the inspector (QLab N/Q/O/T/E/D/W shortcuts).</summary>
+    public event EventHandler<CueEditorField>? EditFieldRequested;
+
+    /// <summary>Toggles visibility of the inspector pane (QLab Ctrl+I / Cmd+I).</summary>
+    public event EventHandler? ToggleInspectorRequested;
+
+    /// <summary>Switches inspector tabs (QLab Ctrl+Left/Right / Cmd+Left/Right).</summary>
+    public event EventHandler<int>? SwitchInspectorTabRequested;
+
+    /// <summary>Prompts for a cue number to select (QLab Ctrl+J / Cmd+J).</summary>
+    public event EventHandler? SelectCuePromptRequested;
+
+    /// <summary>Prompts for a cue number to move the playhead to (QLab Ctrl+Shift+J / Cmd+Shift+J).</summary>
+    public event EventHandler? MovePlayheadPromptRequested;
+
+    public void RequestEditField(CueEditorField field)
+    {
+        if (ShowMode || _selectedCue is null)
+        {
+            return;
+        }
+
+        EditFieldRequested?.Invoke(this, field);
+    }
+
+    public void RequestToggleInspector() => ToggleInspectorRequested?.Invoke(this, EventArgs.Empty);
+
+    public void RequestSwitchInspectorTab(int delta) => SwitchInspectorTabRequested?.Invoke(this, delta);
+
+    public void RequestSelectCuePrompt() => SelectCuePromptRequested?.Invoke(this, EventArgs.Empty);
+
+    public void RequestMovePlayheadPrompt() => MovePlayheadPromptRequested?.Invoke(this, EventArgs.Empty);
+
     /// <summary>
     /// Raised by <see cref="ShowSettingsCommand"/>. MainWindow is expected to subscribe and
     /// open SettingsView (or the settings window) without changing Show Mode.
@@ -714,6 +759,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         IReadOnlyList<string> selectionIds,
         string? editingId)
     {
+        // Drop stale collapsed ids that no longer refer to an existing group.
+        _collapsedGroupIds.RemoveWhere(id => !_cueById.TryGetValue(id, out var cue) || !cue.IsGroup);
+
         var rows = new List<CueRowViewModel>(snapshot.Cues.Length);
         var existing = new Dictionary<string, CueRowViewModel>(Cues.Count, StringComparer.Ordinal);
         foreach (var row in Cues)
@@ -723,6 +771,11 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
 
         foreach (var cue in snapshot.Cues)
         {
+            if (HasCollapsedAncestor(cue))
+            {
+                continue;
+            }
+
             if (!existing.TryGetValue(cue.Id, out var row))
             {
                 row = new CueRowViewModel(cue, TargetText, Duration);
@@ -735,6 +788,11 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
                     _runningById.TryGetValue(cue.Id, out var running) ? running : null,
                     TargetText(cue));
             }
+
+            var childCount = _childrenByParent.TryGetValue(cue.Id, out var children)
+                ? children.Count
+                : 0;
+            row.SetGroupState(!_collapsedGroupIds.Contains(cue.Id), childCount);
 
             rows.Add(row);
         }
@@ -1466,6 +1524,11 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
                 }
                 else
                 {
+                    if (parentId is not null)
+                    {
+                        _collapsedGroupIds.Remove(parentId);
+                    }
+
                     Refresh();
                     SelectCueById(first);
                     imported = true;
@@ -1816,7 +1879,7 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         Refresh();
     }
 
-    private void AddCue(KindDto kind)
+    public void AddCue(KindDto kind)
     {
         if (ShowMode)
         {
@@ -1886,6 +1949,7 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
             return;
         }
 
+        _collapsedGroupIds.Remove(parentId);
         Refresh();
         SelectCueById(newId);
     }
@@ -2267,13 +2331,276 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
             return false;
         }
 
+        if (destination is not null)
+        {
+            _collapsedGroupIds.Remove(destination);
+        }
+
         // ApplySnapshot restores the selection by id, so the moved block stays selected.
         Refresh();
         return true;
     }
 
+    // MARK: - Group collapse and management
+
+    public bool IsGroupCollapsed(string groupId) => _collapsedGroupIds.Contains(groupId);
+
+    public int GroupChildCount(string groupId) =>
+        _childrenByParent.TryGetValue(groupId, out var children) ? children.Count : 0;
+
+    public void ToggleGroupExpanded(string groupId)
+    {
+        if (string.IsNullOrEmpty(groupId)
+            || !_cueById.TryGetValue(groupId, out var cue)
+            || !cue.IsGroup)
+        {
+            return;
+        }
+
+        if (!_collapsedGroupIds.Add(groupId))
+        {
+            _collapsedGroupIds.Remove(groupId);
+        }
+
+        ApplySnapshot(_snapshot);
+    }
+
+    public void ExpandAllGroups()
+    {
+        if (_collapsedGroupIds.Count == 0)
+        {
+            return;
+        }
+
+        _collapsedGroupIds.Clear();
+        ApplySnapshot(_snapshot);
+    }
+
+    public void CollapseAllGroups()
+    {
+        var changed = false;
+        foreach (var cue in _snapshot.Cues)
+        {
+            if (cue.IsGroup && _collapsedGroupIds.Add(cue.Id))
+            {
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            ApplySnapshot(_snapshot);
+        }
+    }
+
+    /// <summary>
+    /// Creates a new Group cue. When cues are selected (matching QLab's Cmd+0 behavior),
+    /// they are moved into the new group at the position of the first selected cue.
+    /// </summary>
+    public void GroupSelectedCues()
+    {
+        if (ShowMode)
+        {
+            OutputError = "Exit Show Mode before adding cues.";
+            return;
+        }
+
+        if (RunningCount > 0)
+        {
+            OutputError = "Stop all cues before grouping cues.";
+            return;
+        }
+
+        var selectedIds = SelectedRowsInListOrder()
+            .Select(row => row.Cue.Id)
+            .ToArray();
+
+        if (selectedIds.Length == 0)
+        {
+            AddCue(KindDto.Group);
+            return;
+        }
+
+        // Only wrap top-most selected cues so moving a parent doesn't conflict with its selected child.
+        var selectedSet = new HashSet<string>(selectedIds, StringComparer.Ordinal);
+        var topLevel = selectedIds
+            .Where(id => !HasAncestorInSet(id, selectedSet))
+            .ToArray();
+        if (topLevel.Length == 0 || !_cueById.TryGetValue(topLevel[0], out var anchor))
+        {
+            AddCue(KindDto.Group);
+            return;
+        }
+
+        var targetParent = anchor.ParentId;
+        var insertBefore = anchor.Id;
+
+        string? groupId = null;
+        if (!_service.TryRun(core =>
+            {
+                groupId = core.AddCue(KindDto.Group, insertBefore);
+            }) || string.IsNullOrEmpty(groupId))
+        {
+            OutputError = "Couldn’t create the group cue: " + (_service.LastError ?? "unknown error");
+            return;
+        }
+
+        // AddCue inserts after insertBefore; move the group before anchor and move the selected cues into it.
+        if (!_service.TryRun(core =>
+            {
+                core.MoveCues(new[] { groupId }, targetParent, insertBefore);
+                core.MoveCues(topLevel, groupId, null);
+            }))
+        {
+            OutputError = "Couldn’t move cues into the new group: " + (_service.LastError ?? "unknown error");
+        }
+
+        _collapsedGroupIds.Remove(groupId);
+        Refresh();
+        SelectCueById(groupId);
+    }
+
+    /// <summary>Moves a group's direct children to its parent and deletes the group.</summary>
+    public void UngroupCue(string groupId)
+    {
+        if (ShowMode)
+        {
+            OutputError = "Exit Show Mode before editing groups.";
+            return;
+        }
+
+        if (RunningCount > 0)
+        {
+            OutputError = "Stop all cues before ungrouping.";
+            return;
+        }
+
+        if (!_cueById.TryGetValue(groupId, out var group) || !group.IsGroup)
+        {
+            return;
+        }
+
+        var children = _childrenByParent.TryGetValue(groupId, out var list)
+            ? list.Select(c => c.Id).ToArray()
+            : Array.Empty<string>();
+
+        if (!_service.TryRun(core =>
+            {
+                if (children.Length > 0)
+                {
+                    core.MoveCues(children, group.ParentId, group.Id);
+                }
+
+                core.DeleteCue(group.Id);
+            }))
+        {
+            OutputError = "Couldn’t ungroup: " + (_service.LastError ?? "unknown error");
+            return;
+        }
+
+        _collapsedGroupIds.Remove(groupId);
+        Refresh();
+        if (children.Length > 0)
+        {
+            SelectCueById(children[0]);
+        }
+    }
+
+    /// <summary>Moves the given child cues out one level to their parent group's parent.</summary>
+    public bool MoveOutOfGroup(string[] cueIds)
+    {
+        if (ShowMode || RunningCount > 0 || cueIds.Length == 0)
+        {
+            return false;
+        }
+
+        var movedAny = false;
+        foreach (var group in cueIds
+                     .Where(id => _cueById.TryGetValue(id, out var cue) && !string.IsNullOrEmpty(cue.ParentId))
+                     .GroupBy(id => _cueById[id].ParentId!, StringComparer.Ordinal))
+        {
+            if (!_cueById.TryGetValue(group.Key, out var parent))
+            {
+                continue;
+            }
+
+            var grandparent = parent.ParentId;
+            var parentSiblings = SiblingsOf(parent);
+            var parentIndex = parentSiblings.FindIndex(c => string.Equals(c.Id, parent.Id, StringComparison.Ordinal));
+            var beforeId = parentIndex >= 0 && parentIndex + 1 < parentSiblings.Count
+                ? parentSiblings[parentIndex + 1].Id
+                : null;
+
+            if (MoveCues(group.ToArray(), grandparent, beforeId))
+            {
+                movedAny = true;
+            }
+        }
+
+        return movedAny;
+    }
+
+    private bool HasCollapsedAncestor(CueDto cue)
+    {
+        if (_collapsedGroupIds.Count == 0)
+        {
+            return false;
+        }
+
+        var parentId = cue.ParentId;
+        for (var depth = 0; depth < 256 && !string.IsNullOrEmpty(parentId); depth++)
+        {
+            if (_collapsedGroupIds.Contains(parentId))
+            {
+                return true;
+            }
+
+            parentId = _cueById.TryGetValue(parentId, out var parent) ? parent.ParentId : null;
+        }
+
+        return false;
+    }
+
+    private bool EnsureAncestorsExpanded(string cueId)
+    {
+        if (_collapsedGroupIds.Count == 0 || !_cueById.TryGetValue(cueId, out var cue))
+        {
+            return false;
+        }
+
+        var expanded = false;
+        var parentId = cue.ParentId;
+        for (var depth = 0; depth < 256 && !string.IsNullOrEmpty(parentId); depth++)
+        {
+            if (_collapsedGroupIds.Remove(parentId))
+            {
+                expanded = true;
+            }
+
+            parentId = _cueById.TryGetValue(parentId, out var parent) ? parent.ParentId : null;
+        }
+
+        return expanded;
+    }
+
+    private bool HasAncestorInSet(string cueId, HashSet<string> ids)
+    {
+        var parentId = _cueById.TryGetValue(cueId, out var cue) ? cue.ParentId : null;
+        for (var depth = 0; depth < 256 && !string.IsNullOrEmpty(parentId); depth++)
+        {
+            if (ids.Contains(parentId))
+            {
+                return true;
+            }
+
+            parentId = _cueById.TryGetValue(parentId, out var parent) ? parent.ParentId : null;
+        }
+
+        return false;
+    }
+
     /// <summary>True when <paramref name="candidateId"/> is <paramref name="ancestor"/> or lies inside it.</summary>
-    private bool IsSelfOrDescendant(string candidateId, CueDto ancestor)
+    internal bool IsSelfOrDescendant(string candidateId, CueDto ancestor)
     {
         string? current = candidateId;
         for (var depth = 0; depth < 256 && !string.IsNullOrEmpty(current); depth++)
@@ -2287,6 +2614,24 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         }
 
         return false;
+    }
+
+    internal bool CanMoveIntoGroup(string[] cueIds, string groupId)
+    {
+        if (!_cueById.TryGetValue(groupId, out var parent) || !parent.IsGroup)
+        {
+            return false;
+        }
+
+        foreach (var id in cueIds)
+        {
+            if (_cueById.TryGetValue(id, out var cue) && IsSelfOrDescendant(groupId, cue))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private List<CueDto> SiblingsOf(CueDto cue)
@@ -2784,11 +3129,161 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         return ordered;
     }
 
+    public void SelectCueStep(int offset)
+    {
+        if (Cues.Count == 0)
+        {
+            return;
+        }
+
+        var currentId = _selectedCue?.Cue.Id ?? _snapshot.Playhead;
+        var index = -1;
+        for (var i = 0; i < Cues.Count; i++)
+        {
+            if (string.Equals(Cues[i].Cue.Id, currentId, StringComparison.Ordinal))
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index < 0)
+        {
+            index = offset > 0 ? -1 : Cues.Count;
+        }
+
+        var next = Math.Clamp(index + offset, 0, Cues.Count - 1);
+        SelectedCue = Cues[next];
+    }
+
+    public void MovePlayheadStep(bool forward)
+    {
+        if (!_service.TryRun(core =>
+            {
+                if (forward)
+                {
+                    core.PlayheadNext();
+                }
+                else
+                {
+                    core.PlayheadPrev();
+                }
+            }))
+        {
+            return;
+        }
+
+        Refresh();
+        if (_snapshot.LockPlayheadToSelection && !string.IsNullOrEmpty(_snapshot.Playhead))
+        {
+            SelectCueById(_snapshot.Playhead);
+        }
+    }
+
+    public void MovePlayheadSequence(bool forward)
+    {
+        if (!_service.TryRun(core =>
+            {
+                if (forward)
+                {
+                    core.PlayheadNextSequence();
+                }
+                else
+                {
+                    core.PlayheadPrevSequence();
+                }
+            }))
+        {
+            return;
+        }
+
+        Refresh();
+        if (_snapshot.LockPlayheadToSelection && !string.IsNullOrEmpty(_snapshot.Playhead))
+        {
+            SelectCueById(_snapshot.Playhead);
+        }
+    }
+
+    public bool SelectCueByNumber(string number)
+    {
+        var trimmed = (number ?? string.Empty).Trim();
+        if (trimmed.Length == 0)
+        {
+            return false;
+        }
+
+        var cue = _snapshot.Cues.FirstOrDefault(
+            candidate => string.Equals(candidate.Number, trimmed, StringComparison.Ordinal));
+        if (cue is null)
+        {
+            OutputError = $"No cue numbered {trimmed}.";
+            return false;
+        }
+
+        SelectCueById(cue.Id);
+        return true;
+    }
+
+    public bool MovePlayheadToNumber(string number)
+    {
+        var trimmed = (number ?? string.Empty).Trim();
+        if (trimmed.Length == 0)
+        {
+            return false;
+        }
+
+        var cue = _snapshot.Cues.FirstOrDefault(
+            candidate => string.Equals(candidate.Number, trimmed, StringComparison.Ordinal));
+        if (cue is null)
+        {
+            OutputError = $"No cue numbered {trimmed}.";
+            return false;
+        }
+
+        _service.TryRun(core => core.SetPlayhead(cue.Id));
+        Refresh();
+        SelectCueById(cue.Id);
+        return true;
+    }
+
+    public void Undo()
+    {
+        if (ShowMode)
+        {
+            return;
+        }
+
+        var undone = false;
+        if (_service.TryRun(core => undone = core.Undo()) && undone)
+        {
+            Refresh();
+        }
+    }
+
+    public void Redo()
+    {
+        if (ShowMode)
+        {
+            return;
+        }
+
+        var redone = false;
+        if (_service.TryRun(core => redone = core.Redo()) && redone)
+        {
+            Refresh();
+        }
+    }
+
     private void SelectCueById(string? cueId)
     {
         if (string.IsNullOrEmpty(cueId))
         {
             return;
+        }
+
+        if (EnsureAncestorsExpanded(cueId))
+        {
+            ApplySnapshot(_snapshot);
         }
 
         var row = Cues.FirstOrDefault(

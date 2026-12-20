@@ -92,7 +92,7 @@ struct CueListTable: View {
     }
 
     private var cueTable: some View {
-        Table(workspace.snapshot.cues, selection: $selection) {
+        Table(workspace.visibleCues, selection: $selection) {
             TableColumn("") { cue in
                 droppable(cue) { statusCell(cue) }
             }
@@ -235,11 +235,27 @@ struct CueListTable: View {
                 workspace.addCue(kind)
             }
         }
+        if workspace.snapshot.cues.contains(where: \.isGroup) {
+            Divider()
+            Button("Expand All Groups") { workspace.expandAllGroups() }
+            Button("Collapse All Groups") { workspace.collapseAllGroups() }
+        }
     }
 
     @ViewBuilder
     private func multiCueActions(_ ids: Set<String>) -> some View {
         let primary = primaryID(in: ids)
+        Button("Group \(ids.count) Selected Cues") {
+            workspace.groupSelection()
+        }
+        .disabled(!workspace.snapshot.running.isEmpty)
+        if workspace.snapshot.cues.contains(where: { ids.contains($0.id) && $0.parentId != nil }) {
+            Button("Move Out of Group") {
+                workspace.moveOutOfGroup(ids)
+            }
+            .disabled(!workspace.snapshot.running.isEmpty)
+        }
+        Divider()
         Button("Delete \(ids.count) Cues", role: .destructive) {
             workspace.deleteCues(ids)
         }
@@ -284,7 +300,23 @@ struct CueListTable: View {
 
     private func nameCell(_ cue: CueDto) -> some View {
         let icon = cue.kind.icon
+        let collapsed = cue.isGroup && workspace.isGroupCollapsed(cue.id)
+        let children = cue.isGroup ? workspace.childCount(for: cue.id) : 0
         return HStack(spacing: 6) {
+            if cue.isGroup {
+                Button {
+                    workspace.toggleGroupExpanded(cue.id)
+                } label: {
+                    Image(systemName: collapsed ? "chevron.right" : "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 14, height: 14)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(collapsed ? "Expand group" : "Collapse group")
+                .help(collapsed ? "Expand group" : "Collapse group")
+            }
             Image(systemName: icon.symbol)
                 .foregroundStyle(cue.color.tint)
                 .frame(width: 16)
@@ -313,6 +345,12 @@ struct CueListTable: View {
                 .foregroundStyle(workspace.armed(cue) ? Color.primary : Color.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
+            if collapsed && children > 0 {
+                Text("(\(children))")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("\(children) hidden child cues")
+            }
         }
         .font(.system(size: fontSize))
         .padding(.leading, CGFloat(cue.depth) * 12)
@@ -383,19 +421,24 @@ private struct CueRowDropTarget: ViewModifier {
     func body(content: Content) -> some View {
         Group {
             if acceptsFiles {
-                content.dropDestination(for: URL.self) { urls, _ in
-                    let handled = workspace.handleDroppedItems(
-                        urls,
-                        ontoCueID: cue.id,
-                        source: .cueList
-                    )
-                    highlighted = nil
-                    return handled
-                } isTargeted: { targeted in
-                    update(targeted)
-                }
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .dropDestination(for: URL.self) { urls, _ in
+                        let handled = workspace.handleDroppedItems(
+                            urls,
+                            ontoCueID: cue.id,
+                            source: .cueList
+                        )
+                        highlighted = nil
+                        return handled
+                    } isTargeted: { targeted in
+                        update(targeted)
+                    }
             } else {
                 content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
             }
         }
         .draggable(CueDragPayload(ids: dragIDs)) {
@@ -408,7 +451,7 @@ private struct CueRowDropTarget: ViewModifier {
         } isTargeted: { targeted in
             update(targeted)
         }
-        .background(highlighted == cue.id ? Color.accentColor.opacity(0.16) : Color.clear)
+        .background(highlighted == cue.id ? Color.accentColor.opacity(0.18) : Color.clear)
     }
 
     private func update(_ targeted: Bool) {

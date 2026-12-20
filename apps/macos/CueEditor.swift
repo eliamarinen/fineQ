@@ -87,7 +87,7 @@ struct CueEditor: View {
     let cue: CueDto
     var readOnly: Bool = false
     @Environment(\.openWindow) private var openWindow
-    @FocusState private var nameFocused: Bool
+    @FocusState private var focusedField: CueEditorField?
     @State private var selectedPage = "Basics"
     @State private var devices: [String: String] = [:]
 
@@ -219,8 +219,16 @@ struct CueEditor: View {
             selectedPage = "Basics"
             await Task.yield()
             guard !Task.isCancelled else { return }
-            nameFocused = true
+            focusedField = .name
             workspace.focusNameID = nil
+        }
+        .task(id: workspace.focusField.map { "\($0.cueID):\($0.field)" }) {
+            guard let request = workspace.focusField, request.cueID == cue.id else { return }
+            selectedPage = "Basics"
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            focusedField = request.field
+            workspace.focusField = nil
         }
         .onReceive(NotificationCenter.default.publisher(for: .fineQEditorNextTab)) { _ in
             cycleTab(1)
@@ -277,22 +285,30 @@ struct CueEditor: View {
     private var timing: some View {
         let locked = workspace.sequenceLocked(cue)
         return VStack(spacing: 10) {
-            row("Number") { TextField("Number", text: field(\.number)) }
+            row("Number") {
+                TextField("Number", text: field(\.number))
+                    .focused($focusedField, equals: .number)
+            }
             row("Duration") {
                 if cue.kind == .wait || cue.kind == .fade {
                     TimeField(label: "Duration", seconds: field(\.durationSecs))
+                        .focused($focusedField, equals: .duration)
                 } else {
                     let length = workspace.duration(cue)
                     Text(cue.looping ? "∞" : length > 0 ? TimeField.format(length) : "-")
                         .foregroundStyle(.secondary)
                 }
             }
-            row("Pre-Wait") { TimeField(label: "Pre-Wait", seconds: field(\.preWaitSecs)) }
+            row("Pre-Wait") {
+                TimeField(label: "Pre-Wait", seconds: field(\.preWaitSecs))
+                    .focused($focusedField, equals: .preWait)
+            }
             row("Post-Wait") {
                 if cue.kind == .wait {
                     Text(TimeField.format(cue.durationSecs)).foregroundStyle(.secondary)
                 } else {
                     TimeField(label: "Post-Wait", seconds: field(\.postWaitSecs))
+                        .focused($focusedField, equals: .postWait)
                         .disabled(cue.continueMode != .autoContinue || locked)
                         .help(locked
                               ? "Post-Wait is ignored inside Timeline and Playlist groups."
@@ -319,15 +335,17 @@ struct CueEditor: View {
         VStack(spacing: 10) {
             row("Name", width: 48) {
                 TextField(cue.kind.icon.title, text: field(\.name))
-                    .focused($nameFocused)
+                    .focused($focusedField, equals: .name)
                     .accessibilityLabel("Name")
             }
             if [.audio, .control, .fade, .network].contains(cue.kind) {
                 targetRow(cue.kind == .network ? "OSC" : "Target")
+                    .focused($focusedField, equals: .target)
             }
             HStack(alignment: .top, spacing: 6) {
                 Text("Notes:").foregroundStyle(.secondary).frame(width: 48, alignment: .trailing)
                 TextEditor(text: field(\.notes))
+                    .focused($focusedField, equals: .notes)
                     .accessibilityLabel("Notes")
                     .padding(3)
                     .background(Color(nsColor: .textBackgroundColor))
@@ -745,6 +763,7 @@ struct CueEditor: View {
                 ForEach([KindDto.audio, .fade, .group, .wait, .control, .network, .midi, .memo], id: \.self) { kind in
                     Button(kind.icon.title) {
                         _ = workspace.core.addChild(parent: cue.id, kind: kind)
+                        workspace.collapsedGroupIDs.remove(cue.id)
                         workspace.refresh()
                     }
                 }
@@ -777,6 +796,12 @@ struct CueEditor: View {
                         workspace.refresh()
                     } label: { Label("Move down", systemImage: "chevron.down") }
                         .labelStyle(.iconOnly).disabled(index == children.count - 1)
+                    Button {
+                        workspace.moveOutOfGroup([child.id])
+                    } label: { Label("Move out of group", systemImage: "arrow.up.left.square") }
+                        .labelStyle(.iconOnly)
+                        .help("Move out of group")
+                        .disabled(!workspace.snapshot.running.isEmpty)
                 }
             }
         }

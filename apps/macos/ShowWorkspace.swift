@@ -32,6 +32,17 @@ enum WorkspaceSheet: String, Identifiable {
     var id: String { rawValue }
 }
 
+/// Basics inspector field focus targets matching QLab's single-key edit shortcuts.
+enum CueEditorField: Equatable {
+    case number
+    case name
+    case notes
+    case target
+    case preWait
+    case duration
+    case postWait
+}
+
 /// Live progress of running cues, published separately from `Snapshot`.
 ///
 /// The cue list observes `Snapshot`. Republishing the whole snapshot on every clock tick made
@@ -120,7 +131,10 @@ final class ShowWorkspace: ObservableObject {
     }
     /// Guards the two selection properties from recursive didSet updates.
     private var syncingSelection = false
+    /// Groups currently collapsed in the cue list (UI-only; does not touch the show tree or undo).
+    @Published var collapsedGroupIDs: Set<String> = []
     @Published var focusNameID: String?
+    @Published var focusField: (cueID: String, field: CueEditorField)?
     @Published var showsWelcome = true
     /// Show loading and saving failures that the app-level error window presents. A new
     /// nonce makes every failure observable, even when the code repeats.
@@ -195,6 +209,12 @@ final class ShowWorkspace: ObservableObject {
         focusNameID = cue.id
     }
 
+    func editField(_ field: CueEditorField, for id: String?) {
+        guard !showMode, let cue = snapshot.cues.first(where: { $0.id == id }) else { return }
+        selectedCueID = cue.id
+        focusField = (cueID: cue.id, field: field)
+    }
+
     // MARK: - Selection
 
     /// A direct assignment to the primary cue selects just that cue. Bulk table changes go
@@ -204,6 +224,7 @@ final class ShowWorkspace: ObservableObject {
         syncingSelection = true
         defer { syncingSelection = false }
         if let id = selectedCueID {
+            ensureAncestorsExpanded(for: id)
             selectedCueIDs = [id]
         } else if !selectedCueIDs.isEmpty {
             selectedCueIDs = []
@@ -371,8 +392,133 @@ final class ShowWorkspace: ObservableObject {
         guard !moving.isEmpty, !targetsOwnSubtree(ids, parentID: parentID) else { return false }
         let moved = core.moveCues(cueIds: moving, parentId: parentID, beforeId: beforeID)
         guard moved > 0 else { return false }
+        if let parentID {
+            collapsedGroupIDs.remove(parentID)
+        }
         refresh()
         return true
+    }
+
+    // MARK: - Group collapse and management
+
+    /// Cues currently visible in the cue list after hiding descendants of collapsed groups.
+    var visibleCues: [CueDto] {
+        guard !collapsedGroupIDs.isEmpty else { return snapshot.cues }
+        let byID = Dictionary(uniqueKeysWithValues: snapshot.cues.map { ($0.id, $0) })
+        return snapshot.cues.filter { cue in
+            var cursor = cue.parentId
+            var visited: Set<String> = []
+            while let parentID = cursor, visited.insert(parentID).inserted {
+                if collapsedGroupIDs.contains(parentID) { return false }
+                cursor = byID[parentID]?.parentId
+            }
+            return true
+        }
+    }
+
+    func childCount(for groupID: String) -> Int {
+        snapshot.cues.reduce(0) { $0 + ($1.parentId == groupID ? 1 : 0) }
+    }
+
+    func isGroupCollapsed(_ groupID: String) -> Bool {
+        collapsedGroupIDs.contains(groupID)
+    }
+
+    func toggleGroupExpanded(_ groupID: String) {
+        if collapsedGroupIDs.contains(groupID) {
+            collapsedGroupIDs.remove(groupID)
+        } else {
+            collapsedGroupIDs.insert(groupID)
+        }
+    }
+
+    func expandAllGroups() {
+        collapsedGroupIDs.removeAll()
+    }
+
+    func collapseAllGroups() {
+        collapsedGroupIDs = Set(snapshot.cues.filter(\.isGroup).map(\.id))
+    }
+
+    func ensureAncestorsExpanded(for cueID: String) {
+        guard !collapsedGroupIDs.isEmpty else { return }
+        let byID = Dictionary(uniqueKeysWithValues: snapshot.cues.map { ($0.id, $0) })
+        var cursor = byID[cueID]?.parentId
+        var visited: Set<String> = []
+        while let parentID = cursor, visited.insert(parentID).inserted {
+            collapsedGroupIDs.remove(parentID)
+            cursor = byID[parentID]?.parentId
+        }
+    }
+
+    /// Creates a new Group cue. When cues are selected (matching QLab's ⌘0 behavior),
+    /// wraps the top-most selected cues into the new Group.
+    @discardableResult
+    func groupSelection() -> String? {
+        guard !showMode else { return nil }
+        guard snapshot.running.isEmpty else {
+            outputError = "Stop all cues before grouping cues."
+            return nil
+        }
+        let ordered = snapshot.cues.map(\.id).filter { selectedCueIDs.contains($0) }
+        guard !ordered.isEmpty else {
+            return addCue(.group, after: selectedCueID)
+        }
+        let selectedSet = Set(ordered)
+        let byID = Dictionary(uniqueKeysWithValues: snapshot.cues.map { ($0.id, $0) })
+        let topLevel = ordered.filter { id in
+            var cursor = byID[id]?.parentId
+            var visited: Set<String> = []
+            while let parentID = cursor, visited.insert(parentID).inserted {
+                if selectedSet.contains(parentID) { return false }
+                cursor = byID[parentID]?.parentId
+            }
+            return true
+        }
+        guard let anchorID = topLevel.first, let anchor = byID[anchorID] else {
+            return addCue(.group, after: selectedCueID)
+        }
+        let groupID = core.addCue(kind: .group, afterId: anchorID)
+        _ = core.moveCues(cueIds: [groupID], parentId: anchor.parentId, beforeId: anchorID)
+        _ = core.moveCues(cueIds: topLevel, parentId: groupID, beforeId: nil)
+        collapsedGroupIDs.remove(groupID)
+        refresh()
+        selectedCueID = groupID
+        return groupID
+    }
+
+    /// Moves a group's direct children to its parent and deletes the group.
+    func ungroup(_ groupID: String) {
+        guard !showMode, snapshot.running.isEmpty else { return }
+        guard let group = snapshot.cues.first(where: { $0.id == groupID && $0.isGroup }) else { return }
+        let children = snapshot.cues.filter { $0.parentId == groupID }.map(\.id)
+        if !children.isEmpty {
+            _ = core.moveCues(cueIds: children, parentId: group.parentId, beforeId: groupID)
+        }
+        core.deleteCue(cueId: groupID)
+        collapsedGroupIDs.remove(groupID)
+        refresh()
+        if let first = children.first {
+            selectedCueID = first
+        }
+    }
+
+    /// Moves child cues up one level to their parent group's parent.
+    func moveOutOfGroup(_ ids: Set<String>) {
+        guard !showMode, snapshot.running.isEmpty, !ids.isEmpty else { return }
+        let grouped = Dictionary(grouping: snapshot.cues.filter { ids.contains($0.id) && $0.parentId != nil }) {
+            $0.parentId!
+        }
+        for (parentID, cues) in grouped {
+            guard let parent = snapshot.cues.first(where: { $0.id == parentID }) else { continue }
+            let parentSiblings = snapshot.cues.filter { $0.parentId == parent.parentId }
+            let parentIndex = parentSiblings.firstIndex { $0.id == parentID }
+            var beforeID: String?
+            if let idx = parentIndex, idx + 1 < parentSiblings.count {
+                beforeID = parentSiblings[idx + 1].id
+            }
+            _ = moveCues(Set(cues.map(\.id)), parentID: parent.parentId, beforeID: beforeID)
+        }
     }
 
     /// Drop rules: a Group row appends children, any other row inserts before it in its
@@ -856,6 +1002,9 @@ final class ShowWorkspace: ObservableObject {
             // Group-row drops append children; every other drop follows the selection.
             let afterID = groupID == nil ? selectedCueID : nil
             if let first = importAudioFiles(dropped.audio, parentID: groupID, afterID: afterID) {
+                if let groupID {
+                    collapsedGroupIDs.remove(groupID)
+                }
                 selectedCueID = first
                 audioImported = true
             }

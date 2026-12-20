@@ -244,6 +244,8 @@ internal sealed class KeyboardBindings : INotifyPropertyChanged
 
         [KeyboardCommand.Preview] = new(KeyType.V, KeyModifiers.None),
         [KeyboardCommand.Audition] = new(KeyType.V, KeyModifiers.Alt),
+        // Alt+Space is reserved by Windows for the window menu, so Audition GO uses Ctrl+Shift+Space.
+        [KeyboardCommand.AuditionGo] = new(KeyType.Space, KeyModifiers.Control | KeyModifiers.Shift),
         [KeyboardCommand.Load] = new(KeyType.L, KeyModifiers.None),
         [KeyboardCommand.PauseSelected] = new(KeyType.P, KeyModifiers.None),
         [KeyboardCommand.FlagSelected] = new(KeyType.F, KeyModifiers.None),
@@ -256,9 +258,13 @@ internal sealed class KeyboardBindings : INotifyPropertyChanged
         [KeyboardCommand.StopCue] = new(
             KeyType.OemPeriod,
             KeyModifiers.Control | KeyModifiers.Alt),
-        [KeyboardCommand.EditName] = new(
-            KeyType.E,
-            KeyModifiers.Control | KeyModifiers.Alt),
+        [KeyboardCommand.EditNumber] = new(KeyType.N, KeyModifiers.None),
+        [KeyboardCommand.EditName] = new(KeyType.Q, KeyModifiers.None),
+        [KeyboardCommand.EditNotes] = new(KeyType.O, KeyModifiers.None),
+        [KeyboardCommand.EditTarget] = new(KeyType.T, KeyModifiers.None),
+        [KeyboardCommand.EditPreWait] = new(KeyType.E, KeyModifiers.None),
+        [KeyboardCommand.EditDuration] = new(KeyType.D, KeyModifiers.None),
+        [KeyboardCommand.EditPostWait] = new(KeyType.W, KeyModifiers.None),
         [KeyboardCommand.DuplicateCue] = new(KeyType.D, KeyModifiers.Control),
         [KeyboardCommand.MoveCueUp] = new(
             KeyType.Up,
@@ -277,6 +283,8 @@ internal sealed class KeyboardBindings : INotifyPropertyChanged
             KeyModifiers.Control | KeyModifiers.Shift),
         [KeyboardCommand.NextSequence] = new(KeyType.OemPlus, KeyModifiers.None),
         [KeyboardCommand.PreviousSequence] = new(KeyType.OemMinus, KeyModifiers.None),
+        [KeyboardCommand.ExpandAllGroups] = new(KeyType.OemPeriod, KeyModifiers.Shift),
+        [KeyboardCommand.CollapseAllGroups] = new(KeyType.OemComma, KeyModifiers.Shift),
 
         [KeyboardCommand.ShowWarnings] = new(KeyType.B, KeyModifiers.Control),
         [KeyboardCommand.EnterShowMode] = new(

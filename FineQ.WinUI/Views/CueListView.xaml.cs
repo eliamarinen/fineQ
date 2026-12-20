@@ -66,11 +66,19 @@ public sealed partial class CueListView : UserControl
     private static readonly Brush RowAlternateBrush =
         CueListTheme.ResolveBrush("CueRowAlternateBackgroundBrush", 0x24, 0x24, 0x26);
 
+    private static readonly Brush DropTargetFillBrush =
+        CueListTheme.ResolveBrush("DropTargetFillBrush", 0x1E, 0x3A, 0x5F);
+
+    private static readonly Brush DropTargetBorderBrush =
+        CueListTheme.ResolveBrush("DropTargetBrush", 0x60, 0xCD, 0xFF);
+
     private readonly HashSet<CueDurationBar> _durationBars = new();
     private readonly DispatcherTimer _durationTimer;
 
     private WorkspaceViewModel? _subscribedWorkspace;
     private CueRowViewModel? _primaryRow;
+    private ListViewItem? _dropHighlightItem;
+    private string[]? _activeDragIds;
     private bool _syncingSelection;
     private bool _selectionSyncQueued;
     private bool _loaded;
@@ -396,21 +404,19 @@ public sealed partial class CueListView : UserControl
         }
 
         Point position;
-        if (args.TryGetPosition(CueGrid, out position))
+        var hasPosition = args.TryGetPosition(CueGrid, out position);
+        CueRowViewModel? clickedRow = null;
+
+        if (hasPosition)
         {
-            // The clicked row becomes primary so Pause/Stop target that running cue. If the row
-            // is already part of a multi-selection the rest of the selection stays intact,
-            // which is what lets Delete/Move act on the whole set.
-            var row = RowAt(position);
-            if (row is not null)
+            // Check OriginalSource first because it identifies the exact row that received the
+            // right-click even when that row is not selected. Fall back to host-coordinate hit
+            // testing if OriginalSource is not inside a ListViewItem.
+            clickedRow = RowAt(args.OriginalSource as DependencyObject) ?? RowAt(position);
+            if (clickedRow is not null)
             {
-                MakePrimary(row);
+                MakePrimary(clickedRow);
                 CueGrid.Focus(FocusState.Programmatic);
-            }
-            else if (!workspace.HasSelection)
-            {
-                args.Handled = true;
-                return;
             }
         }
         else
@@ -422,15 +428,50 @@ public sealed partial class CueListView : UserControl
                 return;
             }
 
+            clickedRow = primary;
             position = PositionForRow(primary) ?? new Point(24, 24);
         }
 
-        var flyout = BuildContextMenu(workspace);
+        var flyout = clickedRow is not null
+            ? BuildContextMenu(workspace, clickedRow)
+            : BuildEmptyContextMenu(workspace);
+        if (flyout.Items.Count == 0)
+        {
+            args.Handled = true;
+            return;
+        }
+
         flyout.ShowAt(CueGrid, position);
         args.Handled = true;
     }
 
-    private MenuFlyout BuildContextMenu(WorkspaceViewModel workspace)
+    private MenuFlyout BuildEmptyContextMenu(WorkspaceViewModel workspace)
+    {
+        var flyout = new MenuFlyout();
+        if (!workspace.ShowMode)
+        {
+            foreach (var (text, kind) in CueKinds)
+            {
+                var item = new MenuFlyoutItem { Text = $"Add {text} Cue" };
+                item.Click += (_, _) => Workspace?.AddCue(kind);
+                flyout.Items.Add(item);
+            }
+
+            AddSeparator(flyout);
+        }
+
+        var expandAll = new MenuFlyoutItem { Text = "Expand All Groups" };
+        expandAll.Click += (_, _) => Workspace?.ExpandAllGroups();
+        flyout.Items.Add(expandAll);
+
+        var collapseAll = new MenuFlyoutItem { Text = "Collapse All Groups" };
+        collapseAll.Click += (_, _) => Workspace?.CollapseAllGroups();
+        flyout.Items.Add(collapseAll);
+
+        return flyout;
+    }
+
+    private MenuFlyout BuildContextMenu(WorkspaceViewModel workspace, CueRowViewModel primaryRow)
     {
         var flyout = new MenuFlyout();
 
@@ -451,6 +492,75 @@ public sealed partial class CueListView : UserControl
         flyout.Items.Add(duplicate);
 
         AddSeparator(flyout);
+
+        // Group management actions
+        if (primaryRow.IsGroup)
+        {
+            var isCollapsed = workspace.IsGroupCollapsed(primaryRow.Cue.Id);
+            var toggleExpand = new MenuFlyoutItem
+            {
+                Text = isCollapsed ? "Expand Group" : "Collapse Group",
+            };
+            toggleExpand.Click += (_, _) => Workspace?.ToggleGroupExpanded(primaryRow.Cue.Id);
+            flyout.Items.Add(toggleExpand);
+
+            if (!workspace.ShowMode)
+            {
+                var addChild = new MenuFlyoutSubItem
+                {
+                    Text = "Add Child Cue",
+                    IsEnabled = workspace.RunningCount == 0,
+                };
+                foreach (var (text, kind) in CueKinds)
+                {
+                    var childItem = new MenuFlyoutItem { Text = text };
+                    childItem.Click += (_, _) => Workspace?.AddChild(primaryRow.Cue.Id, kind);
+                    addChild.Items.Add(childItem);
+                }
+
+                flyout.Items.Add(addChild);
+
+                var ungroup = new MenuFlyoutItem
+                {
+                    Text = "Ungroup",
+                    IsEnabled = workspace.RunningCount == 0,
+                };
+                ungroup.Click += (_, _) => Workspace?.UngroupCue(primaryRow.Cue.Id);
+                flyout.Items.Add(ungroup);
+            }
+
+            AddSeparator(flyout);
+        }
+
+        if (!workspace.ShowMode)
+        {
+            var groupSelected = new MenuFlyoutItem
+            {
+                Text = workspace.SelectedCues.Count > 1
+                    ? $"Group {workspace.SelectedCues.Count} Selected Cues"
+                    : "Group Selected Cue",
+                IsEnabled = workspace.RunningCount == 0,
+            };
+            groupSelected.Click += (_, _) => Workspace?.GroupSelectedCues();
+            flyout.Items.Add(groupSelected);
+
+            var childIds = workspace.SelectedCues
+                .Where(row => !string.IsNullOrEmpty(row.Cue.ParentId))
+                .Select(row => row.Cue.Id)
+                .ToArray();
+            if (childIds.Length > 0)
+            {
+                var moveOut = new MenuFlyoutItem
+                {
+                    Text = childIds.Length > 1 ? "Move Out of Group" : "Move Out of Group",
+                    IsEnabled = workspace.RunningCount == 0,
+                };
+                moveOut.Click += (_, _) => Workspace?.MoveOutOfGroup(childIds);
+                flyout.Items.Add(moveOut);
+            }
+
+            AddSeparator(flyout);
+        }
 
         AddCommand(flyout, "Set as Standby", workspace.SetStandbyCommand);
 
@@ -504,6 +614,18 @@ public sealed partial class CueListView : UserControl
 
         return flyout;
     }
+
+    private static readonly (string Text, KindDto Kind)[] CueKinds =
+    {
+        ("Audio", KindDto.Audio),
+        ("Fade", KindDto.Fade),
+        ("Group", KindDto.Group),
+        ("Wait", KindDto.Wait),
+        ("Control", KindDto.Control),
+        ("Network", KindDto.Network),
+        ("MIDI", KindDto.Midi),
+        ("Memo", KindDto.Memo),
+    };
 
     private static readonly (string Text, ControlActionDto Action)[] TransportActions =
     {
@@ -571,6 +693,18 @@ public sealed partial class CueListView : UserControl
         }
 
         e.Handled = true;
+    }
+
+    // MARK: - Group expand/collapse
+
+    private void OnGroupToggleClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: CueRowViewModel row })
+        {
+            return;
+        }
+
+        Workspace?.ToggleGroupExpanded(row.Cue.Id);
     }
 
     // MARK: - Continue mode
@@ -651,6 +785,7 @@ public sealed partial class CueListView : UserControl
             return;
         }
 
+        _activeDragIds = ids;
         e.Data.RequestedOperation = DataPackageOperation.Move;
         e.Data.SetText(CueRowTextPrefix + string.Join("\n", ids));
     }
@@ -664,16 +799,43 @@ public sealed partial class CueListView : UserControl
         var allowed = workspace is { ShowMode: false }
                       && (fileDrag || (cueDrag && workspace.CanReorderCues));
 
-        e.AcceptedOperation = !allowed
-            ? DataPackageOperation.None
-            : fileDrag
-                ? DataPackageOperation.Copy
-                : DataPackageOperation.Move;
+        if (!allowed)
+        {
+            ClearDropHighlight();
+            e.AcceptedOperation = DataPackageOperation.None;
+            e.Handled = true;
+            return;
+        }
+
+        var target = RowAt(e.GetPosition(CueGrid));
+        if (cueDrag && _activeDragIds is not null && target is not null)
+        {
+            if (_activeDragIds.Contains(target.Cue.Id, StringComparer.Ordinal)
+                || (target.Cue.IsGroup && !workspace!.CanMoveIntoGroup(_activeDragIds, target.Cue.Id)))
+            {
+                ClearDropHighlight();
+                e.AcceptedOperation = DataPackageOperation.None;
+                e.Handled = true;
+                return;
+            }
+        }
+
+        UpdateDropHighlight(target);
+        e.AcceptedOperation = fileDrag ? DataPackageOperation.Copy : DataPackageOperation.Move;
         e.Handled = true;
+    }
+
+    private void OnDragLeave(object sender, DragEventArgs e)
+    {
+        ClearDropHighlight();
     }
 
     private async void OnDrop(object sender, DragEventArgs e)
     {
+        ClearDropHighlight();
+        var draggedIds = _activeDragIds;
+        _activeDragIds = null;
+
         var workspace = Workspace;
         if (workspace is null || workspace.ShowMode)
         {
@@ -708,6 +870,12 @@ public sealed partial class CueListView : UserControl
 
                 return;
             }
+        }
+        else if (draggedIds is { Length: > 0 } && !e.DataView.Contains(StandardDataFormats.StorageItems))
+        {
+            e.Handled = true;
+            DropCueRows(workspace, position, draggedIds);
+            return;
         }
 
         if (!e.DataView.Contains(StandardDataFormats.StorageItems))
@@ -748,6 +916,53 @@ public sealed partial class CueListView : UserControl
         }
 
         workspace.ImportFiles(paths, targetId);
+    }
+
+    private void UpdateDropHighlight(CueRowViewModel? target)
+    {
+        var item = target is not null
+            ? CueGrid.ContainerFromItem(target) as ListViewItem
+            : null;
+        if (ReferenceEquals(_dropHighlightItem, item))
+        {
+            return;
+        }
+
+        ClearDropHighlight();
+        if (item is null || target is null)
+        {
+            return;
+        }
+
+        _dropHighlightItem = item;
+        if (target.Cue.IsGroup)
+        {
+            // Dropping onto a Group appends inside it: fill the entire row.
+            item.Background = DropTargetFillBrush;
+            item.BorderBrush = DropTargetBorderBrush;
+            item.BorderThickness = new Thickness(1);
+        }
+        else
+        {
+            // Dropping onto a normal row inserts before it: show a top insertion rule.
+            item.BorderBrush = DropTargetBorderBrush;
+            item.BorderThickness = new Thickness(0, 2, 0, 0);
+        }
+    }
+
+    private void ClearDropHighlight()
+    {
+        if (_dropHighlightItem is null)
+        {
+            return;
+        }
+
+        var item = _dropHighlightItem;
+        _dropHighlightItem = null;
+        item.BorderBrush = null;
+        item.BorderThickness = new Thickness(0);
+        var index = CueGrid.IndexFromContainer(item);
+        item.Background = index >= 0 && index % 2 == 1 ? RowAlternateBrush : RowBackgroundBrush;
     }
 
     private void DropCueRows(WorkspaceViewModel workspace, Point position, string[] cueIds)
@@ -852,14 +1067,31 @@ public sealed partial class CueListView : UserControl
 
         // The WPF DataGrid alternated two row shades. ListView has no alternation index, so
         // the container is repainted whenever it is bound to a row.
-        item.Background = args.ItemIndex % 2 == 1 ? RowAlternateBrush : RowBackgroundBrush;
+        if (!ReferenceEquals(_dropHighlightItem, item))
+        {
+            item.BorderBrush = null;
+            item.BorderThickness = new Thickness(0);
+            item.Background = args.ItemIndex % 2 == 1 ? RowAlternateBrush : RowBackgroundBrush;
+        }
     }
 
     private CueRowViewModel? RowAt(DependencyObject? element) => FindRow(element);
 
-    private CueRowViewModel? RowAt(Point point)
+    private CueRowViewModel? RowAt(Point localPoint)
     {
-        foreach (var element in VisualTreeHelper.FindElementsInHostCoordinates(point, CueGrid))
+        // VisualTreeHelper.FindElementsInHostCoordinates expects window/root coordinates,
+        // while ContextRequested and DragEventArgs return coordinates relative to CueGrid.
+        Point hostPoint;
+        try
+        {
+            hostPoint = CueGrid.TransformToVisual(null).TransformPoint(localPoint);
+        }
+        catch (Exception)
+        {
+            hostPoint = localPoint;
+        }
+
+        foreach (var element in VisualTreeHelper.FindElementsInHostCoordinates(hostPoint, CueGrid))
         {
             var row = FindRow(element);
             if (row is not null)
@@ -1024,7 +1256,7 @@ public sealed class KindToFluentIconConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, string language) => value switch
     {
         KindDto.Audio => Icon.MusicNote2,
-        KindDto.Fade => Icon.ArrowTrendingDown,
+        KindDto.Fade => Icon.DataLine,
         KindDto.Group => Icon.Folder,
         KindDto.Wait => Icon.Timer,
         KindDto.Control => Icon.ToggleMultiple,

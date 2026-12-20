@@ -478,7 +478,7 @@ struct OutputSmoke {
         precondition(keys.binding(for: .startCue)?.display == "⌘Return")
         precondition(keys.binding(for: .pauseCue)?.display == "⌥⌘P")
         precondition(keys.binding(for: .stopCue)?.display == "⌥⌘.")
-        precondition(keys.binding(for: .editName)?.display == "⌥⌘E")
+        precondition(keys.binding(for: .editName)?.display == "Q")
         precondition(keys.binding(for: .duplicateCue)?.display == "⌘D")
         precondition(keys.binding(for: .moveCueUp)?.display == "⌥⌘↑")
         precondition(keys.binding(for: .moveCueDown)?.display == "⌥⌘↓")

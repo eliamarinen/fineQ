@@ -70,7 +70,7 @@
                             AutomationProperties.Name="Add Fade cue"
                             Style="{StaticResource ToolboxButtonStyle}"
                             ToolTipService.ToolTip="Add Fade cue">
-                            <ic:FluentIcon Icon="ArrowTrendingDown" IconSize="Size20" FontSize="16" />
+                            <ic:FluentIcon Icon="DataLine" IconSize="Size20" FontSize="16" />
                         </Button>
                     </StackPanel>
                 </Border>
@@ -158,7 +158,7 @@
                             AutomationProperties.Name="Add Load transport cue"
                             Style="{StaticResource ToolboxButtonStyle}"
                             ToolTipService.ToolTip="Add Load transport cue">
-                            <ic:FluentIcon Icon="Cd" IconVariant="Filled" IconSize="Size20" FontSize="16" />
+                            <ic:FluentIcon Icon="Cd" IconVariant="Filled" IconSize="Size16" FontSize="16" />
                         </Button>
                         <Button
                             x:Name="ResetCueButton"

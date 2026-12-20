@@ -25,6 +25,8 @@ internal sealed class CueRowViewModel : ObservableObject
     private RunningDto? _running;
     private string? _playheadId;
     private string _target;
+    private bool _isGroupExpanded = true;
+    private int _groupChildCount;
 
     public CueRowViewModel(CueDto cue)
         : this(cue, static value => value.Summary, static value => value.ScheduledDurationSecs)
@@ -95,6 +97,28 @@ internal sealed class CueRowViewModel : ObservableObject
     public bool IsLoaded => _cue.Loaded;
 
     public bool IsGroup => _cue.IsGroup;
+
+    public bool IsGroupExpanded => _isGroupExpanded;
+
+    public int GroupChildCount => _groupChildCount;
+
+    public FluentIcons.Common.Icon GroupDisclosureIcon =>
+        _isGroupExpanded
+            ? FluentIcons.Common.Icon.ChevronDown
+            : FluentIcons.Common.Icon.ChevronRight;
+
+    public string GroupDisclosureTooltip =>
+        _isGroupExpanded ? "Collapse group" : "Expand group";
+
+    public Visibility GroupDisclosureVisibility =>
+        IsGroup ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility CollapsedChildCountVisibility =>
+        IsGroup && !_isGroupExpanded && _groupChildCount > 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+    public string CollapsedChildCountText => $"({_groupChildCount})";
 
     public Visibility StandbyVisibility => IsStandby ? Visibility.Visible : Visibility.Collapsed;
 
@@ -186,6 +210,25 @@ internal sealed class CueRowViewModel : ObservableObject
         _ => _cue.Kind.ToString(),
     };
 
+    /// <summary>Updates group expand/collapse display state without rebuilding the row.</summary>
+    public void SetGroupState(bool isExpanded, int childCount)
+    {
+        var changed = _isGroupExpanded != isExpanded || _groupChildCount != childCount;
+        _isGroupExpanded = isExpanded;
+        _groupChildCount = childCount;
+        if (changed)
+        {
+            OnPropertyChanged(
+                nameof(IsGroupExpanded),
+                nameof(GroupChildCount),
+                nameof(GroupDisclosureIcon),
+                nameof(GroupDisclosureTooltip),
+                nameof(GroupDisclosureVisibility),
+                nameof(CollapsedChildCountVisibility),
+                nameof(CollapsedChildCountText));
+        }
+    }
+
     /// <summary>
     /// Replaces the DTO and its derived display values after a snapshot refresh. The row object
     /// is reused so the list keeps focus, selection and scroll position.
@@ -229,6 +272,8 @@ internal sealed class CueRowViewModel : ObservableObject
             nameof(BrokenVisibility),
             nameof(KindGlyph),
             nameof(GroupModeLabel),
+            nameof(GroupDisclosureVisibility),
+            nameof(CollapsedChildCountVisibility),
             nameof(HotkeyLabel),
             nameof(HotkeyVisibility));
     }

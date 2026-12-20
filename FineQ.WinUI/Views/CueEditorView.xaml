@@ -280,6 +280,7 @@
                             <TextBlock Grid.Column="0" Text="Number:" Style="{StaticResource FieldLabel}" />
                             <TextBox
                                 Grid.Column="1"
+                                x:Name="NumberBox"
                                 Text="{Binding Number, Mode=TwoWay}"
                                 Style="{StaticResource EditorTextBox}" />
                         </Grid>
@@ -292,6 +293,7 @@
                             <TextBlock Grid.Column="0" Text="Duration:" Style="{StaticResource FieldLabel}" />
                             <TextBox
                                 Grid.Column="1"
+                                x:Name="DurationBox"
                                 Text="{Binding DurationText, Mode=TwoWay}"
                                 Style="{StaticResource EditorTextBox}"
                                 ToolTipService.ToolTip="Seconds or minutes:seconds.milliseconds"
@@ -314,6 +316,7 @@
                             <TextBlock Grid.Column="0" Text="Pre-Wait:" Style="{StaticResource FieldLabel}" />
                             <TextBox
                                 Grid.Column="1"
+                                x:Name="PreWaitBox"
                                 Text="{Binding PreWaitText, Mode=TwoWay}"
                                 Style="{StaticResource EditorTextBox}"
                                 ToolTipService.ToolTip="Seconds or minutes:seconds.milliseconds" />
@@ -327,6 +330,7 @@
                             <TextBlock Grid.Column="0" Text="Post-Wait:" Style="{StaticResource FieldLabel}" />
                             <TextBox
                                 Grid.Column="1"
+                                x:Name="PostWaitBox"
                                 Text="{Binding PostWaitText, Mode=TwoWay}"
                                 IsEnabled="{Binding CanEditPostWait}"
                                 Style="{StaticResource EditorTextBox}"
@@ -380,6 +384,7 @@
                             <TextBlock Grid.Column="0" Text="Target:" Style="{StaticResource FieldLabel}" />
                             <ComboBox
                                 Grid.Column="1"
+                                x:Name="TargetBox"
                                 HorizontalAlignment="Stretch"
                                 ItemsSource="{Binding TargetChoices}"
                                 SelectedItem="{Binding SelectedTarget, Mode=TwoWay}"
@@ -394,6 +399,7 @@
                                 HorizontalAlignment="Left"
                                 TextAlignment="Left" />
                             <TextBox
+                                x:Name="NotesBox"
                                 Text="{Binding Notes, Mode=TwoWay}"
                                 MinHeight="96"
                                 AcceptsReturn="True"

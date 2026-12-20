@@ -109,6 +109,9 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
         workspace.PropertyChanged += OnWorkspacePropertyChanged;
         workspace.ShowSettingsRequested += OnShowSettingsRequested;
         workspace.ShowWarningsRequested += OnShowWarningsRequested;
+        workspace.ToggleInspectorRequested += OnToggleInspectorRequested;
+        workspace.SelectCuePromptRequested += OnSelectCuePromptRequested;
+        workspace.MovePlayheadPromptRequested += OnMovePlayheadPromptRequested;
 
         _shellPrepared = true;
         ShellRoot.Visibility = Visibility.Visible;
@@ -131,6 +134,9 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
             workspace.PropertyChanged -= OnWorkspacePropertyChanged;
             workspace.ShowSettingsRequested -= OnShowSettingsRequested;
             workspace.ShowWarningsRequested -= OnShowWarningsRequested;
+            workspace.ToggleInspectorRequested -= OnToggleInspectorRequested;
+            workspace.SelectCuePromptRequested -= OnSelectCuePromptRequested;
+            workspace.MovePlayheadPromptRequested -= OnMovePlayheadPromptRequested;
         }
 
         _settingsWindow?.Close();
@@ -251,6 +257,8 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
                 Content = host,
             };
 
+            FineQ.Windows.Services.WindowIconHelper.Apply(_settingsWindow);
+
             try
             {
                 _settingsWindow.AppWindow.Resize(new SizeInt32(760, 700));
@@ -342,6 +350,95 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
         finally
         {
             _warningsOpen = false;
+        }
+    }
+
+    private bool _inspectorVisible = true;
+    private GridLength _savedInspectorHeight = new(1, GridUnitType.Star);
+    private bool _cuePromptOpen;
+
+    private void OnToggleInspectorRequested(object? sender, EventArgs e)
+    {
+        if (ShowRoot.RowDefinitions.Count < 3)
+        {
+            return;
+        }
+
+        _inspectorVisible = !_inspectorVisible;
+        if (_inspectorVisible)
+        {
+            InspectorSplitter.Visibility = Visibility.Visible;
+            InspectorHost.Visibility = Visibility.Visible;
+            ShowRoot.RowDefinitions[1].Height = new GridLength(SplitterHeight, GridUnitType.Pixel);
+            ShowRoot.RowDefinitions[2].Height = _savedInspectorHeight.Value > 0
+                ? _savedInspectorHeight
+                : new GridLength(1, GridUnitType.Star);
+        }
+        else
+        {
+            _savedInspectorHeight = ShowRoot.RowDefinitions[2].Height;
+            InspectorSplitter.Visibility = Visibility.Collapsed;
+            InspectorHost.Visibility = Visibility.Collapsed;
+            ShowRoot.RowDefinitions[1].Height = new GridLength(0, GridUnitType.Pixel);
+            ShowRoot.RowDefinitions[2].Height = new GridLength(0, GridUnitType.Pixel);
+        }
+    }
+
+    private async void OnSelectCuePromptRequested(object? sender, EventArgs e)
+    {
+        var number = await PromptForCueNumberAsync("Select cue by number", "Enter the cue number.");
+        if (!string.IsNullOrWhiteSpace(number))
+        {
+            App.Workspace?.SelectCueByNumber(number);
+        }
+    }
+
+    private async void OnMovePlayheadPromptRequested(object? sender, EventArgs e)
+    {
+        var number = await PromptForCueNumberAsync("Move the playhead to cue number", "Enter the cue number.");
+        if (!string.IsNullOrWhiteSpace(number))
+        {
+            App.Workspace?.MovePlayheadToNumber(number);
+        }
+    }
+
+    private async System.Threading.Tasks.Task<string?> PromptForCueNumberAsync(string title, string message)
+    {
+        if (_cuePromptOpen || XamlRoot is null)
+        {
+            return null;
+        }
+
+        var input = new TextBox { PlaceholderText = "Cue number" };
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(input);
+
+        var dialog = new ContentDialog
+        {
+            Title = title,
+            Content = panel,
+            PrimaryButtonText = "Go",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot,
+        };
+
+        _cuePromptOpen = true;
+        try
+        {
+            var result = await dialog.ShowAsync();
+            return result == ContentDialogResult.Primary
+                ? input.Text.Trim()
+                : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+        finally
+        {
+            _cuePromptOpen = false;
         }
     }
 

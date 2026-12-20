@@ -39,6 +39,7 @@ public sealed partial class MainWindow : Window
 
     private bool _initialSizeApplied;
     private bool _isWelcomeMode = true;
+    private long _lastPanicSelectedTick;
 
     public MainWindow()
     {
@@ -61,15 +62,7 @@ public sealed partial class MainWindow : Window
         // Sizing happens once Loaded supplies a XamlRoot with the real DPI;
         // sizing here too would jump from an unscaled 1.0 size on high-DPI screens.
 
-        try
-        {
-            AppWindow.SetIcon("Assets/AppIcon.ico");
-        }
-        catch (Exception)
-        {
-            // The window icon is cosmetic. A missing or unsupported .ico must
-            // not stop the shell from opening.
-        }
+        WindowIconHelper.Apply(this);
 
         RootFrame.Navigate(typeof(MainPage));
 
@@ -242,6 +235,14 @@ public sealed partial class MainWindow : Window
         }
 
         var modifiers = KeyChord.GetCurrentModifiers();
+
+        // Standard Windows + QLab 5 non-remappable shortcuts.
+        if (TryHandleStandardShortcut(workspace, e.Key, modifiers, e.KeyStatus.RepeatCount > 1))
+        {
+            e.Handled = true;
+            return;
+        }
+
         var command = workspace.Keyboard.CommandFor(
             e.Key,
             KeyTypeMap.ToVirtualKeyModifiers(modifiers));
@@ -252,13 +253,96 @@ public sealed partial class MainWindow : Window
 
         // GO and Panic must not auto-repeat while the operator holds the key.
         if (e.KeyStatus.RepeatCount > 1
-            && resolved is KeyboardCommand.Go or KeyboardCommand.Panic)
+            && resolved is KeyboardCommand.Go or KeyboardCommand.Panic or KeyboardCommand.PanicSelected)
         {
             e.Handled = true;
             return;
         }
 
         e.Handled = Execute(workspace, resolved);
+    }
+
+    private static bool TryHandleStandardShortcut(
+        WorkspaceViewModel workspace,
+        VirtualKey key,
+        KeyModifiers modifiers,
+        bool isRepeat)
+    {
+        if (modifiers == KeyModifiers.Control)
+        {
+            switch (key)
+            {
+                case VirtualKey.N:
+                    return !isRepeat && Execute(workspace.NewCommand);
+                case VirtualKey.O:
+                    return !isRepeat && Execute(workspace.OpenCommand);
+                case VirtualKey.S:
+                    return !isRepeat && Execute(workspace.SaveCommand);
+                case VirtualKey.Z:
+                    workspace.Undo();
+                    return true;
+                case VirtualKey.Y:
+                    workspace.Redo();
+                    return true;
+                case (VirtualKey)0xBC: // Ctrl+, (Settings)
+                    return !isRepeat && Execute(workspace.ShowSettingsCommand);
+                case VirtualKey.Back:
+                    return !isRepeat && Execute(workspace.DeleteSelectedCommand);
+                case VirtualKey.Up:
+                    workspace.SelectCueStep(-1);
+                    return true;
+                case VirtualKey.Down:
+                    workspace.SelectCueStep(1);
+                    return true;
+                case VirtualKey.Left:
+                    workspace.RequestSwitchInspectorTab(-1);
+                    return true;
+                case VirtualKey.Right:
+                    workspace.RequestSwitchInspectorTab(1);
+                    return true;
+                case VirtualKey.Number0: // QLab ⌘0: Group (wraps selection)
+                    if (isRepeat) return true;
+                    workspace.GroupSelectedCues();
+                    return true;
+                case VirtualKey.Number1: // QLab ⌘1: Audio
+                    if (isRepeat) return true;
+                    workspace.AddCue(uniffi.fineq_ffi.KindDto.Audio);
+                    return true;
+                case VirtualKey.Number7: // QLab ⌘7: Fade
+                    if (isRepeat) return true;
+                    workspace.AddCue(uniffi.fineq_ffi.KindDto.Fade);
+                    return true;
+                case VirtualKey.Number8: // QLab ⌘8: Network
+                    if (isRepeat) return true;
+                    workspace.AddCue(uniffi.fineq_ffi.KindDto.Network);
+                    return true;
+                case VirtualKey.Number9: // QLab ⌘9: MIDI
+                    if (isRepeat) return true;
+                    workspace.AddCue(uniffi.fineq_ffi.KindDto.Midi);
+                    return true;
+            }
+        }
+        else if (modifiers == (KeyModifiers.Control | KeyModifiers.Shift))
+        {
+            switch (key)
+            {
+                case VirtualKey.Z:
+                    workspace.Redo();
+                    return true;
+                case VirtualKey.Up:
+                    workspace.MovePlayheadStep(forward: false);
+                    return true;
+                case VirtualKey.Down:
+                    workspace.MovePlayheadStep(forward: true);
+                    return true;
+            }
+        }
+        else if (modifiers == KeyModifiers.None && key == VirtualKey.Delete)
+        {
+            return !isRepeat && Execute(workspace.DeleteSelectedCommand);
+        }
+
+        return false;
     }
 
     private void OnKeyUp(object sender, KeyRoutedEventArgs e)
@@ -287,7 +371,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private static bool Execute(WorkspaceViewModel workspace, KeyboardCommand command)
+    private bool Execute(WorkspaceViewModel workspace, KeyboardCommand command)
     {
         switch (command)
         {
@@ -307,16 +391,43 @@ public sealed partial class MainWindow : Window
                 return Execute(workspace.PreviewCommand);
             case KeyboardCommand.Audition:
                 return Execute(workspace.AuditionCommand);
+            case KeyboardCommand.AuditionGo:
+                if (workspace.Standby is { } standbyAudition)
+                {
+                    workspace.Core.AuditionCue(standbyAudition.Cue.Id);
+                    workspace.Refresh();
+                    return true;
+                }
+
+                return false;
             case KeyboardCommand.Load:
                 workspace.LoadSelectedCue();
                 return true;
             case KeyboardCommand.PauseSelected:
             case KeyboardCommand.PauseCue:
                 return Execute(workspace.PauseSelectedCommand);
+            case KeyboardCommand.FlagSelected:
+                workspace.ToggleFlag();
+                return true;
+            case KeyboardCommand.ContinueSelected:
+                workspace.CycleContinueMode();
+                workspace.Refresh();
+                return true;
             case KeyboardCommand.PanicSelected:
                 if (workspace.SelectedCue is { } panicRow)
                 {
-                    workspace.PanicCue(panicRow.Cue.Id);
+                    var now = Environment.TickCount64;
+                    var doubleTap = _lastPanicSelectedTick != 0 && now - _lastPanicSelectedTick <= 600;
+                    _lastPanicSelectedTick = now;
+                    if (doubleTap)
+                    {
+                        workspace.Core.StopCue(panicRow.Cue.Id);
+                        workspace.Refresh();
+                    }
+                    else
+                    {
+                        workspace.PanicCue(panicRow.Cue.Id);
+                    }
                 }
 
                 return true;
@@ -324,8 +435,26 @@ public sealed partial class MainWindow : Window
                 return Execute(workspace.StartSelectedCommand);
             case KeyboardCommand.StopCue:
                 return Execute(workspace.StopSelectedCommand);
+            case KeyboardCommand.EditNumber:
+                workspace.RequestEditField(CueEditorField.Number);
+                return true;
             case KeyboardCommand.EditName:
                 return Execute(workspace.EditSelectedCommand);
+            case KeyboardCommand.EditNotes:
+                workspace.RequestEditField(CueEditorField.Notes);
+                return true;
+            case KeyboardCommand.EditTarget:
+                workspace.RequestEditField(CueEditorField.Target);
+                return true;
+            case KeyboardCommand.EditPreWait:
+                workspace.RequestEditField(CueEditorField.PreWait);
+                return true;
+            case KeyboardCommand.EditDuration:
+                workspace.RequestEditField(CueEditorField.Duration);
+                return true;
+            case KeyboardCommand.EditPostWait:
+                workspace.RequestEditField(CueEditorField.PostWait);
+                return true;
             case KeyboardCommand.DuplicateCue:
                 workspace.DuplicateCue();
                 return true;
@@ -342,6 +471,24 @@ public sealed partial class MainWindow : Window
                 }
 
                 return true;
+            case KeyboardCommand.SelectCue:
+                workspace.RequestSelectCuePrompt();
+                return true;
+            case KeyboardCommand.MovePlayhead:
+                workspace.RequestMovePlayheadPrompt();
+                return true;
+            case KeyboardCommand.NextSequence:
+                workspace.MovePlayheadSequence(forward: true);
+                return true;
+            case KeyboardCommand.PreviousSequence:
+                workspace.MovePlayheadSequence(forward: false);
+                return true;
+            case KeyboardCommand.ExpandAllGroups:
+                workspace.ExpandAllGroups();
+                return true;
+            case KeyboardCommand.CollapseAllGroups:
+                workspace.CollapseAllGroups();
+                return true;
             case KeyboardCommand.ShowWarnings:
                 return Execute(workspace.ShowWarningsCommand);
             case KeyboardCommand.EnterShowMode:
@@ -349,6 +496,9 @@ public sealed partial class MainWindow : Window
                 return true;
             case KeyboardCommand.ExitShowMode:
                 workspace.ShowMode = false;
+                return true;
+            case KeyboardCommand.ShowInspector:
+                workspace.RequestToggleInspector();
                 return true;
             case KeyboardCommand.AddTransportCue1:
             case KeyboardCommand.AddTransportCue2:
@@ -358,10 +508,6 @@ public sealed partial class MainWindow : Window
                 return command.TransportAction() is { } action
                        && Execute(workspace.AddTransportCueCommand, action);
 
-            // Flag, Continue, cue selection by number, playhead movement,
-            // sequence stepping and Show Inspector are offered by Keyboard
-            // Settings but have no shared workspace command yet. They stay
-            // unhandled here rather than duplicating cue state in the window.
             default:
                 return false;
         }

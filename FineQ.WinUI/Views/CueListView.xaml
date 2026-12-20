@@ -106,6 +106,7 @@
             ContextRequested="OnContextRequested"
             DoubleTapped="OnRowDoubleClick"
             DragItemsStarting="OnDragItemsStarting"
+            DragLeave="OnDragLeave"
             DragOver="OnDragOver"
             Drop="OnDrop"
             Foreground="{ThemeResource TextPrimaryBrush}"
@@ -194,7 +195,7 @@
                             Foreground="{ThemeResource TextPrimaryBrush}"
                             Text="{Binding Number}" />
 
-                        <!-- Name: colour bar, kind glyph, group badge, hotkey, depth indent, name and flag. -->
+                        <!-- Name: colour bar, disclosure chevron, kind glyph, group badge, hotkey, depth indent, name and flag. -->
                         <Grid Grid.Column="2" Margin="8,0">
                             <Grid Margin="{Binding Cue.Depth, Converter={StaticResource DepthToMargin}}">
                                 <Grid.ColumnDefinitions>
@@ -202,7 +203,9 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
 
@@ -210,13 +213,36 @@
                                     Grid.Column="0"
                                     Width="3"
                                     Height="16"
-                                    Margin="0,0,7,0"
+                                    Margin="0,0,5,0"
                                     VerticalAlignment="Center"
                                     Background="{Binding ColorBrush}"
                                     CornerRadius="1.5" />
 
-                                <ic:FluentIcon
+                                <Button
                                     Grid.Column="1"
+                                    Width="18"
+                                    Height="18"
+                                    MinWidth="0"
+                                    MinHeight="0"
+                                    Margin="0,0,2,0"
+                                    Padding="0"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="{Binding GroupDisclosureTooltip}"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Click="OnGroupToggleClick"
+                                    Style="{StaticResource DefaultButtonStyle}"
+                                    ToolTipService.ToolTip="{Binding GroupDisclosureTooltip}"
+                                    Visibility="{Binding GroupDisclosureVisibility}">
+                                    <ic:FluentIcon
+                                        Icon="{Binding GroupDisclosureIcon}"
+                                        IconSize="Size12"
+                                        FontSize="12"
+                                        Foreground="{ThemeResource TextSecondaryBrush}" />
+                                </Button>
+
+                                <ic:FluentIcon
+                                    Grid.Column="2"
                                     Margin="0,0,6,0"
                                     VerticalAlignment="Center"
                                     AutomationProperties.Name="{Binding KindName}"
@@ -227,7 +253,7 @@
                                     ToolTipService.ToolTip="{Binding KindName}" />
 
                                 <Border
-                                    Grid.Column="2"
+                                    Grid.Column="3"
                                     Margin="0,0,6,0"
                                     Padding="5,1"
                                     VerticalAlignment="Center"
@@ -243,7 +269,7 @@
                                 </Border>
 
                                 <TextBlock
-                                    Grid.Column="3"
+                                    Grid.Column="4"
                                     Margin="0,0,6,0"
                                     VerticalAlignment="Center"
                                     FontFamily="{StaticResource MonoFontFamily}"
@@ -254,7 +280,7 @@
                                     Visibility="{Binding HotkeyVisibility}" />
 
                                 <TextBlock
-                                    Grid.Column="4"
+                                    Grid.Column="5"
                                     VerticalAlignment="Center"
                                     FontFamily="{StaticResource UiFontFamily}"
                                     FontSize="{StaticResource CueRowFontSize}"
@@ -264,7 +290,18 @@
                                     TextTrimming="CharacterEllipsis" />
 
                                 <TextBlock
-                                    Grid.Column="5"
+                                    Grid.Column="6"
+                                    Margin="6,0,0,0"
+                                    VerticalAlignment="Center"
+                                    FontFamily="{StaticResource MonoFontFamily}"
+                                    FontSize="10"
+                                    Foreground="{ThemeResource TextSecondaryBrush}"
+                                    Text="{Binding CollapsedChildCountText}"
+                                    ToolTipService.ToolTip="Collapsed group children"
+                                    Visibility="{Binding CollapsedChildCountVisibility}" />
+
+                                <TextBlock
+                                    Grid.Column="7"
                                     Margin="6,0,4,0"
                                     VerticalAlignment="Center"
                                     FontFamily="Segoe UI Symbol"

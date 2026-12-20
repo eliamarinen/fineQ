@@ -99,6 +99,8 @@ public sealed partial class CueEditorView : UserControl
         if (_workspace is not null)
         {
             _workspace.EditCueRequested -= Workspace_EditCueRequested;
+            _workspace.EditFieldRequested -= Workspace_EditFieldRequested;
+            _workspace.SwitchInspectorTabRequested -= Workspace_SwitchInspectorTabRequested;
         }
 
         _workspace = null;
@@ -121,12 +123,16 @@ public sealed partial class CueEditorView : UserControl
         if (_workspace is not null)
         {
             _workspace.EditCueRequested -= Workspace_EditCueRequested;
+            _workspace.EditFieldRequested -= Workspace_EditFieldRequested;
+            _workspace.SwitchInspectorTabRequested -= Workspace_SwitchInspectorTabRequested;
         }
 
         _workspace = workspace;
         if (_workspace is not null)
         {
             _workspace.EditCueRequested += Workspace_EditCueRequested;
+            _workspace.EditFieldRequested += Workspace_EditFieldRequested;
+            _workspace.SwitchInspectorTabRequested += Workspace_SwitchInspectorTabRequested;
         }
 
         RebuildEditor();
@@ -142,6 +148,69 @@ public sealed partial class CueEditorView : UserControl
         Tabs.SelectedItem = BasicsTab;
         NameBox.Focus(FocusState.Programmatic);
         NameBox.SelectAll();
+    }
+
+    private void Workspace_EditFieldRequested(object? sender, CueEditorField field)
+    {
+        if (_editor is null || IsReadOnly)
+        {
+            return;
+        }
+
+        Tabs.SelectedItem = BasicsTab;
+        Control? target = field switch
+        {
+            CueEditorField.Number => NumberBox,
+            CueEditorField.Name => NameBox,
+            CueEditorField.Notes => NotesBox,
+            CueEditorField.Target => TargetBox.Visibility == Visibility.Visible ? TargetBox : null,
+            CueEditorField.PreWait => PreWaitBox,
+            CueEditorField.Duration => DurationBox.Visibility == Visibility.Visible ? DurationBox : null,
+            CueEditorField.PostWait => PostWaitBox.IsEnabled ? PostWaitBox : null,
+            _ => null,
+        };
+
+        if (target is null)
+        {
+            return;
+        }
+
+        target.Focus(FocusState.Programmatic);
+        if (target is TextBox box)
+        {
+            box.SelectAll();
+        }
+    }
+
+    private void Workspace_SwitchInspectorTabRequested(object? sender, int delta)
+    {
+        if (_editor is null || Tabs is null || Tabs.Items.Count == 0)
+        {
+            return;
+        }
+
+        var visible = new System.Collections.Generic.List<SelectorBarItem>();
+        foreach (var item in Tabs.Items)
+        {
+            if (item is SelectorBarItem tab && tab.Visibility == Visibility.Visible)
+            {
+                visible.Add(tab);
+            }
+        }
+
+        if (visible.Count == 0)
+        {
+            return;
+        }
+
+        var current = Tabs.SelectedItem is SelectorBarItem selected ? visible.IndexOf(selected) : 0;
+        if (current < 0)
+        {
+            current = 0;
+        }
+
+        var next = (current + delta + visible.Count) % visible.Count;
+        Tabs.SelectedItem = visible[next];
     }
 
     #endregion

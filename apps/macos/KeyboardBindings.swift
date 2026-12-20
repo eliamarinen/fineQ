@@ -147,6 +147,7 @@ enum KeyboardCommand: String, CaseIterable, Codable, Identifiable {
 
     case preview
     case audition
+    case auditionGo
     case load
     case pauseSelected
     case flagSelected
@@ -155,7 +156,13 @@ enum KeyboardCommand: String, CaseIterable, Codable, Identifiable {
     case startCue
     case pauseCue
     case stopCue
+    case editNumber
     case editName
+    case editNotes
+    case editTarget
+    case editPreWait
+    case editDuration
+    case editPostWait
     case duplicateCue
     case moveCueUp
     case moveCueDown
@@ -166,6 +173,8 @@ enum KeyboardCommand: String, CaseIterable, Codable, Identifiable {
     case movePlayhead
     case nextSequence
     case previousSequence
+    case expandAllGroups
+    case collapseAllGroups
 
     case showWarnings
     case enterShowMode
@@ -190,6 +199,7 @@ enum KeyboardCommand: String, CaseIterable, Codable, Identifiable {
         case .resetAll: "Reset All"
         case .preview: "Preview Selected Cue"
         case .audition: "Audition Selected Cue"
+        case .auditionGo: "Audition GO"
         case .load: "Load Last Selected Cue"
         case .pauseSelected: "Pause/Resume Running Cue"
         case .flagSelected: "Flag Selected Cue"
@@ -198,7 +208,13 @@ enum KeyboardCommand: String, CaseIterable, Codable, Identifiable {
         case .startCue: "Start Selected Cue"
         case .pauseCue: "Pause/Resume Selected Cue"
         case .stopCue: "Stop Selected Cue"
+        case .editNumber: "Edit Cue Number"
         case .editName: "Edit Cue Name"
+        case .editNotes: "Edit Cue Notes"
+        case .editTarget: "Edit Cue Target"
+        case .editPreWait: "Edit Cue Pre-Wait"
+        case .editDuration: "Edit Cue Duration"
+        case .editPostWait: "Edit Cue Post-Wait"
         case .duplicateCue: "Duplicate Cue"
         case .moveCueUp: "Move Cue Up"
         case .moveCueDown: "Move Cue Down"
@@ -208,6 +224,8 @@ enum KeyboardCommand: String, CaseIterable, Codable, Identifiable {
         case .movePlayhead: "Move Playhead to Cue…"
         case .nextSequence: "Next Sequence"
         case .previousSequence: "Previous Sequence"
+        case .expandAllGroups: "Expand All Groups"
+        case .collapseAllGroups: "Collapse All Groups"
         case .showWarnings: "Show Warnings…"
         case .enterShowMode: "Enter Show Mode"
         case .exitShowMode: "Exit Show Mode"
@@ -224,11 +242,13 @@ enum KeyboardCommand: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .go, .panic, .stopAll, .pauseAll, .resumeAll, .resetAll:
             "Transport"
-        case .preview, .audition, .load, .pauseSelected, .flagSelected, .continueSelected,
-             .panicSelected, .startCue, .pauseCue, .stopCue, .editName, .duplicateCue,
-             .moveCueUp, .moveCueDown:
+        case .preview, .audition, .auditionGo, .load, .pauseSelected, .flagSelected,
+             .continueSelected, .panicSelected, .startCue, .pauseCue, .stopCue,
+             .editNumber, .editName, .editNotes, .editTarget, .editPreWait,
+             .editDuration, .editPostWait, .duplicateCue, .moveCueUp, .moveCueDown:
             "Cue control"
-        case .setStandby, .revealStandby, .selectCue, .movePlayhead, .nextSequence, .previousSequence:
+        case .setStandby, .revealStandby, .selectCue, .movePlayhead, .nextSequence,
+             .previousSequence, .expandAllGroups, .collapseAllGroups:
             "Standby and navigation"
         case .showWarnings, .enterShowMode, .exitShowMode, .showInspector:
             "Windows and modes"
@@ -443,6 +463,7 @@ final class KeyboardBindings: ObservableObject {
 
         .preview: binding(9, "v"),
         .audition: binding(9, "v", [.option]),
+        .auditionGo: binding(49, " ", [.option]),
         .load: binding(37, "l"),
         .pauseSelected: binding(35, "p"),
         .flagSelected: binding(3, "f"),
@@ -451,7 +472,13 @@ final class KeyboardBindings: ObservableObject {
         .startCue: binding(36, "\r", [.command]),
         .pauseCue: binding(35, "p", [.command, .option]),
         .stopCue: binding(47, ".", [.command, .option]),
-        .editName: binding(14, "e", [.command, .option]),
+        .editNumber: binding(45, "n"),
+        .editName: binding(12, "q"),
+        .editNotes: binding(31, "o"),
+        .editTarget: binding(17, "t"),
+        .editPreWait: binding(14, "e"),
+        .editDuration: binding(2, "d"),
+        .editPostWait: binding(13, "w"),
         .duplicateCue: binding(2, "d", [.command]),
         .moveCueUp: binding(126, "\u{F700}", [.command, .option]),
         .moveCueDown: binding(125, "\u{F701}", [.command, .option]),
@@ -462,6 +489,8 @@ final class KeyboardBindings: ObservableObject {
         .movePlayhead: binding(38, "j", [.command, .shift]),
         .nextSequence: binding(24, "="),
         .previousSequence: binding(27, "-"),
+        .expandAllGroups: binding(47, ".", [.shift]),
+        .collapseAllGroups: binding(43, ",", [.shift]),
 
         .showWarnings: binding(11, "b", [.command]),
         .enterShowMode: binding(30, "]", [.command, .shift]),

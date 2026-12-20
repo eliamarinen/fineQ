@@ -418,14 +418,36 @@ struct CueActions: View {
                 Button(keyboard.menuTitle("Duplicate Cue", .duplicateCue)) { workspace.duplicate(id) }
                     .keyboardShortcut(shortcuts ? keyboard.menuShortcut(for: .duplicateCue) : nil)
                     .disabled(cue == nil || workspace.showMode)
-                if let cue, cue.isGroup, !workspace.showMode {
-                    Menu("Add Child Cue") {
-                        ForEach([KindDto.audio, .fade, .group, .wait, .control, .network, .midi, .memo], id: \.self) { kind in
-                            Button(kind.icon.title) {
-                                workspace.selectedCueID = workspace.core.addChild(parent: cue.id, kind: kind)
-                                workspace.refresh()
+                if let cue, cue.isGroup {
+                    Button(workspace.isGroupCollapsed(cue.id) ? "Expand Group" : "Collapse Group") {
+                        workspace.toggleGroupExpanded(cue.id)
+                    }
+                    if !workspace.showMode {
+                        Menu("Add Child Cue") {
+                            ForEach([KindDto.audio, .fade, .group, .wait, .control, .network, .midi, .memo], id: \.self) { kind in
+                                Button(kind.icon.title) {
+                                    workspace.selectedCueID = workspace.core.addChild(parent: cue.id, kind: kind)
+                                    workspace.collapsedGroupIDs.remove(cue.id)
+                                    workspace.refresh()
+                                }
                             }
                         }
+                        Button("Ungroup") {
+                            workspace.ungroup(cue.id)
+                        }
+                        .disabled(!workspace.snapshot.running.isEmpty)
+                    }
+                }
+                if !workspace.showMode, let cue {
+                    Button("Group Selected Cue") {
+                        workspace.groupSelection()
+                    }
+                    .disabled(!workspace.snapshot.running.isEmpty)
+                    if cue.parentId != nil {
+                        Button("Move Out of Group") {
+                            workspace.moveOutOfGroup([cue.id])
+                        }
+                        .disabled(!workspace.snapshot.running.isEmpty)
                     }
                 }
                 Button(keyboard.menuTitle("Set as Standby", .setStandby)) { workspace.standby(id) }
@@ -1127,6 +1149,26 @@ private struct CueListView: View {
                 guard !event.isARepeat else { return nil }
                 deleteSelectedCue()
                 return nil
+            case 29: // ⌘0: Group (wraps selected cues like QLab)
+                guard !event.isARepeat, !workspace.showMode else { return nil }
+                workspace.groupSelection()
+                return nil
+            case 18: // ⌘1: Audio
+                guard !event.isARepeat, !workspace.showMode else { return nil }
+                workspace.addCue(.audio, after: workspace.selectedCueID)
+                return nil
+            case 26: // ⌘7: Fade
+                guard !event.isARepeat, !workspace.showMode else { return nil }
+                workspace.addCue(.fade, after: workspace.selectedCueID)
+                return nil
+            case 28: // ⌘8: Network
+                guard !event.isARepeat, !workspace.showMode else { return nil }
+                workspace.addCue(.network, after: workspace.selectedCueID)
+                return nil
+            case 25: // ⌘9: MIDI
+                guard !event.isARepeat, !workspace.showMode else { return nil }
+                workspace.addCue(.midi, after: workspace.selectedCueID)
+                return nil
             default:
                 break
             }
@@ -1197,6 +1239,10 @@ private struct CueListView: View {
             workspace.preview(workspace.selectedCueID)
         case .audition:
             workspace.audition(workspace.selectedCueID)
+        case .auditionGo:
+            if let playhead = snapshot.playhead {
+                workspace.audition(playhead)
+            }
         case .load:
             workspace.loadLastSelected()
         case .pauseSelected:
@@ -1220,9 +1266,21 @@ private struct CueListView: View {
             }
         case .stopCue:
             workspace.stopCue(workspace.selectedCueID)
+        case .editNumber:
+            workspace.editField(.number, for: workspace.selectedCueID)
         case .editName:
             guard !workspace.showMode else { return }
             workspace.edit(workspace.selectedCueID)
+        case .editNotes:
+            workspace.editField(.notes, for: workspace.selectedCueID)
+        case .editTarget:
+            workspace.editField(.target, for: workspace.selectedCueID)
+        case .editPreWait:
+            workspace.editField(.preWait, for: workspace.selectedCueID)
+        case .editDuration:
+            workspace.editField(.duration, for: workspace.selectedCueID)
+        case .editPostWait:
+            workspace.editField(.postWait, for: workspace.selectedCueID)
         case .duplicateCue:
             guard !workspace.showMode else { return }
             workspace.duplicate(workspace.selectedCueID)
@@ -1264,6 +1322,10 @@ private struct CueListView: View {
         case .previousSequence:
             guard !workspace.showsWelcome else { return }
             stepSequence(forward: false)
+        case .expandAllGroups:
+            workspace.expandAllGroups()
+        case .collapseAllGroups:
+            workspace.collapseAllGroups()
         case .showWarnings:
             guard !workspace.showsWelcome else { return }
             workspace.presentedSheet = .warnings
@@ -1316,7 +1378,7 @@ private struct CueListView: View {
     }
 
     private func selectCue(offset: Int) {
-        let cues = snapshot.cues
+        let cues = workspace.visibleCues
         guard !cues.isEmpty else { return }
         let currentID = workspace.selectedCueID ?? snapshot.playhead
         let index = cues.firstIndex { $0.id == currentID } ?? (offset > 0 ? -1 : cues.count)
@@ -1421,7 +1483,7 @@ extension KindDto {
     var icon: (title: String, symbol: String) {
         switch self {
         case .audio: ("Audio", "speaker.wave.2")
-        case .fade: ("Fade", "line.diagonal")
+        case .fade: ("Fade", "chart.xyaxis.line")
         case .group: ("Group", "folder")
         case .wait: ("Wait", "hourglass")
         case .control: ("Control", "switch.2")

@@ -22,6 +22,7 @@ internal enum KeyboardCommand
 
     Preview,
     Audition,
+    AuditionGo,
     Load,
     PauseSelected,
     FlagSelected,
@@ -30,7 +31,13 @@ internal enum KeyboardCommand
     StartCue,
     PauseCue,
     StopCue,
+    EditNumber,
     EditName,
+    EditNotes,
+    EditTarget,
+    EditPreWait,
+    EditDuration,
+    EditPostWait,
     DuplicateCue,
     MoveCueUp,
     MoveCueDown,
@@ -41,6 +48,8 @@ internal enum KeyboardCommand
     MovePlayhead,
     NextSequence,
     PreviousSequence,
+    ExpandAllGroups,
+    CollapseAllGroups,
 
     ShowWarnings,
     EnterShowMode,
@@ -81,6 +90,7 @@ internal static class KeyboardCommandInfo
         KeyboardCommand.ResetAll => "Reset All",
         KeyboardCommand.Preview => "Preview Selected Cue",
         KeyboardCommand.Audition => "Audition Selected Cue",
+        KeyboardCommand.AuditionGo => "Audition GO",
         KeyboardCommand.Load => "Load Last Selected Cue",
         KeyboardCommand.PauseSelected => "Pause/Resume Running Cue",
         KeyboardCommand.FlagSelected => "Flag Selected Cue",
@@ -89,7 +99,13 @@ internal static class KeyboardCommandInfo
         KeyboardCommand.StartCue => "Start Selected Cue",
         KeyboardCommand.PauseCue => "Pause/Resume Selected Cue",
         KeyboardCommand.StopCue => "Stop Selected Cue",
+        KeyboardCommand.EditNumber => "Edit Cue Number",
         KeyboardCommand.EditName => "Edit Cue Name",
+        KeyboardCommand.EditNotes => "Edit Cue Notes",
+        KeyboardCommand.EditTarget => "Edit Cue Target",
+        KeyboardCommand.EditPreWait => "Edit Cue Pre-Wait",
+        KeyboardCommand.EditDuration => "Edit Cue Duration",
+        KeyboardCommand.EditPostWait => "Edit Cue Post-Wait",
         KeyboardCommand.DuplicateCue => "Duplicate Cue",
         KeyboardCommand.MoveCueUp => "Move Cue Up",
         KeyboardCommand.MoveCueDown => "Move Cue Down",
@@ -99,6 +115,8 @@ internal static class KeyboardCommandInfo
         KeyboardCommand.MovePlayhead => "Move Playhead to Cue…",
         KeyboardCommand.NextSequence => "Next Sequence",
         KeyboardCommand.PreviousSequence => "Previous Sequence",
+        KeyboardCommand.ExpandAllGroups => "Expand All Groups",
+        KeyboardCommand.CollapseAllGroups => "Collapse All Groups",
         KeyboardCommand.ShowWarnings => "Show Warnings…",
         KeyboardCommand.EnterShowMode => "Enter Show Mode",
         KeyboardCommand.ExitShowMode => "Exit Show Mode",
@@ -116,16 +134,21 @@ internal static class KeyboardCommandInfo
         KeyboardCommand.Go or KeyboardCommand.Panic or KeyboardCommand.StopAll
             or KeyboardCommand.PauseAll or KeyboardCommand.ResumeAll or KeyboardCommand.ResetAll
             => TransportGroup,
-        KeyboardCommand.Preview or KeyboardCommand.Audition or KeyboardCommand.Load
+        KeyboardCommand.Preview or KeyboardCommand.Audition or KeyboardCommand.AuditionGo
+            or KeyboardCommand.Load
             or KeyboardCommand.PauseSelected or KeyboardCommand.FlagSelected
             or KeyboardCommand.ContinueSelected or KeyboardCommand.PanicSelected
             or KeyboardCommand.StartCue or KeyboardCommand.PauseCue or KeyboardCommand.StopCue
-            or KeyboardCommand.EditName or KeyboardCommand.DuplicateCue
+            or KeyboardCommand.EditNumber or KeyboardCommand.EditName or KeyboardCommand.EditNotes
+            or KeyboardCommand.EditTarget or KeyboardCommand.EditPreWait
+            or KeyboardCommand.EditDuration or KeyboardCommand.EditPostWait
+            or KeyboardCommand.DuplicateCue
             or KeyboardCommand.MoveCueUp or KeyboardCommand.MoveCueDown
             => CueControlGroup,
         KeyboardCommand.SetStandby or KeyboardCommand.RevealStandby
             or KeyboardCommand.SelectCue or KeyboardCommand.MovePlayhead
             or KeyboardCommand.NextSequence or KeyboardCommand.PreviousSequence
+            or KeyboardCommand.ExpandAllGroups or KeyboardCommand.CollapseAllGroups
             => StandbyGroup,
         KeyboardCommand.ShowWarnings or KeyboardCommand.EnterShowMode
             or KeyboardCommand.ExitShowMode or KeyboardCommand.ShowInspector

@@ -34,6 +34,7 @@ public sealed partial class LaunchSplashWindow : WinUIEx.SplashScreen
             SplashRoot.Background = brush;
         }
 
+        FineQ.Windows.Services.WindowIconHelper.Apply(this);
         VersionText.Text = "Version " + ResolveVersion();
         BuildText.Text = "Build " + ResolveBuild();
     }
