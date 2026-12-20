@@ -55,6 +55,17 @@ impl LoadedBundle {
 /// Returns the resolved bundle directory so callers can remember where the show really lives
 /// (for example when saving to an explicit `.../show.json` path).
 pub fn save_bundle(bundle_dir: &Path, show: &Show) -> Result<PathBuf, ModelError> {
+    save_bundle_with_show(bundle_dir, show).map(|(dir, _)| dir)
+}
+
+/// Saves a show and returns both the resolved bundle directory and the normalized document
+/// that was actually written (migrated, validated, bundle-relative media paths and bundle
+/// directory). Callers can adopt that document as the in-memory baseline without re-importing
+/// media or doing filesystem work under the engine lock.
+pub fn save_bundle_with_show(
+    bundle_dir: &Path,
+    show: &Show,
+) -> Result<(PathBuf, Show), ModelError> {
     // Refuse to write documents from a newer schema, and never keep a stale version number.
     if show.schema_version > CURRENT_SCHEMA_VERSION {
         return Err(ModelError::UnsupportedSchemaVersion(show.schema_version));
@@ -137,7 +148,7 @@ pub fn save_bundle(bundle_dir: &Path, show: &Show) -> Result<PathBuf, ModelError
     // 4. Record a rotated crash-recovery snapshot.
     write_cache_snapshot(&dir, &json)?;
 
-    Ok(dir)
+    Ok((dir, current))
 }
 
 /// Loads a `Show` from a `.fineq` bundle directory or a direct path to `show.json`.
@@ -354,7 +365,7 @@ pub fn write_cache_snapshot(bundle_dir: &Path, json: &str) -> Result<PathBuf, Mo
     let seq = CACHE_SEQ.fetch_add(1, Ordering::Relaxed) % 10_000;
     let name = format!("{CACHE_PREFIX}{millis:013}-{seq:04}.json");
     let path = dir.join(name);
-    let tmp = dir.join(format!("{CACHE_PREFIX}tmp-{seq:04}.json"));
+    let tmp = path.with_extension("tmp");
 
     {
         let mut file = File::create(&tmp).map_err(|source| ModelError::Io {
@@ -396,7 +407,11 @@ fn cache_snapshots(dir: &Path) -> Vec<PathBuf> {
         .filter(|path| {
             path.file_name()
                 .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with(CACHE_PREFIX) && name.ends_with(".json"))
+                    .is_some_and(|name| {
+                        name.starts_with(CACHE_PREFIX)
+                            && name.ends_with(".json")
+                            && !name[CACHE_PREFIX.len()..].starts_with("tmp-")
+                    })
         })
         .collect();
     paths.sort();
@@ -469,6 +484,48 @@ mod tests {
         let resolved = save_bundle(&bundle_path.join("show.json"), &show).expect("save");
         assert_eq!(resolved, bundle_path);
         assert!(bundle_path.join("show.json").is_file());
+        let _ = fs::remove_dir_all(bundle_path.parent().unwrap());
+    }
+
+    #[test]
+    fn save_bundle_with_show_returns_the_normalized_persisted_document() {
+        let bundle_path = temp_bundle("normalized");
+        let source = bundle_path.parent().unwrap().join("source.wav");
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        fs::write(&source, b"media bytes").unwrap();
+        let mut show = Show::new("Normalized");
+        show.cue_lists[0]
+            .cues
+            .push(Cue::audio("1", "source", Some(source), None));
+
+        let (resolved, saved) = save_bundle_with_show(&bundle_path, &show).unwrap();
+        assert_eq!(resolved, bundle_path);
+        assert_eq!(saved.bundle_dir.as_ref(), Some(&bundle_path));
+        let crate::cue::CuePayload::Audio(audio) = &saved.cue_lists[0].cues[0].payload else {
+            panic!("audio cue");
+        };
+        assert_eq!(
+            audio.file_path.as_deref(),
+            Some(Path::new("audio/source.wav"))
+        );
+        assert_eq!(saved, load_bundle(&bundle_path).unwrap().show);
+
+        // The public wrapper keeps returning only the resolved bundle directory.
+        assert_eq!(save_bundle(&bundle_path, &show).unwrap(), bundle_path);
+        let _ = fs::remove_dir_all(bundle_path.parent().unwrap());
+    }
+
+    #[test]
+    fn unfinished_cache_snapshots_are_not_recovery_candidates() {
+        let bundle_path = temp_bundle("unfinished");
+        let cache = cache_dir(&bundle_path);
+        fs::create_dir_all(&cache).unwrap();
+        let previous_temp = cache.join(format!("{CACHE_PREFIX}tmp-0001.json"));
+        let current_temp = cache.join(format!("{CACHE_PREFIX}0000000000000-0001.tmp"));
+        fs::write(&previous_temp, "{}").unwrap();
+        fs::write(&current_temp, "{}").unwrap();
+
+        assert!(recovery_candidates(&bundle_path).is_empty());
         let _ = fs::remove_dir_all(bundle_path.parent().unwrap());
     }
 

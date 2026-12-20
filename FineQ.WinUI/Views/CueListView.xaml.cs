@@ -9,7 +9,6 @@ using System.Windows.Input;
 using FineQ.Windows.Controls;
 using FineQ.Windows.ViewModels;
 using FluentIcons.Common;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -58,7 +57,6 @@ public sealed partial class CueListView : UserControl
     private const string CueRowTextPrefix = CueRowDataFormat + ":";
 
     private const int MaxTreeDepth = 256;
-    private const int DurationTickMilliseconds = 100;
 
     private static readonly Brush RowBackgroundBrush =
         CueListTheme.ResolveBrush("CueRowBackgroundBrush", 0x1E, 0x1E, 0x1E);
@@ -73,7 +71,6 @@ public sealed partial class CueListView : UserControl
         CueListTheme.ResolveBrush("DropTargetBrush", 0x60, 0xCD, 0xFF);
 
     private readonly HashSet<CueDurationBar> _durationBars = new();
-    private readonly DispatcherTimer _durationTimer;
 
     private WorkspaceViewModel? _subscribedWorkspace;
     private CueRowViewModel? _primaryRow;
@@ -86,12 +83,6 @@ public sealed partial class CueListView : UserControl
     public CueListView()
     {
         InitializeComponent();
-
-        _durationTimer = new DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(DurationTickMilliseconds),
-        };
-        _durationTimer.Tick += OnDurationTick;
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -123,7 +114,6 @@ public sealed partial class CueListView : UserControl
         BindCues();
         SubscribeWorkspace(Workspace);
         ApplySelectionFromViewModel();
-        _durationTimer.Start();
     }
 
     /// <summary>
@@ -156,7 +146,6 @@ public sealed partial class CueListView : UserControl
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _loaded = false;
-        _durationTimer.Stop();
         SubscribeWorkspace(null);
     }
 
@@ -174,6 +163,7 @@ public sealed partial class CueListView : UserControl
             _subscribedWorkspace.PropertyChanged -= OnWorkspacePropertyChanged;
             _subscribedWorkspace.SelectedCues.CollectionChanged -= OnSelectedCuesChanged;
             _subscribedWorkspace.Cues.CollectionChanged -= OnCuesChanged;
+            _subscribedWorkspace.PlaybackTick -= OnPlaybackTick;
         }
 
         _subscribedWorkspace = workspace;
@@ -182,6 +172,7 @@ public sealed partial class CueListView : UserControl
             workspace.PropertyChanged += OnWorkspacePropertyChanged;
             workspace.SelectedCues.CollectionChanged += OnSelectedCuesChanged;
             workspace.Cues.CollectionChanged += OnCuesChanged;
+            workspace.PlaybackTick += OnPlaybackTick;
         }
         UpdateEmptyState();
     }
@@ -1009,23 +1000,17 @@ public sealed partial class CueListView : UserControl
 
     internal void UnregisterDurationBar(CueDurationBar bar) => _durationBars.Remove(bar);
 
-    private void OnDurationTick(object? sender, object e)
+    private void OnPlaybackTick(object? sender, EventArgs e)
     {
         if (_durationBars.Count == 0)
         {
             return;
         }
 
-        var running = Workspace?.Live.Running;
-        if (running is null)
+        var runningById = _subscribedWorkspace?.RunningById;
+        if (runningById is null)
         {
             return;
-        }
-
-        var byId = new Dictionary<string, RunningDto>(running.Length, StringComparer.Ordinal);
-        foreach (var run in running)
-        {
-            byId[run.CueId] = run;
         }
 
         foreach (var bar in _durationBars.ToArray())
@@ -1036,16 +1021,15 @@ public sealed partial class CueListView : UserControl
                 continue;
             }
 
-            UpdateDurationBar(bar, byId);
+            UpdateDurationBar(bar, runningById);
         }
     }
 
     private static void UpdateDurationBar(
         CueDurationBar bar,
-        IReadOnlyDictionary<string, RunningDto>? runningById)
+        IReadOnlyDictionary<string, RunningDto> runningById)
     {
-        if (runningById is not null
-            && !string.IsNullOrEmpty(bar.CueId)
+        if (!string.IsNullOrEmpty(bar.CueId)
             && runningById.TryGetValue(bar.CueId, out var run)
             && run.Progress >= 0)
         {

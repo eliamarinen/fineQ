@@ -9,8 +9,7 @@ use fineq_engine::{Engine, Phase, RunningCue};
 use fineq_model::{
     ContinueMode, ControlAction, Cue, CueColor, CueId, CueKind, CueList, CuePayload,
     FadeAudioDomain, FadeCurve, FadeCurvePoint, FadeCurveShape, FadeCurveSpec, GroupMode,
-    MidiMessageSpec, OscArg, SecondTriggerAction, Show, import_bundle_media, load_bundle,
-    save_bundle,
+    MidiMessageSpec, OscArg, SecondTriggerAction, Show, load_bundle, save_bundle_with_show,
 };
 use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -21,8 +20,14 @@ use std::time::{Duration, Instant};
 
 /// How long a derived `broken` flag is reused before the filesystem is checked again.
 const BROKEN_CACHE_TTL: Duration = Duration::from_secs(1);
+/// Interval between autosave checks.
+const AUTOSAVE_POLL: Duration = Duration::from_millis(500);
 /// Quiet period after the last edit before the autosave thread writes the bundle.
+#[cfg(not(test))]
 const AUTOSAVE_DEBOUNCE: Duration = Duration::from_secs(5);
+/// Tests exercise the same autosave thread without waiting the production debounce.
+#[cfg(test)]
+const AUTOSAVE_DEBOUNCE: Duration = Duration::from_millis(50);
 /// Longest single step the engine clock may consume. After the process is suspended (App Nap,
 /// laptop sleep, a debugger break) the wall clock can jump by seconds; feeding that to the
 /// engine would let a short Wait/Memo "catch up" and finish several cues in one step, so the
@@ -261,6 +266,8 @@ pub struct LiveState {
     /// Double-GO protection is currently suppressing GO (draw the red GO border).
     pub go_blocked: bool,
     pub panicking: bool,
+    /// True when persisted show data differs from the last saved, opened or new baseline.
+    pub is_dirty: bool,
 }
 
 fn running_dto(r: &RunningCue) -> RunningDto {
@@ -288,6 +295,8 @@ pub struct Snapshot {
     pub panicking: bool,
     pub can_undo: bool,
     pub can_redo: bool,
+    /// True when persisted show data differs from the last saved, opened or new baseline.
+    pub is_dirty: bool,
     pub active_voices: u32,
     pub audio_patches: Vec<AudioPatchDto>,
     pub arm_overrides: std::collections::HashMap<String, bool>,
@@ -479,7 +488,6 @@ fn cue_to_dto(cue: &Cue, depth: usize, parent: Option<CueId>, show: &Show) -> Cu
             d.fade_custom_down_points =
                 f.custom_down_points.iter().copied().map(Into::into).collect();
             d.stop_target_when_done = f.stop_target_when_done;
-            d.broken = f.target_cue_id.is_none() || f.target_master_db.is_none();
         }
         CuePayload::Group(g) => {
             d.group_mode = g.mode.into();
@@ -496,7 +504,6 @@ fn cue_to_dto(cue: &Cue, depth: usize, parent: Option<CueId>, show: &Show) -> Cu
             d.load_time = c.load_time;
             d.assigned_number = c.assigned_number.clone();
             d.target_cue_id = c.target_cue_id.map(|i| i.to_string());
-            d.broken = c.target_cue_id.is_none();
         }
         CuePayload::Network(n) => {
             d.osc_address = n.osc_address.clone();
@@ -514,7 +521,6 @@ fn cue_to_dto(cue: &Cue, depth: usize, parent: Option<CueId>, show: &Show) -> Cu
                     OscArg::Bool(v) => Argument::Boolean { value: *v },
                 })
                 .collect();
-            d.broken = !n.osc_address.starts_with('/');
         }
         CuePayload::Midi(m) => {
             d.midi_destination = m.destination.clone();
@@ -1049,7 +1055,7 @@ impl Core {
                     let mut last_revision = lock(&engine).revision();
                     let mut dirty_since = Instant::now();
                     while !stop.load(Ordering::Relaxed) {
-                        std::thread::sleep(Duration::from_millis(500));
+                        std::thread::sleep(AUTOSAVE_POLL);
                         if stop.load(Ordering::Relaxed) {
                             break;
                         }
@@ -1058,17 +1064,56 @@ impl Core {
                             last_revision = revision;
                             dirty_since = Instant::now();
                         }
-                        let dir = lock(&path).clone();
-                        let Some(dir) = dir else { continue };
+                        if lock(&path).is_none() {
+                            continue;
+                        }
                         let already_saved = *lock(&saved_revision) == Some(revision);
                         if already_saved || dirty_since.elapsed() < AUTOSAVE_DEBOUNCE {
                             continue;
                         }
-                        let show = lock(&engine).show.clone();
+
+                        // Serialize the whole read/write/adopt with manual Save/Open/New.
+                        // Re-read path and revision under the lock: another command may have
+                        // replaced the show or saved while this thread was waiting.
                         let _guard = lock(&persist);
-                        if save_bundle(&dir, &show).is_ok() {
+                        let dir = match lock(&path).clone() {
+                            Some(dir) => dir,
+                            None => {
+                                last_revision = lock(&engine).revision();
+                                dirty_since = Instant::now();
+                                continue;
+                            }
+                        };
+                        let (revision, show) = {
+                            let e = lock(&engine);
+                            let revision = e.revision();
+                            if revision != last_revision {
+                                last_revision = revision;
+                                dirty_since = Instant::now();
+                                continue;
+                            }
+                            if *lock(&saved_revision) == Some(revision) {
+                                continue;
+                            }
+                            (revision, e.show.clone())
+                        };
+                        let Ok((saved_dir, persisted)) = save_bundle_with_show(&dir, &show)
+                        else {
+                            dirty_since = Instant::now();
+                            continue;
+                        };
+                        {
+                            let mut e = lock(&engine);
+                            if e.revision() == revision {
+                                e.adopt_saved(persisted);
+                            } else {
+                                // An edit raced the write: keep the live show dirty and
+                                // remember the document that actually hit disk.
+                                e.mark_saved_as(persisted);
+                            }
                             *lock(&saved_revision) = Some(revision);
                         }
+                        *lock(&path) = Some(saved_dir);
                         dirty_since = Instant::now();
                     }
                 })
@@ -1179,7 +1224,7 @@ impl Core {
     pub fn snapshot(&self) -> Snapshot {
         // Copy only what the UI needs while holding the engine lock. Filesystem checks and
         // DTO construction happen after the lock is released.
-        let (revision, show, running, playhead, panicking, can_undo, can_redo, active_voices, audio_patches, arm_overrides, target_overrides, shuffle_orders, loaded, go_blocked) = {
+        let (revision, show, running, playhead, panicking, can_undo, can_redo, is_dirty, active_voices, audio_patches, arm_overrides, target_overrides, shuffle_orders, loaded, go_blocked) = {
             let e = lock(&self.engine);
             let running: Vec<RunningDto> = e.running().iter().map(running_dto).collect();
             let audio_patches = e
@@ -1223,6 +1268,7 @@ impl Core {
                 e.is_panicking(),
                 e.can_undo(),
                 e.can_redo(),
+                e.is_dirty(),
                 e.active_voice_count() as u32,
                 audio_patches,
                 arm_overrides,
@@ -1270,6 +1316,7 @@ impl Core {
             panicking,
             can_undo,
             can_redo,
+            is_dirty,
             active_voices,
             audio_patches,
             arm_overrides,
@@ -1302,6 +1349,7 @@ impl Core {
             running: e.running().iter().map(running_dto).collect(),
             go_blocked: e.go_blocked(),
             panicking: e.is_panicking(),
+            is_dirty: e.is_dirty(),
         }
     }
 
@@ -1823,31 +1871,34 @@ impl Core {
     pub fn save(&self, path: String) -> Result<(), CoreError> {
         self.ensure_save_allowed()?;
         let p = PathBuf::from(path);
-        // Clone under the lock, then perform all I/O outside it.
+        // Holding persist across read/write/adopt keeps autosave, Open and New from
+        // interleaving an older show or baseline over this save.
+        let _guard = lock(&self.persist);
         let (show, revision) = {
             let e = lock(&self.engine);
             (e.show.clone(), e.revision())
         };
-        let dir = {
-            let _guard = lock(&self.persist);
-            save_bundle(&p, &show).map_err(fail)?
-        };
+        let (dir, persisted) = save_bundle_with_show(&p, &show).map_err(fail)?;
         {
             let mut e = lock(&self.engine);
-            // Make the in-memory model portable too: playback and broken checks then use the
-            // copies inside the bundle rather than the original external files.
-            let _ = import_bundle_media(&mut e.show, &dir);
-            e.show.bundle_dir = Some(dir.clone());
+            if e.revision() == revision {
+                // Adopt the exact normalized document written to disk, including
+                // bundle-relative media paths, without repeating media I/O under the lock.
+                e.adopt_saved(persisted);
+            } else {
+                e.mark_saved_as(persisted);
+            }
+            *lock(&self.path) = Some(dir);
+            *lock(&self.saved_revision) = Some(revision);
+            *lock(&self.recovery) = None;
         }
-        *lock(&self.path) = Some(dir);
-        *lock(&self.saved_revision) = Some(revision);
-        *lock(&self.recovery) = None;
         Ok(())
     }
 
     /// Saves to the path used by the last `save`/`open`.
     pub fn save_current(&self) -> Result<(), CoreError> {
         self.ensure_save_allowed()?;
+        let _guard = lock(&self.persist);
         let dir = lock(&self.path)
             .clone()
             .ok_or_else(|| fail("no file path chosen yet"))?;
@@ -1855,46 +1906,43 @@ impl Core {
             let e = lock(&self.engine);
             (e.show.clone(), e.revision())
         };
-        {
-            let _guard = lock(&self.persist);
-            save_bundle(&dir, &show).map_err(fail)?;
-        }
+        let (dir, persisted) = save_bundle_with_show(&dir, &show).map_err(fail)?;
         {
             let mut e = lock(&self.engine);
-            let _ = import_bundle_media(&mut e.show, &dir);
-            e.show.bundle_dir = Some(dir.clone());
+            if e.revision() == revision {
+                e.adopt_saved(persisted);
+            } else {
+                e.mark_saved_as(persisted);
+            }
+            *lock(&self.path) = Some(dir);
+            *lock(&self.saved_revision) = Some(revision);
+            *lock(&self.recovery) = None;
         }
-        *lock(&self.saved_revision) = Some(revision);
-        *lock(&self.recovery) = None;
         Ok(())
     }
 
     pub fn open(&self, path: String) -> Result<(), CoreError> {
-        let loaded = {
-            let _guard = lock(&self.persist);
-            load_bundle(Path::new(&path)).map_err(fail)?
-        };
+        let _guard = lock(&self.persist);
+        let loaded = load_bundle(Path::new(&path)).map_err(fail)?;
         if loaded.show.primary_cue_list().is_none() {
             return Err(fail("The show has no cue list."));
         }
         let notice = loaded.recovery_notice();
-        let revision = {
-            let mut engine = lock(&self.engine);
-            engine.replace_show(loaded.show);
-            engine.revision()
-        };
-        *lock(&self.path) = Some(loaded.bundle_dir);
+        let bundle_dir = loaded.bundle_dir;
+        let mut engine = lock(&self.engine);
+        engine.replace_show(loaded.show);
+        let revision = engine.revision();
+        *lock(&self.path) = Some(bundle_dir);
         *lock(&self.saved_revision) = Some(revision);
         *lock(&self.recovery) = notice;
         Ok(())
     }
 
     pub fn new_show(&self) {
-        let revision = {
-            let mut engine = lock(&self.engine);
-            engine.replace_show(Show::new("Untitled Show"));
-            engine.revision()
-        };
+        let _guard = lock(&self.persist);
+        let mut engine = lock(&self.engine);
+        engine.replace_show(Show::new("Untitled Show"));
+        let revision = engine.revision();
         *lock(&self.path) = None;
         *lock(&self.saved_revision) = Some(revision);
         *lock(&self.recovery) = None;
@@ -1909,6 +1957,7 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fineq_model::save_bundle;
 
     #[test]
     fn clock_step_is_clamped_after_process_suspension() {
@@ -1928,6 +1977,7 @@ mod tests {
         assert_eq!(live.running, snap.running);
         assert_eq!(live.go_blocked, snap.go_blocked);
         assert_eq!(live.panicking, snap.panicking);
+        assert_eq!(live.is_dirty, snap.is_dirty);
 
         let wait = core.add_cue(KindDto::Wait, snap.playhead.clone());
         let mut cue = core.snapshot().cues.into_iter().find(|c| c.id == wait).unwrap();
@@ -2517,6 +2567,215 @@ mod tests {
         core.new_show();
         core.open(bundle.display().to_string()).unwrap();
         assert_eq!(core.snapshot().title, "Resaved");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn dirty_state_tracks_persisted_show_equality() {
+        let dir = std::env::temp_dir().join(format!("fineq_dirty_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bundle = dir.join("Dirty.fineq");
+        let source = dir.join("clip.wav");
+        std::fs::write(&source, b"media bytes").unwrap();
+
+        let core = Core::new();
+        assert!(!core.snapshot().is_dirty, "launch show starts clean");
+        core.new_show();
+        assert!(!core.snapshot().is_dirty, "new show starts clean");
+
+        core.add_cue(KindDto::Memo, None);
+        assert!(core.snapshot().is_dirty, "editing marks the show dirty");
+        assert!(core.undo());
+        assert!(!core.snapshot().is_dirty, "undo back to baseline clears dirty");
+        assert!(core.redo());
+        assert!(core.snapshot().is_dirty, "redo past baseline is dirty");
+        assert!(core.undo());
+        assert!(!core.snapshot().is_dirty);
+
+        core.set_panic_duration(2.5);
+        assert!(core.snapshot().is_dirty, "show settings are persisted data");
+        core.set_panic_duration(1.0);
+        assert!(!core.snapshot().is_dirty, "restoring the setting matches baseline");
+        core.set_osc_enabled(false);
+        assert!(core.snapshot().is_dirty);
+        core.set_osc_enabled(true);
+        assert!(!core.snapshot().is_dirty);
+
+        let wait = core.add_cue(KindDto::Wait, None);
+        core.save(bundle.display().to_string()).unwrap();
+        assert!(!core.snapshot().is_dirty, "save records the persisted baseline");
+
+        // Runtime-only state must never dirty the persisted document.
+        core.set_playhead(None);
+        core.report_output_devices(vec![], vec![]);
+        core.report_output_levels(vec![0.5]);
+        core.start_cue(wait.clone());
+        core.stop_cue(wait.clone());
+        core.load_cue(wait.clone(), 0.0);
+        assert!(!core.snapshot().is_dirty, "runtime fields do not dirty the show");
+
+        // Adding external media and saving rewrites it to a bundle-relative path in memory;
+        // that normalization must still leave the show clean.
+        core.add_audio_cues(vec![source.display().to_string()], None)
+            .unwrap();
+        assert!(core.snapshot().is_dirty);
+        core.save_current().unwrap();
+        assert!(!core.snapshot().is_dirty, "media import does not leave a false dirty state");
+
+        core.set_auto_load_new_cues(true);
+        assert!(core.snapshot().is_dirty);
+        core.save_current().unwrap();
+        assert!(!core.snapshot().is_dirty, "settings-only change saves cleanly");
+
+        core.new_show();
+        assert!(!core.snapshot().is_dirty, "new show resets the baseline");
+        core.open(bundle.display().to_string()).unwrap();
+        let reopened = core.snapshot();
+        assert!(!reopened.is_dirty, "open resets the baseline");
+        assert_eq!(reopened.title, "Untitled Show");
+        assert!(reopened.auto_load_new_cues);
+        assert!(reopened.cues.iter().any(|cue| cue.id == wait));
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn autosave_updates_the_persisted_dirty_baseline() {
+        let dir = std::env::temp_dir().join(format!("fineq_autosave_dirty_{}", uuid::Uuid::new_v4()));
+        let bundle = dir.join("Auto.fineq");
+        let core = Core::new();
+        core.save(bundle.display().to_string()).unwrap();
+        assert!(!core.snapshot().is_dirty);
+        assert!(!core.live_state().is_dirty);
+
+        let memo = core.add_cue(KindDto::Memo, None);
+        core.set_auto_load_new_cues(true);
+        assert!(core.snapshot().is_dirty);
+        assert!(core.live_state().is_dirty);
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while core.snapshot().is_dirty && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        assert!(!core.snapshot().is_dirty, "autosave records the persisted baseline");
+        assert!(!core.live_state().is_dirty, "live state observes autosave dirty changes");
+
+        let saved = load_bundle(&bundle).unwrap();
+        assert!(saved.show.settings.auto_load_new_cues);
+        assert!(saved
+            .show
+            .primary_cue_list()
+            .unwrap()
+            .flatten_all()
+            .iter()
+            .any(|entry| entry.cue.id.to_string() == memo));
+
+        assert!(core.undo());
+        assert!(core.snapshot().is_dirty, "undo below the autosaved baseline is dirty");
+        assert!(core.undo());
+        assert!(core.snapshot().is_dirty);
+        assert!(core.redo());
+        assert!(core.redo());
+        assert!(!core.snapshot().is_dirty, "redo back to the autosaved baseline is clean");
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn wait_until_clean(core: &Core) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while core.snapshot().is_dirty && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        assert!(!core.snapshot().is_dirty, "autosave did not settle");
+    }
+
+    #[test]
+    fn autosave_rechecks_show_after_waiting_for_persist_lock() {
+        let dir = std::env::temp_dir().join(format!("fineq_save_race_{}", uuid::Uuid::new_v4()));
+        let bundle = dir.join("Race.fineq");
+        let core = Core::new();
+        core.set_title("Initial".into());
+        core.save(bundle.display().to_string()).unwrap();
+        core.set_title("Before".into());
+
+        let guard = lock(&core.persist);
+        std::thread::sleep(AUTOSAVE_POLL * 2 + Duration::from_millis(200));
+        // A newer edit lands while autosave is waiting for the persist lock. The autosave
+        // must write this show, not the snapshot it saw before blocking.
+        core.set_title("After".into());
+        drop(guard);
+
+        wait_until_clean(&core);
+        assert_eq!(core.snapshot().title, "After");
+        assert_eq!(load_bundle(&bundle).unwrap().show.title, "After");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn autosave_does_not_write_stale_path_after_new_show() {
+        let dir = std::env::temp_dir().join(format!("fineq_new_race_{}", uuid::Uuid::new_v4()));
+        let bundle = dir.join("Old.fineq");
+        let core = Core::new();
+        core.set_title("Old".into());
+        core.save(bundle.display().to_string()).unwrap();
+        core.set_title("Stale".into());
+
+        let guard = lock(&core.persist);
+        std::thread::sleep(AUTOSAVE_POLL * 2 + Duration::from_millis(200));
+        {
+            let mut e = lock(&core.engine);
+            e.replace_show(Show::new("Fresh"));
+            let revision = e.revision();
+            *lock(&core.path) = None;
+            *lock(&core.saved_revision) = Some(revision);
+            *lock(&core.recovery) = None;
+        }
+        drop(guard);
+        std::thread::sleep(AUTOSAVE_POLL * 2);
+
+        assert_eq!(
+            load_bundle(&bundle).unwrap().show.title,
+            "Old",
+            "autosave must not overwrite the old bundle after New"
+        );
+        assert!(!core.snapshot().is_dirty);
+        assert_eq!(core.snapshot().title, "Fresh");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn autosave_does_not_write_stale_show_after_open() {
+        let dir = std::env::temp_dir().join(format!("fineq_open_race_{}", uuid::Uuid::new_v4()));
+        let old_bundle = dir.join("Old.fineq");
+        let new_bundle = dir.join("New.fineq");
+        let core = Core::new();
+        core.set_title("Old".into());
+        core.save(old_bundle.display().to_string()).unwrap();
+        core.set_title("Stale".into());
+        save_bundle(&new_bundle, &Show::new("New")).unwrap();
+        let loaded = load_bundle(&new_bundle).unwrap();
+
+        let guard = lock(&core.persist);
+        std::thread::sleep(AUTOSAVE_POLL * 2 + Duration::from_millis(200));
+        {
+            let mut e = lock(&core.engine);
+            e.replace_show(loaded.show);
+            let revision = e.revision();
+            *lock(&core.path) = Some(loaded.bundle_dir);
+            *lock(&core.saved_revision) = Some(revision);
+            *lock(&core.recovery) = None;
+        }
+        drop(guard);
+        std::thread::sleep(AUTOSAVE_POLL * 2);
+
+        assert_eq!(
+            load_bundle(&old_bundle).unwrap().show.title,
+            "Old",
+            "autosave must not overwrite the previous bundle after Open"
+        );
+        assert_eq!(load_bundle(&new_bundle).unwrap().show.title, "New");
+        assert!(!core.snapshot().is_dirty);
+        assert_eq!(core.snapshot().title, "New");
         let _ = std::fs::remove_dir_all(dir);
     }
 

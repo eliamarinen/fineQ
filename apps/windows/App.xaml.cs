@@ -54,7 +54,6 @@ public partial class App : Application
     private bool _lastEngineFaulted;
     private string? _lastOutputErrorKey;
     private DateTime _lastOutputErrorReportUtc = DateTime.MinValue;
-    private DateTime _lastOutputErrorHandledUtc = DateTime.MinValue;
 
     /// <summary>
     /// Custom entry point installed through &lt;StartupObject&gt;. Velopack must handle its
@@ -143,7 +142,7 @@ public partial class App : Application
             // The sink is created first because the live core owns it for its lifetime.
             // It must queue output work and never call back into Core from Enqueue().
             _sink = new WindowsOutputSink();
-            _sink.OutputError += OnOutputError;
+            _sink.OutputFailure += OnOutputError;
             _core = CreateLiveCore(_sink);
 
             // Core only learns that an audio voice finished (and receives meter/device
@@ -166,6 +165,7 @@ public partial class App : Application
             // reporting itself (see docs/windows-build.md).
             _workspace = new WorkspaceViewModel(_core, _sink);
             _workspace.PropertyChanged += OnWorkspacePropertyChanged;
+            _workspace.FailureReported += OnWorkspaceFailure;
 
             // The engine can already be faulted when a show is restored. Report that state
             // once rather than waiting for a transition that may never happen.
@@ -240,11 +240,12 @@ public partial class App : Application
             if (_workspace is not null)
             {
                 _workspace.PropertyChanged -= OnWorkspacePropertyChanged;
+                _workspace.FailureReported -= OnWorkspaceFailure;
             }
 
             if (_sink is not null)
             {
-                _sink.OutputError -= OnOutputError;
+                _sink.OutputFailure -= OnOutputError;
             }
 
             _workspace?.StopPolling();
@@ -581,17 +582,16 @@ public partial class App : Application
 
     /// <summary>
     /// Forwards output/engine faults to the local reporter and the error window. The sink
-    /// worker may call this from a background thread, so the cue lookup is marshalled to the
-    /// dispatcher and the message itself is only inspected for a stable code, never stored or
-    /// displayed.
+    /// worker may call this from a background thread, so the cue lookup and window
+    /// presentation are marshalled to the dispatcher.
     /// </summary>
-    private void OnOutputError(string cueId, string message)
+    private void OnOutputError(string cueId, string code, string message)
     {
         if (!Dispatcher.CheckAccess())
         {
             try
             {
-                Dispatcher.BeginInvoke(new Action(() => OnOutputError(cueId, message)));
+                Dispatcher.BeginInvoke(new Action(() => OnOutputError(cueId, code, message)));
             }
             catch (InvalidOperationException)
             {
@@ -601,12 +601,7 @@ public partial class App : Application
             return;
         }
 
-        var code = ClassifyOutputError(message);
         var cueKind = CueKindForCueId(cueId);
-
-        // The view model mirrors this event into OutputError, whose banner text would
-        // otherwise open a second window with a different code.
-        _lastOutputErrorHandledUtc = DateTime.UtcNow;
 
         var key = code + "\n" + (cueId ?? string.Empty);
         var now = DateTime.UtcNow;
@@ -623,42 +618,20 @@ public partial class App : Application
         ShowErrorWindow(code);
     }
 
+    private void OnWorkspaceFailure(string code, string cueKind)
+    {
+        var normalized = CrashReporter.NormalizeErrorCode(code);
+        AppLog.Error(normalized);
+        if (ShowErrorWindow(normalized))
+        {
+            // Every presented error has a local report, so the window's Send report
+            // button acts on the report the operator is reading.
+            CrashReporter.Current.Report(normalized, cueKind);
+        }
+    }
+
     private void OnWorkspacePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(WorkspaceViewModel.OutputError))
-        {
-            var message = _workspace?.OutputError;
-            if (string.IsNullOrWhiteSpace(message))
-            {
-                return;
-            }
-
-            // An output fault mirrors into the same banner right after OnOutputError has
-            // already classified and shown it. Do not open a second window for that.
-            if (DateTime.UtcNow - _lastOutputErrorHandledUtc < TimeSpan.FromSeconds(3))
-            {
-                return;
-            }
-
-            var code = ClassifyWorkspaceError(message);
-            if (code.Length == 0)
-            {
-                // Validation prompts and file notices stay in the inline banner; only real
-                // failures get a window.
-                return;
-            }
-
-            AppLog.Error(code);
-            if (ShowErrorWindow(code))
-            {
-                // Every presented error has a local report, so the window's Send report
-                // button acts on the report the operator is reading.
-                CrashReporter.Current.Report(code, "other");
-            }
-
-            return;
-        }
-
         if (e.PropertyName is not nameof(WorkspaceViewModel.Snapshot))
         {
             return;
@@ -827,60 +800,6 @@ public partial class App : Application
         {
             Debug.WriteLine($"Could not show the crash report window: {error}");
         }
-    }
-
-    /// <summary>
-    /// Maps an output fault message to a stable code. The message is inspected only for a
-    /// coarse category; it is never displayed or logged.
-    /// </summary>
-    private static string ClassifyOutputError(string? message)
-    {
-        var text = message ?? string.Empty;
-        if (text.Contains("device", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("offline", StringComparison.OrdinalIgnoreCase))
-        {
-            return "AUDIO_DEVICE_LOST";
-        }
-
-        if (text.Contains("engine", StringComparison.OrdinalIgnoreCase))
-        {
-            return "ENGINE_FAULTED";
-        }
-
-        return "AUDIO_OUTPUT_FAILED";
-    }
-
-    /// <summary>
-    /// Maps the workspace banner text to an error code, or returns an empty string for the
-    /// validation prompts and file notices that belong in the banner only. The show name in
-    /// those sentences is never copied anywhere.
-    /// </summary>
-    private static string ClassifyWorkspaceError(string message)
-    {
-        // Only the "Couldn't ..." command failures deserve a window. Messages that start
-        // with "Cue N:" come from the output sink and are already handled by
-        // OnOutputError, and validation prompts must stay in the inline banner.
-        var text = message.TrimStart();
-
-        // Covers "Couldn't" and the typographic apostrophe the view model uses.
-        if (!text.StartsWith("Couldn", StringComparison.OrdinalIgnoreCase))
-        {
-            return "";
-        }
-
-        if (text.Contains("save", StringComparison.OrdinalIgnoreCase))
-        {
-            return "SHOW_SAVE_FAILED";
-        }
-
-        if (text.Contains("open", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("refresh", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("create a new show", StringComparison.OrdinalIgnoreCase))
-        {
-            return "SHOW_LOAD_FAILED";
-        }
-
-        return "INVALID_OPERATION";
     }
 
     private string CurrentCueKind()

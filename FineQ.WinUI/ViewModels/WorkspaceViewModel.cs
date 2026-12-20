@@ -66,7 +66,6 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     private readonly HashSet<string> _collapsedGroupIds = new(StringComparer.Ordinal);
 
     private Snapshot _snapshot = null!;
-    private Snapshot _savedSnapshot = null!;
     private LiveState _live = null!;
 
     private CueRowViewModel? _selectedCue;
@@ -165,13 +164,14 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         }
 
         _snapshot = initial;
-        _savedSnapshot = initial;
         _live = service.ReadLiveState()
-                ?? new LiveState(Array.Empty<RunningDto>(), initial.GoBlocked, initial.Panicking);
+                ?? new LiveState(
+                    Array.Empty<RunningDto>(),
+                    initial.GoBlocked,
+                    initial.Panicking,
+                    initial.IsDirty);
 
         ApplySnapshot(initial);
-        _savedSnapshot = _snapshot;
-        UpdateDirty();
         RefreshDeviceLists();
 
         StartPolling();
@@ -184,6 +184,12 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     public Snapshot Snapshot => _snapshot;
 
     public LiveState Live => _live;
+
+    /// <summary>Latest cue DTOs keyed by id, shared with views instead of rebuilding a snapshot index.</summary>
+    public IReadOnlyDictionary<string, CueDto> CueById => _cueById;
+
+    /// <summary>Running cues keyed by id, refreshed by each 10 Hz poll.</summary>
+    public IReadOnlyDictionary<string, RunningDto> RunningById => _runningById;
 
     public ObservableCollection<CueRowViewModel> Cues { get; }
 
@@ -336,6 +342,20 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     {
         get => _outputError;
         set => SetProperty(ref _outputError, value);
+    }
+
+    /// <summary>Raised with a stable code when a reportable workspace failure changes the banner.</summary>
+    public event Action<string, string>? FailureReported;
+
+    /// <summary>Sets the inline banner and reports the failure only when the text changes.</summary>
+    public void ReportFailure(string message, string code, string cueKind = "other")
+    {
+        var changed = !string.Equals(_outputError, message, StringComparison.Ordinal);
+        OutputError = message;
+        if (changed)
+        {
+            FailureReported?.Invoke(code, cueKind);
+        }
     }
 
     public string Title
@@ -545,6 +565,12 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
 
     // MARK: - Polling
 
+    /// <summary>
+    /// Raised on the UI thread after every 10 Hz live-state poll, including progress-only ticks,
+    /// so views can project progress without owning their own playback timers.
+    /// </summary>
+    public event EventHandler? PlaybackTick;
+
     /// <summary>Cheap live-state refresh, called from the 10 Hz timer.</summary>
     public void StartPolling()
     {
@@ -579,14 +605,18 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
 
         ApplyLive(live);
 
-        // A cue starting/finishing, a phase change, a pause, audition or GO protection toggle
-        // still needs the full snapshot for guards, selection and standby display.
+        // A cue starting/finishing, a phase change, a pause, audition, GO protection toggle
+        // or an autosave dirty-baseline change still needs the full snapshot for guards,
+        // selection, standby display and the window title.
         if (!SameRunningStructure(live.Running, _snapshot.Running)
             || live.GoBlocked != _snapshot.GoBlocked
-            || live.Panicking != _snapshot.Panicking)
+            || live.Panicking != _snapshot.Panicking
+            || live.IsDirty != _snapshot.IsDirty)
         {
             Refresh();
         }
+
+        PlaybackTick?.Invoke(this, EventArgs.Empty);
     }
 
     private void ApplyLive(LiveState live)
@@ -678,7 +708,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         {
             if (OutputError is null)
             {
-                OutputError = "Couldn’t refresh the show: " + (_service.LastError ?? "unknown error");
+                ReportFailure(
+                    "Couldn’t refresh the show: " + (_service.LastError ?? "unknown error"),
+                    "SHOW_LOAD_FAILED");
             }
 
             return;
@@ -714,7 +746,11 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
 
         Title = DisplayTitle(snapshot);
         AuditionDevice = snapshot.AuditionDevice;
-        _live = new LiveState(snapshot.Running, snapshot.GoBlocked, snapshot.Panicking);
+        _live = new LiveState(
+            snapshot.Running,
+            snapshot.GoBlocked,
+            snapshot.Panicking,
+            snapshot.IsDirty);
         IsPanicking = snapshot.Panicking;
         RunningCount = snapshot.Running.Length;
 
@@ -888,139 +924,7 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
                 row => string.Equals(row.Cue.Id, playhead, StringComparison.Ordinal));
     }
 
-    private void UpdateDirty()
-    {
-        var dirty = !SnapshotsEqual(_snapshot, _savedSnapshot);
-        IsDirty = dirty;
-    }
-
-    /// <summary>
-    /// Dirty comparison mirrors the macOS app: derived fields must not mark a show dirty.
-    /// Arrays are compared by content instead of record reference equality.
-    /// </summary>
-    private static bool SnapshotsEqual(Snapshot left, Snapshot right)
-    {
-        if (!string.Equals(left.Title, right.Title, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (left.Cues.Length != right.Cues.Length)
-        {
-            return false;
-        }
-
-        for (var index = 0; index < left.Cues.Length; index++)
-        {
-            if (!EditableFieldsMatch(left.Cues[index], right.Cues[index]))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static bool EditableFieldsMatch(CueDto left, CueDto right)
-    {
-        var audioDurationMatches = left.Kind == KindDto.Audio
-                                   || left.DurationSecs == right.DurationSecs;
-
-        return left.Id == right.Id
-               && left.ParentId == right.ParentId
-               && left.Depth == right.Depth
-               && left.Kind == right.Kind
-               && left.Number == right.Number
-               && left.Name == right.Name
-               && left.Notes == right.Notes
-               && left.Hotkey == right.Hotkey
-               && left.OscTrigger == right.OscTrigger
-               && left.MidiTrigger == right.MidiTrigger
-               && left.TriggerChannel == right.TriggerChannel
-               && left.TriggerCc == right.TriggerCc
-               && left.Color == right.Color
-               && left.Armed == right.Armed
-               && left.Flagged == right.Flagged
-               && left.AutoLoad == right.AutoLoad
-               && left.SkipIfDisarmed == right.SkipIfDisarmed
-               && left.PreWaitSecs == right.PreWaitSecs
-               && left.PostWaitSecs == right.PostWaitSecs
-               && left.ContinueMode == right.ContinueMode
-               && left.SecondTriggerAction == right.SecondTriggerAction
-               && left.SecondTriggerOnRelease == right.SecondTriggerOnRelease
-               && left.Warnings.SequenceEqual(right.Warnings)
-               && left.FilePath == right.FilePath
-               && left.MasterDb == right.MasterDb
-               && left.Looping == right.Looping
-               && left.StartSecs == right.StartSecs
-               && left.EndSecs == right.EndSecs
-               && left.Rate == right.Rate
-               && left.DeviceUid == right.DeviceUid
-               && left.Pan == right.Pan
-               && left.Repeats == right.Repeats
-               && left.PreservePitch == right.PreservePitch
-               && left.TrimDb == right.TrimDb
-               && left.IntegratedFade == right.IntegratedFade
-               && left.IntegratedFadeCurve == right.IntegratedFadeCurve
-               && left.IntegratedFadeLocked == right.IntegratedFadeLocked
-               && left.IntegratedFadePoints.SequenceEqual(right.IntegratedFadePoints)
-               && left.AudioPatchId == right.AudioPatchId
-               && MatrixEquals(left.LevelMatrix, right.LevelMatrix)
-               && left.TargetCueId == right.TargetCueId
-               && audioDurationMatches
-               && left.Curve == right.Curve
-               && left.FadeToDb == right.FadeToDb
-               && left.FadeLevelEnabled == right.FadeLevelEnabled
-               && left.FadeCurveShape == right.FadeCurveShape
-               && left.FadeAudioDomain == right.FadeAudioDomain
-               && left.FadeIntensity == right.FadeIntensity
-               && left.FadeMirrorCurves == right.FadeMirrorCurves
-               && left.FadeCustomUpPoints.SequenceEqual(right.FadeCustomUpPoints)
-               && left.FadeCustomDownPoints.SequenceEqual(right.FadeCustomDownPoints)
-               && left.Relative == right.Relative
-               && left.StopTargetWhenDone == right.StopTargetWhenDone
-               && left.GroupMode == right.GroupMode
-               && left.Shuffle == right.Shuffle
-               && left.LoopPlaylist == right.LoopPlaylist
-               && left.Crossfade == right.Crossfade
-               && left.CrossfadeSecs == right.CrossfadeSecs
-               && left.CrossfadeFadeOutCurve == right.CrossfadeFadeOutCurve
-               && left.CrossfadeFadeInCurve == right.CrossfadeFadeInCurve
-               && left.ControlAction == right.ControlAction
-               && left.LoadTime == right.LoadTime
-               && left.AssignedNumber == right.AssignedNumber
-               && left.OscAddress == right.OscAddress
-               && left.OscHost == right.OscHost
-               && left.OscPort == right.OscPort
-               && ArgumentsEqual(left.Arguments, right.Arguments)
-               && left.MidiDestination == right.MidiDestination
-               && left.MidiCommand == right.MidiCommand
-               && left.Channel == right.Channel
-               && left.ByteOne == right.ByteOne
-               && left.ByteTwo == right.ByteTwo
-               && left.MscNumber == right.MscNumber;
-    }
-
-    private static bool MatrixEquals(float[][] left, float[][] right)
-    {
-        if (left.Length != right.Length)
-        {
-            return false;
-        }
-
-        for (var index = 0; index < left.Length; index++)
-        {
-            if (!left[index].SequenceEqual(right[index]))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static bool ArgumentsEqual(Argument[] left, Argument[] right) =>
-        left.SequenceEqual(right);
+    private void UpdateDirty() => IsDirty = _snapshot.IsDirty;
 
     // MARK: - Projection helpers
 
@@ -1271,8 +1175,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     {
         if (!_service.Open(path))
         {
-            OutputError =
-                $"Couldn’t open “{Path.GetFileName(path)}”: {_service.LastError ?? "unknown error"}";
+            ReportFailure(
+                $"Couldn’t open “{Path.GetFileName(path)}”: {_service.LastError ?? "unknown error"}",
+                "SHOW_LOAD_FAILED");
             return false;
         }
 
@@ -1313,7 +1218,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     {
         if (!_service.NewShow())
         {
-            OutputError = "Couldn’t create a new show: " + (_service.LastError ?? "unknown error");
+            ReportFailure(
+                "Couldn’t create a new show: " + (_service.LastError ?? "unknown error"),
+                "SHOW_LOAD_FAILED");
             return false;
         }
 
@@ -1332,8 +1239,6 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         _lastPanicTick = 0;
 
         Refresh();
-        _savedSnapshot = _snapshot;
-        UpdateDirty();
     }
 
     /// <summary>
@@ -1409,19 +1314,21 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
 
             if (!_service.Save(path))
             {
-                OutputError = $"Couldn’t save “{Title}”: {_service.LastError ?? "unknown error"}";
+                ReportFailure(
+                    $"Couldn’t save “{Title}”: {_service.LastError ?? "unknown error"}",
+                    "SHOW_SAVE_FAILED");
                 return;
             }
         }
         else if (!_service.SaveCurrent())
         {
-            OutputError = $"Couldn’t save “{Title}”: {_service.LastError ?? "unknown error"}";
+            ReportFailure(
+                $"Couldn’t save “{Title}”: {_service.LastError ?? "unknown error"}",
+                "SHOW_SAVE_FAILED");
             return;
         }
 
         Refresh();
-        _savedSnapshot = _snapshot;
-        UpdateDirty();
 
         var savedPath = _snapshot.FilePath;
         if (!string.IsNullOrWhiteSpace(savedPath))
@@ -1536,8 +1443,10 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
                 var first = _service.ImportAudioFiles(dropped.Audio, parentId, afterId);
                 if (first is null)
                 {
-                    OutputError = "Couldn’t add audio cues for the dropped files. "
-                                  + (_service.LastError ?? string.Empty);
+                    ReportFailure(
+                        "Couldn’t add audio cues for the dropped files. "
+                        + (_service.LastError ?? string.Empty),
+                        "INVALID_OPERATION");
                 }
                 else
                 {
@@ -1577,7 +1486,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         }
         catch (Exception exception)
         {
-            OutputError = "Couldn’t open the dropped files: " + exception.Message;
+            ReportFailure(
+                "Couldn’t open the dropped files: " + exception.Message,
+                "SHOW_LOAD_FAILED");
         }
     }
 
@@ -1607,7 +1518,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         var first = _service.ImportAudioFiles(audio, parentId, afterId);
         if (first is null)
         {
-            OutputError = "Couldn’t add audio cues: " + (_service.LastError ?? "unknown error");
+            ReportFailure(
+                "Couldn’t add audio cues: " + (_service.LastError ?? "unknown error"),
+                "INVALID_OPERATION");
             return null;
         }
 
@@ -1888,7 +1801,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         {
             if (!_service.TryRun(core => core.MoveCue(cueId, delta)))
             {
-                OutputError = "Couldn’t move the cue: " + (_service.LastError ?? "unknown error");
+                ReportFailure(
+                    "Couldn’t move the cue: " + (_service.LastError ?? "unknown error"),
+                    "INVALID_OPERATION");
                 break;
             }
         }
@@ -1906,7 +1821,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         var afterId = _selectedCue?.Cue.Id;
         if (!_service.TryRun(core => core.AddCue(kind, afterId), out var newId))
         {
-            OutputError = "Couldn’t add the cue: " + (_service.LastError ?? "unknown error");
+            ReportFailure(
+                "Couldn’t add the cue: " + (_service.LastError ?? "unknown error"),
+                "INVALID_OPERATION");
             return;
         }
 
@@ -1924,7 +1841,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         var afterId = _selectedCue?.Cue.Id;
         if (!_service.TryRun(core => core.AddControlCue(action, afterId), out var newId))
         {
-            OutputError = "Couldn’t add the control cue: " + (_service.LastError ?? "unknown error");
+            ReportFailure(
+                "Couldn’t add the control cue: " + (_service.LastError ?? "unknown error"),
+                "INVALID_OPERATION");
             return;
         }
 
@@ -1962,7 +1881,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         if (!_service.TryRun(core => core.AddChild(parentId, kind), out var newId)
             || string.IsNullOrEmpty(newId))
         {
-            OutputError = "Couldn’t add the child cue: " + (_service.LastError ?? "unknown error");
+            ReportFailure(
+                "Couldn’t add the child cue: " + (_service.LastError ?? "unknown error"),
+                "INVALID_OPERATION");
             return;
         }
 
@@ -1981,7 +1902,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
 
         if (!_service.TryUpdateCue(dto, out var accepted))
         {
-            OutputError = "Couldn’t update the cue: " + (_service.LastError ?? "unknown error");
+            ReportFailure(
+                "Couldn’t update the cue: " + (_service.LastError ?? "unknown error"),
+                "INVALID_OPERATION");
             return false;
         }
 
@@ -2259,7 +2182,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         {
             if (!_service.TryRun(core => core.MoveCue(sourceId, step)))
             {
-                OutputError = "Couldn’t reorder the cue: " + (_service.LastError ?? "unknown error");
+                ReportFailure(
+                    "Couldn’t reorder the cue: " + (_service.LastError ?? "unknown error"),
+                    "INVALID_OPERATION");
                 break;
             }
 
@@ -2339,7 +2264,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
                 changed = core.MoveCues(moved, destination, before);
             }))
         {
-            OutputError = "Couldn’t move the selected cues: " + (_service.LastError ?? "unknown error");
+            ReportFailure(
+                "Couldn’t move the selected cues: " + (_service.LastError ?? "unknown error"),
+                "INVALID_OPERATION");
             return false;
         }
 
@@ -2458,7 +2385,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
                 groupId = core.AddCue(KindDto.Group, insertBefore);
             }) || string.IsNullOrEmpty(groupId))
         {
-            OutputError = "Couldn’t create the group cue: " + (_service.LastError ?? "unknown error");
+            ReportFailure(
+                "Couldn’t create the group cue: " + (_service.LastError ?? "unknown error"),
+                "INVALID_OPERATION");
             return;
         }
 
@@ -2469,7 +2398,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
                 core.MoveCues(topLevel, groupId, null);
             }))
         {
-            OutputError = "Couldn’t move cues into the new group: " + (_service.LastError ?? "unknown error");
+            ReportFailure(
+                "Couldn’t move cues into the new group: " + (_service.LastError ?? "unknown error"),
+                "INVALID_OPERATION");
         }
 
         _collapsedGroupIds.Remove(groupId);
@@ -2511,7 +2442,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
                 core.DeleteCue(group.Id);
             }))
         {
-            OutputError = "Couldn’t ungroup: " + (_service.LastError ?? "unknown error");
+            ReportFailure(
+                "Couldn’t ungroup: " + (_service.LastError ?? "unknown error"),
+                "INVALID_OPERATION");
             return;
         }
 
@@ -2703,8 +2636,8 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     // MARK: - Show settings (settings view)
 
     /// <summary>
-    /// Settings reflection entry point for the MIDI input switch. Safe no-op when no platform
-    /// MIDI input service exists; the preference is still persisted and exposed.
+    /// Sets the MIDI input switch. Safe no-op when no platform MIDI input service exists;
+    /// the preference is still persisted and exposed.
     /// </summary>
     public void SetMidiInputEnabled(bool enabled)
     {

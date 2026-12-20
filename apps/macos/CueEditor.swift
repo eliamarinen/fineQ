@@ -1268,16 +1268,9 @@ struct CueEditor: View {
                 VStack(alignment: .leading, spacing: 10) {
                     qlabRow("Action", width: 64) {
                         Picker("Action", selection: field(\.controlAction)) {
-                            Text("Start").tag(ControlActionDto.start)
-                            Text("Stop").tag(ControlActionDto.stop)
-                            Text("Pause").tag(ControlActionDto.pause)
-                            Text("Load").tag(ControlActionDto.load)
-                            Text("Reset").tag(ControlActionDto.reset)
-                            Text("Go To").tag(ControlActionDto.goTo)
-                            Text("Arm").tag(ControlActionDto.arm)
-                            Text("Disarm").tag(ControlActionDto.disarm)
-                            Text("Devamp").tag(ControlActionDto.devamp)
-                            Text("Target").tag(ControlActionDto.target)
+                            ForEach(ControlActionDto.transportCueAll, id: \.self) { action in
+                                Text(action.transportTitle).tag(action)
+                            }
                         }
                         .labelsHidden()
                         .frame(maxWidth: 180)

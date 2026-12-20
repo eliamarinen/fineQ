@@ -22,7 +22,12 @@ substitute for compiling and running the app on Windows.
   with build and packaging notes in [`FineQ.WinUI/README.md`](https://github.com/eliamarinen/fineQ/blob/main/FineQ.WinUI/README.md).
 - Source of truth for the Windows public surface: [`apps/windows/CONTRACT.md`](https://github.com/eliamarinen/fineQ/blob/main/apps/windows/CONTRACT.md).
 - Static checks: [`apps/windows/tests/verify-port.sh`](https://github.com/eliamarinen/fineQ/blob/main/apps/windows/tests/verify-port.sh).
-- Runtime smoke test (compile on Windows): [`apps/windows/tests/SmokeTests.cs`](https://github.com/eliamarinen/fineQ/blob/main/apps/windows/tests/SmokeTests.cs).
+- Runtime smoke test (compile on Windows):
+  [`FineQ.WinUI/tests/SmokeTests.cs`](https://github.com/eliamarinen/fineQ/blob/main/FineQ.WinUI/tests/SmokeTests.cs)
+  (direct compile-time checks against the WinUI app; see
+  [`FineQ.WinUI/tests/README.md`](https://github.com/eliamarinen/fineQ/blob/main/FineQ.WinUI/tests/README.md)).
+  The frozen WPF reference probe remains at
+  [`apps/windows/tests/SmokeTests.cs`](https://github.com/eliamarinen/fineQ/blob/main/apps/windows/tests/SmokeTests.cs).
 
 ## Status vocabulary
 
@@ -343,8 +348,11 @@ Recorded honestly, because a green static check is easy to misread:
 - `apps/windows/tests/verify-port.sh` is textual. It can prove a declaration exists;
   it cannot prove the command is wired, the binding is reachable, or the screen looks
   right.
-- The smoke test is source only. It must be compiled with the app/bindings and run
-  on Windows with `fineq_ffi.dll` present.
+- The smoke tests are source only. They must be compiled with the app/bindings and run
+  on Windows with `fineq_ffi.dll` present. The WinUI suite
+  (`FineQ.WinUI/tests/SmokeTests.cs`) is direct compile-time code against the WinUI
+  assembly, but the authoring host is macOS with no `dotnet` SDK or Windows runtime, so
+  it has not been compiled or run yet.
 
 ## Static verification
 
@@ -388,13 +396,40 @@ split-property grep bug. The script now includes explicit integration checks for
 `AttachCore`, sink-before-Core disposal, `ConfigureOscListener`, `MidiInputEnabled`,
 the two requested events and the `MainWindow` subscriptions.
 
-## Smoke test
+## Smoke tests
+
+### WinUI port (direct compile-time checks)
+
+`FineQ.WinUI/tests/SmokeTests.cs` is the smoke suite for the WinUI app. It is wrapped in
+`#if FINEQ_WINUI_SMOKE_TEST` and excluded from `FineQ.WinUI.csproj`'s compile glob, and
+`FineQ.WinUI/tests/FineQ.WinUI.SmokeTests.csproj` references `../FineQ.WinUI.csproj`
+directly. `FineQ.WinUI.csproj` grants `InternalsVisibleTo` to the test assembly, so the
+tests call internal services, view models and generated DTOs directly instead of using
+reflection or linking a second copy of the bindings:
+
+```powershell
+dotnet run --project FineQ.WinUI/tests/FineQ.WinUI.SmokeTests.csproj
+dotnet run --project FineQ.WinUI/tests/FineQ.WinUI.SmokeTests.csproj -- --verbose
+```
+
+`sh FineQ.WinUI/tests/verify-smoke-tests.sh` checks the guard, project wiring and output
+routing without building. See
+[`FineQ.WinUI/tests/README.md`](https://github.com/eliamarinen/fineQ/blob/main/FineQ.WinUI/tests/README.md)
+for assertions and limits. It ports the core lifecycle, all cue kinds, all control-cue
+presets, show round-trip, WinUI `KeyboardBindings` (`KeyType`/`KeyModifiers`, not WPF
+`Key`), `FileImportService`, the cue-list compile-time/ViewModel contract and a WinUI XAML
+scan for accidental WPF `SystemColors`/`System.Windows` references. It still needs the
+native `fineq_ffi.dll` beside the test binary for the core tests, and no window, XAML
+object tree or audio/MIDI device is created.
+
+### Frozen WPF reference probe
 
 `apps/windows/tests/SmokeTests.cs` is wrapped in
 `#if FINEQ_WINDOWS_SMOKE_TEST` so the app's default source glob cannot compile a
 second entry point. `apps/windows/tests/FineQ.Windows.SmokeTests.csproj` defines the
 symbol, links the generated bindings, and references the app project when
-`FineQ.csproj` exists.
+`FineQ.csproj` exists. It remains specific to the WPF reference tree; the WinUI suite
+above is the one intended to survive WPF retirement once parity is verified on Windows.
 
 On Windows:
 

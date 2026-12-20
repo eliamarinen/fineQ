@@ -79,9 +79,10 @@ CrashReporter.shared.report(code: "ENGINE_FAULTED", cueKind: "other")
 CrashReporter.shared.report(code: "AUDIO_OUTPUT_FAILED", cueKind: "audio")
 ```
 
-`FineQApp` wires this to transitions of `snapshot.engineFaulted`, `workspace.outputError` and
-`workspace.lastFailure`. The API only accepts a typed code and one of the protocol's cue
-kinds; callers cannot attach a message.
+`FineQApp` wires this to transitions of `snapshot.engineFaulted` and `workspace.lastFailure`.
+Failure sites pass an explicit stable code alongside the banner text; messages are never
+classified. The API only accepts a typed code and one of the protocol's cue kinds; callers
+cannot attach a message.
 
 ### Error window
 
@@ -100,7 +101,7 @@ kinds; callers cannot attach a message.
 
 The window shows the stable uppercase code, a short plain-language title and message, the
 version and build, and the redacted log excerpt. The raw engine, file or service message is
-only inspected to choose the code; it is never shown, copied or logged.
+never shown, copied, logged or inspected to choose the code.
 
 Buttons are **Copy Details**, **Show Logs in Finder**, **Send Report** (only while anonymous
 reporting is on), and **Close**. A fatal notice labels the last button **Quit fineQ** and ends

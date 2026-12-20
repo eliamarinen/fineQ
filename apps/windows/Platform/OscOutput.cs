@@ -28,11 +28,12 @@ namespace FineQ.Windows.Platform
         internal OscOutput()
         {
             _worker = new SerialWorker("FineQ OSC output");
-            _worker.UnhandledException += exception => Report(string.Empty, "OSC output error: " + exception.Message);
+            _worker.UnhandledException += exception =>
+                Report(string.Empty, "AUDIO_OUTPUT_FAILED", "OSC output error: " + exception.Message);
         }
 
-        /// <summary>Cue id (empty for worker-level failures) plus a human-readable message.</summary>
-        internal event Action<string, string>? Error;
+        /// <summary>Cue id (empty for worker-level failures), stable error code and message.</summary>
+        internal event Action<string, string, string>? Error;
 
         /// <summary>Set by the sink from the show settings; enables the loopback guard.</summary>
         internal bool ListenEnabled { get; set; }
@@ -65,20 +66,23 @@ namespace FineQ.Windows.Platform
         {
             if (string.IsNullOrWhiteSpace(e.Host) || e.Port == 0)
             {
-                Report(e.Id, "Check the OSC address, host and port");
+                Report(e.Id, "AUDIO_OUTPUT_FAILED", "Check the OSC address, host and port");
                 return;
             }
 
             var packet = e.Packet;
             if (packet == null || packet.Length == 0 || packet[0] != (byte)'/')
             {
-                Report(e.Id, "Check the OSC address, host and port");
+                Report(e.Id, "AUDIO_OUTPUT_FAILED", "Check the OSC address, host and port");
                 return;
             }
 
             if (IsLocalLoop(e.Host, e.Port))
             {
-                Report(e.Id, "OSC destination is fineQ's own listener; choose a different host or port");
+                Report(
+                    e.Id,
+                    "AUDIO_OUTPUT_FAILED",
+                    "OSC destination is fineQ's own listener; choose a different host or port");
                 return;
             }
 
@@ -91,7 +95,7 @@ namespace FineQ.Windows.Platform
                     address = Resolve(host);
                     if (address == null)
                     {
-                        Report(e.Id, "Couldn't resolve the OSC host");
+                        Report(e.Id, "AUDIO_OUTPUT_FAILED", "Couldn't resolve the OSC host");
                         return;
                     }
                     _addresses[host] = address;
@@ -118,7 +122,10 @@ namespace FineQ.Windows.Platform
             catch (Exception exception)
             {
                 DropSocketFor(e);
-                Report(e.Id, "Couldn't send OSC message: " + exception.Message);
+                Report(
+                    e.Id,
+                    "AUDIO_OUTPUT_FAILED",
+                    "Couldn't send OSC message: " + exception.Message);
             }
         }
 
@@ -198,11 +205,11 @@ namespace FineQ.Windows.Platform
             _sockets.Clear();
         }
 
-        private void Report(string id, string message)
+        private void Report(string id, string code, string message)
         {
             try
             {
-                Error?.Invoke(id, message);
+                Error?.Invoke(id, code, message);
             }
             catch
             {

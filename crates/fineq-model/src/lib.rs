@@ -9,6 +9,7 @@ pub mod show;
 
 pub use bundle::{
     CACHE_SNAPSHOT_LIMIT, LoadedBundle, import_bundle_media, load_bundle, save_bundle,
+    save_bundle_with_show,
 };
 pub use cue::{
     AudioCueData, AudioLevels, ContinueMode, ControlAction, ControlCueData, Cue, CueColor,

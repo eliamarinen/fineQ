@@ -1,0 +1,18 @@
+<Project>
+
+  <!--
+    Keep the WinUI smoke test's generated files out of FineQ.WinUI/ entirely.
+
+    FineQ.WinUI.csproj uses the default SDK Compile glob and also removes tests/**/*.cs.
+    Routing test obj/bin to target/ keeps generated assembly files away from the app project
+    without changing where the app writes its own build output.
+  -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)../../target/windows-winui-smoke/obj/FineQ.WinUI.SmokeTests/</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>$(BaseIntermediateOutputPath)</MSBuildProjectExtensionsPath>
+    <IntermediateOutputPath>$(BaseIntermediateOutputPath)build/</IntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)../../target/windows-winui-smoke/bin/FineQ.WinUI.SmokeTests/</BaseOutputPath>
+    <OutputPath>$(BaseOutputPath)build/</OutputPath>
+  </PropertyGroup>
+
+</Project>

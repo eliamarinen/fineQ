@@ -57,7 +57,6 @@ public partial class App : Application
 
     private string? _lastOutputErrorKey;
     private DateTime _lastOutputErrorReportUtc = DateTime.MinValue;
-    private DateTime _lastOutputErrorHandledUtc = DateTime.MinValue;
 
     // ---------------------------------------------------------------------
     // App-wide state used by the shell and by every view.
@@ -225,7 +224,7 @@ public partial class App : Application
         // lifetime. It queues output work and never calls back into Core from
         // Enqueue().
         Sink = new WindowsOutputSink();
-        Sink.OutputError += OnOutputError;
+        Sink.OutputFailure += OnOutputError;
         Core = uniffi.fineq_ffi.Core.Live(Sink);
 
         // Core only learns that an audio voice finished, and receives meter and
@@ -251,6 +250,7 @@ public partial class App : Application
 
         Workspace = new WorkspaceViewModel(Core, Sink, dispatcher, Dialogs, Pickers, Clipboard);
         Workspace.PropertyChanged += OnWorkspacePropertyChanged;
+        Workspace.FailureReported += OnWorkspaceFailure;
 
         // The visible startup surface is Welcome: no cue list, no transport,
         // until the operator creates a show, opens one or drops a file.
@@ -308,6 +308,7 @@ public partial class App : Application
             if (Workspace is not null)
             {
                 Workspace.PropertyChanged -= OnWorkspacePropertyChanged;
+                Workspace.FailureReported -= OnWorkspaceFailure;
             }
         }
         catch (Exception error)
@@ -437,26 +438,20 @@ public partial class App : Application
 
     /// <summary>
     /// Forwards output/engine faults to the local reporter and the error window.
-    /// The sink worker may call this from a background thread, so only stable
-    /// codes leave this method and the window presentation is marshalled.
+    /// The sink worker may call this from a background thread, so the platform's
+    /// explicit error code is used and the window presentation is marshalled.
     /// </summary>
-    private void OnOutputError(string cueId, string message)
+    private void OnOutputError(string cueId, string code, string message)
     {
         // The sink worker reports from a background thread. Marshal first so
         // the dedupe state and the error window stay on the UI thread.
         if (UIDispatcher is not null && !UIDispatcher.HasThreadAccess)
         {
-            if (UIDispatcher.TryEnqueue(() => OnOutputError(cueId, message)))
+            if (UIDispatcher.TryEnqueue(() => OnOutputError(cueId, code, message)))
             {
                 return;
             }
         }
-
-        var code = ClassifyOutputError(message);
-
-        // The view model mirrors this event into OutputError, whose banner text
-        // would otherwise open a second window with a different code.
-        _lastOutputErrorHandledUtc = DateTime.UtcNow;
 
         var key = code + "\n" + (cueId ?? string.Empty);
         var now = DateTime.UtcNow;
@@ -482,39 +477,20 @@ public partial class App : Application
         ShowErrorWindow(code);
     }
 
+    private void OnWorkspaceFailure(string code, string cueKind)
+    {
+        var normalized = CrashReporter.NormalizeErrorCode(code);
+        AppLog.Error(normalized);
+        if (ShowErrorWindow(normalized))
+        {
+            // Every presented error has a local report, so the window's Send report
+            // button acts on the report the operator is reading.
+            CrashReporter.Current.Report(normalized, cueKind);
+        }
+    }
+
     private void OnWorkspacePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(WorkspaceViewModel.OutputError))
-        {
-            var message = Workspace?.OutputError;
-            if (string.IsNullOrWhiteSpace(message))
-            {
-                return;
-            }
-
-            // An output fault mirrors into the same banner right after
-            // OnOutputError has already classified and shown it.
-            if (DateTime.UtcNow - _lastOutputErrorHandledUtc < TimeSpan.FromSeconds(3))
-            {
-                return;
-            }
-
-            var code = ClassifyWorkspaceError(message);
-            if (code.Length == 0)
-            {
-                // Validation prompts and file notices stay in the inline banner.
-                return;
-            }
-
-            AppLog.Error(code);
-            if (ShowErrorWindow(code))
-            {
-                CrashReporter.Current.Report(code, "other");
-            }
-
-            return;
-        }
-
         if (e.PropertyName is not nameof(WorkspaceViewModel.Snapshot))
         {
             return;
@@ -642,53 +618,6 @@ public partial class App : Application
         {
             _errorWindowShownUtc.Remove(code);
         }
-    }
-
-    /// <summary>
-    /// Maps the workspace banner text to an error code, or returns an empty
-    /// string for validation prompts and file notices that belong in the banner
-    /// only. The show name in those sentences is never copied anywhere.
-    /// </summary>
-    private static string ClassifyWorkspaceError(string message)
-    {
-        var text = message.TrimStart();
-
-        // Covers "Couldn't" and the typographic apostrophe the view model uses.
-        if (!text.StartsWith("Couldn", StringComparison.OrdinalIgnoreCase))
-        {
-            return string.Empty;
-        }
-
-        if (text.Contains("save", StringComparison.OrdinalIgnoreCase))
-        {
-            return "SHOW_SAVE_FAILED";
-        }
-
-        if (text.Contains("open", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("refresh", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("create a new show", StringComparison.OrdinalIgnoreCase))
-        {
-            return "SHOW_LOAD_FAILED";
-        }
-
-        return "INVALID_OPERATION";
-    }
-
-    private static string ClassifyOutputError(string? message)
-    {
-        var text = message ?? string.Empty;
-        if (text.Contains("device", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("offline", StringComparison.OrdinalIgnoreCase))
-        {
-            return "AUDIO_DEVICE_LOST";
-        }
-
-        if (text.Contains("engine", StringComparison.OrdinalIgnoreCase))
-        {
-            return "ENGINE_FAULTED";
-        }
-
-        return "AUDIO_OUTPUT_FAILED";
     }
 
     private void OnXamlUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)

@@ -22,16 +22,41 @@ that reference.
 | `MainWindow.xaml`, `MainWindow.xaml.cs` | Window, title bar, icon and root `Frame` |
 | `MainPage.xaml`, `MainPage.xaml.cs` | Page hosted by the root `Frame` |
 | `Views/` | WinUI views as they are ported (transport, cue toolbox, cue list, editor, inspector, settings, dialogs, launch screen) |
-| `ViewModels/` | WinUI view models (`CommunityToolkit.Mvvm`), ported from the reference |
-| `Services/` | WinUI-specific services: dispatcher, dialogs, pickers, clipboard, keyboard chords |
+| `ViewModels/` | WinUI view models, ported from the reference |
+| `Services/` | WinUI-specific services: dispatcher, dialogs, pickers, clipboard, keyboard chords, keyboard bindings and file import |
+| `Controls/` | WinUI controls (`CueDurationBar`, `WaveformControl`) |
+| `Resources/` | WinUI resource dictionaries (`Brushes.xaml`, `Styles.xaml`, `Icons.xaml`) |
+| `tests/` | Direct compile-time smoke tests for the WinUI app (no WPF, no reflection) |
 | `Assets/` | App icon, tile and splash images |
 | `app.manifest` | Unpackaged application manifest |
 | `Package.appxmanifest` | Kept for MSIX tooling; unused while the app is unpackaged |
 
-Linked from the reference tree by `FineQ.WinUI.csproj`:
-`..\apps\windows\bindings\fineq_ffi.cs` (generated UniFFI bindings),
-`..\apps\windows\Platform\*.cs` (audio, MIDI, OSC and the output sink) and
-`..\apps\windows\Services\{FineQCoreService,AppLog,CrashReporter,RecentShows}.cs`.
+## Shared and legacy paths
+
+`FineQ.WinUI.csproj` links only the still-shared sources from the frozen WPF tree:
+
+- `..\apps\windows\bindings\fineq_ffi.cs` (generated UniFFI bindings; do not keep a
+  second copy),
+- `..\apps\windows\Platform\*.cs` (audio, MIDI, OSC and the output sink),
+- `..\apps\windows\Services\{FineQCoreService,AppLog,CrashReporter,RecentShows}.cs`.
+
+The other services, view models, views, controls and resources are WinUI-owned under
+`FineQ.WinUI/`; the remaining files under `apps/windows/` (including its WPF views,
+`FineQ.csproj` and reflection-based `tests/`) are the frozen reference. Keep the WPF
+reference tree until WinUI parity is actually built and verified on Windows.
+
+## Smoke tests
+
+`FineQ.WinUI/tests/SmokeTests.cs` exercises the same core, keyboard-binding and
+file-classification behaviour as the legacy WPF probe, plus the cue-list
+view-model/control contract. It references `FineQ.WinUI.csproj` and uses
+`InternalsVisibleTo` instead of reflection. See
+[`tests/README.md`](tests/README.md) for assertions and limits.
+
+```powershell
+dotnet run --project FineQ.WinUI/tests/FineQ.WinUI.SmokeTests.csproj
+sh FineQ.WinUI/tests/verify-smoke-tests.sh   # static wiring checks, no build
+```
 
 ## Requirements
 

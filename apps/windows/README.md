@@ -1,7 +1,12 @@
 # fineQ for Windows
 
-Native WPF frontend for fineQ, built on .NET 8 (`net8.0-windows`) and the shared
-`fineq-ffi` UniFFI bindings.
+Frozen WPF reference frontend for fineQ, built on .NET 8 (`net8.0-windows`) and the shared
+`fineq-ffi` UniFFI bindings. The released Windows target is the WinUI 3 app in
+[`FineQ.WinUI/`](https://github.com/eliamarinen/fineQ/tree/main/FineQ.WinUI); this tree is
+kept until WinUI parity is verified on Windows. Its generated bindings, `Platform/` and
+`Services/{AppLog,CrashReporter,RecentShows,FineQCoreService}.cs` are still compiled
+directly by `FineQ.WinUI.csproj`; the rest (WPF app, views, controls, resources and
+`tests/`) is reference-only.
 
 ## Layout
 

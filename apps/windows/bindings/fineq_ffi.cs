@@ -780,196 +780,196 @@ static class _UniFFILib {
         public IntPtr @uniffiClone;
         public IntPtr @enqueue;
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
         _UniFFILib.uniffiCheckApiChecksums();
-
+        
         UniffiCallbackInterfaceOutputSink.Register();
         }
 
@@ -3008,7 +3008,7 @@ static class _UniFFILib {
      uint ffi_fineq_ffi_uniffi_contract_version(
     );
 
-
+    
 
     static void uniffiCheckContractApiVersion() {
         var scaffolding_contract_version = _UniFFILib.ffi_fineq_ffi_uniffi_contract_version();
@@ -3921,7 +3921,7 @@ internal class Core : ICore, IDisposable {
         GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
     }
 
-    private void IncrementCallCounter()
+    private void IncrementCallCounter() 
     {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
@@ -3935,7 +3935,7 @@ internal class Core : ICore, IDisposable {
         } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
     }
 
-    private void DecrementCallCounter()
+    private void DecrementCallCounter() 
     {
         // This decrement always matches the increment we performed above.
         if (Interlocked.Decrement(ref _callCounter) == 0) {
@@ -3955,7 +3955,7 @@ internal class Core : ICore, IDisposable {
     }
 
     internal T CallWithPointer<T>(Func<ulong, T> func)
-    {
+    {   
         IncrementCallCounter();
         try {
             return func(CloneRustArcPtr());
@@ -3965,15 +3965,15 @@ internal class Core : ICore, IDisposable {
         }
     }
 
-
+    
     public string? AddAudioCues(string[] @paths, string? @afterId) {
         return CallWithPointer(thisPtr => FfiConverterOptionalString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_add_audio_cues(thisPtr, FfiConverterSequenceString.INSTANCE.Lower(@paths), FfiConverterOptionalString.INSTANCE.Lower(@afterId), ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Adds one Audio cue per dropped file in a single undo step.
     ///
@@ -3988,16 +3988,16 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_add_audio_cues_in(thisPtr, FfiConverterOptionalString.INSTANCE.Lower(@parentId), FfiConverterSequenceString.INSTANCE.Lower(@paths), FfiConverterOptionalString.INSTANCE.Lower(@afterId), ref _status)
 )));
     }
-
-
+    
+    
     public string? AddChild(string @parent, KindDto @kind) {
         return CallWithPointer(thisPtr => FfiConverterOptionalString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_add_child(thisPtr, FfiConverterString.INSTANCE.Lower(@parent), FfiConverterTypeKindDto.INSTANCE.Lower(@kind), ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Adds a Control cue with `action` preset after `after_id` (or at the end), in a single
     /// undo step. The UI exposes one command per transport action so creating a Stop cue does
@@ -4009,8 +4009,8 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_add_control_cue(thisPtr, FfiConverterTypeControlActionDto.INSTANCE.Lower(@action), FfiConverterOptionalString.INSTANCE.Lower(@afterId), ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Adds a cue after `after_id` (or at the end) and returns the new cue's id.
     /// </summary>
@@ -4020,17 +4020,17 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_add_cue(thisPtr, FfiConverterTypeKindDto.INSTANCE.Lower(@kind), FfiConverterOptionalString.INSTANCE.Lower(@afterId), ref _status)
 )));
     }
-
-
+    
+    
     public void AudioFinished(string @id, ulong @token) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_audio_finished(thisPtr, FfiConverterString.INSTANCE.Lower(@id), FfiConverterUInt64.INSTANCE.Lower(@token), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Audition playback on the show's audition device (⌥V). Never moves the playhead.
     /// </summary>
@@ -4040,9 +4040,9 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_audition_cue(thisPtr, FfiConverterString.INSTANCE.Lower(@cueId), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Dismisses the "Recovered from backup" banner.
     /// </summary>
@@ -4052,18 +4052,18 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_clear_recovery_notice(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void DeleteCue(string @cueId) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_delete_cue(thisPtr, FfiConverterString.INSTANCE.Lower(@cueId), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Duplicates a cue subtree, regenerates IDs, remaps internal targets and returns the new
     /// cue's ID. Deep-cloned on the model so slices, patch IDs and all other fields survive.
@@ -4074,26 +4074,26 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_duplicate_cue(thisPtr, FfiConverterString.INSTANCE.Lower(@cueId), ref _status)
 )));
     }
-
-
+    
+    
     public void Go() {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_go(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void GoIfOnStandby(string @cueId) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_go_if_on_standby(thisPtr, FfiConverterString.INSTANCE.Lower(@cueId), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Moves the playhead to a cue without starting it.
     /// </summary>
@@ -4103,9 +4103,9 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_goto_cue(thisPtr, FfiConverterString.INSTANCE.Lower(@cueId), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Handles one inbound OSC packet: standard remote-control commands (`/go`, `/panic`,
     /// `/stop`, `/pause`, `/resume`, `/reset`, `/playhead/next|previous`, `/cue/N/start|stop`)
@@ -4117,17 +4117,17 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_handle_osc_packet(thisPtr, FfiConverterByteArray.INSTANCE.Lower(@packet), ref _status)
 )));
     }
-
-
+    
+    
     public void HardStop() {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_hard_stop(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// GO from the keyboard or GO button, honoring the "require a key up" setting.
     /// Returns `true` when the GO fired.
@@ -4138,8 +4138,8 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_key_go(thisPtr,  ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Keyboard GO: fires only when `cue_id` is still the standby cue (stale display guard)
     /// and honors the key-up re-arm setting. Returns `true` when the GO fired.
@@ -4150,8 +4150,8 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_key_go_if_on_standby(thisPtr, FfiConverterString.INSTANCE.Lower(@cueId), ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Cheap subset of [`Core::snapshot`] for high-frequency (progress-only) UI polling.
     ///
@@ -4164,8 +4164,8 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_live_state(thisPtr,  ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Loads a cue (and its audio) to `time` without starting it or moving the playhead.
     /// </summary>
@@ -4175,9 +4175,9 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_load_cue(thisPtr, FfiConverterString.INSTANCE.Lower(@cueId), FfiConverterDouble.INSTANCE.Lower(@time), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Moves a cue up (`-1`) or down (`+1`) within its parent.
     /// </summary>
@@ -4187,9 +4187,9 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_move_cue(thisPtr, FfiConverterString.INSTANCE.Lower(@cueId), FfiConverterInt32.INSTANCE.Lower(@delta), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Moves a batch of cues to a new position in one undo step (cue drag and multi-select).
     ///
@@ -4207,17 +4207,17 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_move_cues(thisPtr, FfiConverterSequenceString.INSTANCE.Lower(@cueIds), FfiConverterOptionalString.INSTANCE.Lower(@parentId), FfiConverterOptionalString.INSTANCE.Lower(@beforeId), ref _status)
 )));
     }
-
-
+    
+    
     public void NewShow() {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_new_show(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <exception cref="CoreException"></exception>
     public void Open(string @path) {
         CallWithPointer(thisPtr =>
@@ -4225,26 +4225,26 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_open(thisPtr, FfiConverterString.INSTANCE.Lower(@path), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public string[] OscAddresses(byte[] @packet) {
         return CallWithPointer(thisPtr => FfiConverterSequenceString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_osc_addresses(thisPtr, FfiConverterByteArray.INSTANCE.Lower(@packet), ref _status)
 )));
     }
-
-
+    
+    
     public void Panic() {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_panic(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Panics one cue (`S`): fades its audio out, stops non-audio descendants.
     /// </summary>
@@ -4254,72 +4254,72 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_panic_cue(thisPtr, FfiConverterString.INSTANCE.Lower(@cueId), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void PauseAll() {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_pause_all(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void PauseCue(string @cueId) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_pause_cue(thisPtr, FfiConverterString.INSTANCE.Lower(@cueId), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void PlayheadNext() {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_playhead_next(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void PlayheadNextSequence() {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_playhead_next_sequence(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void PlayheadPrev() {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_playhead_prev(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void PlayheadPrevSequence() {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_playhead_prev_sequence(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void Preview(string @cueId) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_preview(thisPtr, FfiConverterString.INSTANCE.Lower(@cueId), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// The GO key/button was released; re-arm the next GO.
     /// </summary>
@@ -4329,17 +4329,17 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_rearm_go(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public bool Redo() {
         return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_redo(thisPtr,  ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Applies the cue's second-trigger action on trigger release (hotkey/MIDI note off).
     /// </summary>
@@ -4349,9 +4349,9 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_release_cue(thisPtr, FfiConverterString.INSTANCE.Lower(@cueId), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Records the output devices the frontend currently sees so broken/warning checks can
     /// flag offline devices and unavailable MIDI destinations. Call after device changes.
@@ -4362,9 +4362,9 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_report_output_devices(thisPtr, FfiConverterSequenceString.INSTANCE.Lower(@audioDeviceUids), FfiConverterSequenceString.INSTANCE.Lower(@midiDestinations), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Records the post-mix peak levels (linear amplitude) the frontend's audio engine measured.
     /// Values are clamped to `0...1` for display; an empty list clears the meters. The UI polls
@@ -4376,9 +4376,9 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_report_output_levels(thisPtr, FfiConverterSequenceFloat.INSTANCE.Lower(@levels), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Workspace Reset All: hard stop, drop temporary state, rewind and load the first cue.
     /// </summary>
@@ -4388,9 +4388,9 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_reset_all(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Stops the cue, drops the loaded position and reverts temporary Arm/Target changes.
     /// </summary>
@@ -4400,27 +4400,27 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_reset_cue(thisPtr, FfiConverterString.INSTANCE.Lower(@cueId), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void ResumeAll() {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_resume_all(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void ResumeCue(string @cueId) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_resume_cue(thisPtr, FfiConverterString.INSTANCE.Lower(@cueId), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <exception cref="CoreException"></exception>
     public void Save(string @path) {
         CallWithPointer(thisPtr =>
@@ -4428,9 +4428,9 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_save(thisPtr, FfiConverterString.INSTANCE.Lower(@path), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Saves to the path used by the last `save`/`open`.
     /// </summary>
@@ -4441,125 +4441,125 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_save_current(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void SetAuditionDevice(string? @uid) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_set_audition_device(thisPtr, FfiConverterOptionalString.INSTANCE.Lower(@uid), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void SetAutoLoadNewCues(bool @enabled) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_set_auto_load_new_cues(thisPtr, FfiConverterBoolean.INSTANCE.Lower(@enabled), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void SetAutoNumberNewCues(bool @enabled) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_set_auto_number_new_cues(thisPtr, FfiConverterBoolean.INSTANCE.Lower(@enabled), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void SetLockPlayheadToSelection(bool @locked) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_set_lock_playhead_to_selection(thisPtr, FfiConverterBoolean.INSTANCE.Lower(@locked), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void SetMinGoInterval(double @seconds) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_set_min_go_interval(thisPtr, FfiConverterDouble.INSTANCE.Lower(@seconds), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void SetOscEnabled(bool @enabled) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_set_osc_enabled(thisPtr, FfiConverterBoolean.INSTANCE.Lower(@enabled), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void SetOscListenPort(ushort @port) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_set_osc_listen_port(thisPtr, FfiConverterUInt16.INSTANCE.Lower(@port), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void SetPanicDuration(double @seconds) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_set_panic_duration(thisPtr, FfiConverterDouble.INSTANCE.Lower(@seconds), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void SetPlayhead(string? @cueId) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_set_playhead(thisPtr, FfiConverterOptionalString.INSTANCE.Lower(@cueId), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void SetRequireKeyUpBeforeRearm(bool @required) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_set_require_key_up_before_rearm(thisPtr, FfiConverterBoolean.INSTANCE.Lower(@required), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void SetTitle(string @title) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_set_title(thisPtr, FfiConverterString.INSTANCE.Lower(@title), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public Snapshot Snapshot() {
         return CallWithPointer(thisPtr => FfiConverterTypeSnapshot.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_snapshot(thisPtr,  ref _status)
 )));
     }
-
-
+    
+    
     public void StartCue(string @cueId) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_start_cue(thisPtr, FfiConverterString.INSTANCE.Lower(@cueId), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Workspace Stop All: immediate hard stop (no panic fade).
     /// </summary>
@@ -4569,35 +4569,35 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_stop_all(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void StopCue(string @cueId) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_stop_cue(thisPtr, FfiConverterString.INSTANCE.Lower(@cueId), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void TogglePause(string @cueId) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_toggle_pause(thisPtr, FfiConverterString.INSTANCE.Lower(@cueId), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public bool Undo() {
         return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_undo(thisPtr,  ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Applies edited fields; a no-op (and no undo entry) when nothing changed.
     ///
@@ -4610,18 +4610,18 @@ internal class Core : ICore, IDisposable {
     _UniFFILib.uniffi_fineq_ffi_fn_method_core_update_cue(thisPtr, FfiConverterTypeCueDto.INSTANCE.Lower(@dto), ref _status)
 )));
     }
+    
+    
 
-
-
-
+    
     public static Core Live(OutputSink @sink) {
         return new Core(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_fineq_ffi_fn_constructor_core_live(FfiConverterTypeOutputSink.INSTANCE.Lower(@sink), ref _status)
 ));
     }
-
-
+    
+    
 }
 class FfiConverterTypeCore: FfiConverter<Core, ulong> {
     public static FfiConverterTypeCore INSTANCE = new FfiConverterTypeCore();
@@ -4651,10 +4651,10 @@ class FfiConverterTypeCore: FfiConverter<Core, ulong> {
 
 
 internal record AudioPatchDto (
-    string Id,
-    string Name,
-    string? DeviceName,
-    ushort Channels,
+    string Id, 
+    string Name, 
+    string? DeviceName, 
+    ushort Channels, 
     ushort[] ChannelRouting
 ) {
 }
@@ -4725,102 +4725,111 @@ class FfiConverterTypeAudioPatchDto: FfiConverterRustBuffer<AudioPatchDto> {
 /// `matrix[input_ch][output_ch]` gain in dB.
 /// </param>
 internal record CueDto (
-    string Id,
-    string? ParentId,
-    uint Depth,
-    KindDto Kind,
-    string Number,
-    string Name,
-    string Notes,
-    string? Hotkey,
-    string? OscTrigger,
-    byte? MidiTrigger,
-    byte TriggerChannel,
-    bool TriggerCc,
-    ColorDto Color,
-    bool Armed,
-    bool Flagged,
+    string Id, 
+    string? ParentId, 
+    uint Depth, 
+    KindDto Kind, 
+    string Number, 
+    string Name, 
+    string Notes, 
+    string? Hotkey, 
+    string? OscTrigger, 
+    byte? MidiTrigger, 
+    byte TriggerChannel, 
+    bool TriggerCc, 
+    ColorDto Color, 
+    bool Armed, 
+    bool Flagged, 
     /// <summary>
     /// QLab's per-cue Auto-load checkbox.
     /// </summary>
-    bool AutoLoad,
+    bool AutoLoad, 
     /// <summary>
     /// QLab's "Skip if disarmed": the cue is removed from the sequence when disarmed.
     /// </summary>
-    bool SkipIfDisarmed,
+    bool SkipIfDisarmed, 
     /// <summary>
     /// Read-only: the cue is prepared (Load cue / Load Last Selected) and not started since.
     /// </summary>
-    bool Loaded,
-    double PreWaitSecs,
-    double PostWaitSecs,
-    ContinueDto ContinueMode,
-    SecondTriggerDto SecondTriggerAction,
-    bool SecondTriggerOnRelease,
+    bool Loaded, 
+    double PreWaitSecs, 
+    double PostWaitSecs, 
+    ContinueDto ContinueMode, 
+    SecondTriggerDto SecondTriggerAction, 
+    bool SecondTriggerOnRelease, 
     /// <summary>
     /// Read-only: short description of the cue's target/media for list display.
     /// </summary>
-    string Summary,
+    string Summary, 
     /// <summary>
     /// Read-only: true for groups.
     /// </summary>
-    bool IsGroup,
+    bool IsGroup, 
     /// <summary>
     /// Read-only: true when required media/target is missing.
     /// </summary>
-    bool Broken,
+    bool Broken, 
     /// <summary>
     /// Read-only: non-fatal configuration problems (offline device, missing destination, ...).
     /// </summary>
-    string[] Warnings,
+    string[] Warnings, 
     /// <summary>
     /// Read-only: model-side scheduled action duration. Audio cues only report an exact value
     /// when an explicit end time is set; the UI refines it from the decoded media length.
     /// </summary>
-    double ScheduledDurationSecs,
-    string? FilePath,
-    float MasterDb,
-    bool Looping,
-    double StartSecs,
-    double? EndSecs,
-    double Rate,
-    string? DeviceUid,
-    float Pan,
-    ushort Repeats,
-    bool PreservePitch,
-    bool IntegratedFade,
-    CurveDto IntegratedFadeCurve,
-    bool IntegratedFadeLocked,
-    string? AudioPatchId,
+    double ScheduledDurationSecs, 
+    string? FilePath, 
+    float MasterDb, 
+    bool Looping, 
+    double StartSecs, 
+    double? EndSecs, 
+    double Rate, 
+    string? DeviceUid, 
+    float Pan, 
+    ushort Repeats, 
+    bool PreservePitch, 
+    float TrimDb,
+    bool IntegratedFade, 
+    CurveDto IntegratedFadeCurve, 
+    bool IntegratedFadeLocked, 
+    FadeCurvePointDto[] IntegratedFadePoints,
+    string? AudioPatchId, 
     /// <summary>
     /// `matrix[input_ch][output_ch]` gain in dB.
     /// </summary>
-    float[][] LevelMatrix,
-    string? TargetCueId,
-    double DurationSecs,
-    CurveDto Curve,
-    float FadeToDb,
-    bool Relative,
-    bool StopTargetWhenDone,
-    GroupModeDto GroupMode,
-    bool Shuffle,
-    bool LoopPlaylist,
-    bool Crossfade,
-    double CrossfadeSecs,
-    CurveDto CrossfadeFadeOutCurve,
-    CurveDto CrossfadeFadeInCurve,
-    ControlActionDto ControlAction,
-    double LoadTime,
-    string AssignedNumber,
-    string OscAddress,
-    string? OscHost,
-    ushort OscPort,
-    Argument[] Arguments,
-    string? MidiDestination,
-    MidiCommand MidiCommand,
-    byte Channel,
-    byte ByteOne,
-    byte ByteTwo,
+    float[][] LevelMatrix, 
+    string? TargetCueId, 
+    double DurationSecs, 
+    CurveDto Curve, 
+    float FadeToDb, 
+    bool FadeLevelEnabled, 
+    FadeCurveShapeDto FadeCurveShape, 
+    FadeAudioDomainDto FadeAudioDomain, 
+    double FadeIntensity, 
+    bool FadeMirrorCurves, 
+    FadeCurvePointDto[] FadeCustomUpPoints, 
+    FadeCurvePointDto[] FadeCustomDownPoints, 
+    bool Relative, 
+    bool StopTargetWhenDone, 
+    GroupModeDto GroupMode, 
+    bool Shuffle, 
+    bool LoopPlaylist, 
+    bool Crossfade, 
+    double CrossfadeSecs, 
+    CurveDto CrossfadeFadeOutCurve, 
+    CurveDto CrossfadeFadeInCurve, 
+    ControlActionDto ControlAction, 
+    double LoadTime, 
+    string AssignedNumber, 
+    string OscAddress, 
+    string? OscHost, 
+    ushort OscPort, 
+    Argument[] Arguments, 
+    string? MidiDestination, 
+    MidiCommand MidiCommand, 
+    byte Channel, 
+    byte ByteOne, 
+    byte ByteTwo, 
     string MscNumber
 ) {
 }
@@ -4868,15 +4877,24 @@ class FfiConverterTypeCueDto: FfiConverterRustBuffer<CueDto> {
             Pan: FfiConverterFloat.INSTANCE.Read(stream),
             Repeats: FfiConverterUInt16.INSTANCE.Read(stream),
             PreservePitch: FfiConverterBoolean.INSTANCE.Read(stream),
+            TrimDb: FfiConverterFloat.INSTANCE.Read(stream),
             IntegratedFade: FfiConverterBoolean.INSTANCE.Read(stream),
             IntegratedFadeCurve: FfiConverterTypeCurveDto.INSTANCE.Read(stream),
             IntegratedFadeLocked: FfiConverterBoolean.INSTANCE.Read(stream),
+            IntegratedFadePoints: FfiConverterSequenceTypeFadeCurvePointDto.INSTANCE.Read(stream),
             AudioPatchId: FfiConverterOptionalString.INSTANCE.Read(stream),
             LevelMatrix: FfiConverterSequenceSequenceFloat.INSTANCE.Read(stream),
             TargetCueId: FfiConverterOptionalString.INSTANCE.Read(stream),
             DurationSecs: FfiConverterDouble.INSTANCE.Read(stream),
             Curve: FfiConverterTypeCurveDto.INSTANCE.Read(stream),
             FadeToDb: FfiConverterFloat.INSTANCE.Read(stream),
+            FadeLevelEnabled: FfiConverterBoolean.INSTANCE.Read(stream),
+            FadeCurveShape: FfiConverterTypeFadeCurveShapeDto.INSTANCE.Read(stream),
+            FadeAudioDomain: FfiConverterTypeFadeAudioDomainDto.INSTANCE.Read(stream),
+            FadeIntensity: FfiConverterDouble.INSTANCE.Read(stream),
+            FadeMirrorCurves: FfiConverterBoolean.INSTANCE.Read(stream),
+            FadeCustomUpPoints: FfiConverterSequenceTypeFadeCurvePointDto.INSTANCE.Read(stream),
+            FadeCustomDownPoints: FfiConverterSequenceTypeFadeCurvePointDto.INSTANCE.Read(stream),
             Relative: FfiConverterBoolean.INSTANCE.Read(stream),
             StopTargetWhenDone: FfiConverterBoolean.INSTANCE.Read(stream),
             GroupMode: FfiConverterTypeGroupModeDto.INSTANCE.Read(stream),
@@ -4942,15 +4960,24 @@ class FfiConverterTypeCueDto: FfiConverterRustBuffer<CueDto> {
             + FfiConverterFloat.INSTANCE.AllocationSize(value.Pan)
             + FfiConverterUInt16.INSTANCE.AllocationSize(value.Repeats)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.PreservePitch)
+            + FfiConverterFloat.INSTANCE.AllocationSize(value.TrimDb)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.IntegratedFade)
             + FfiConverterTypeCurveDto.INSTANCE.AllocationSize(value.IntegratedFadeCurve)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.IntegratedFadeLocked)
+            + FfiConverterSequenceTypeFadeCurvePointDto.INSTANCE.AllocationSize(value.IntegratedFadePoints)
             + FfiConverterOptionalString.INSTANCE.AllocationSize(value.AudioPatchId)
             + FfiConverterSequenceSequenceFloat.INSTANCE.AllocationSize(value.LevelMatrix)
             + FfiConverterOptionalString.INSTANCE.AllocationSize(value.TargetCueId)
             + FfiConverterDouble.INSTANCE.AllocationSize(value.DurationSecs)
             + FfiConverterTypeCurveDto.INSTANCE.AllocationSize(value.Curve)
             + FfiConverterFloat.INSTANCE.AllocationSize(value.FadeToDb)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.FadeLevelEnabled)
+            + FfiConverterTypeFadeCurveShapeDto.INSTANCE.AllocationSize(value.FadeCurveShape)
+            + FfiConverterTypeFadeAudioDomainDto.INSTANCE.AllocationSize(value.FadeAudioDomain)
+            + FfiConverterDouble.INSTANCE.AllocationSize(value.FadeIntensity)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.FadeMirrorCurves)
+            + FfiConverterSequenceTypeFadeCurvePointDto.INSTANCE.AllocationSize(value.FadeCustomUpPoints)
+            + FfiConverterSequenceTypeFadeCurvePointDto.INSTANCE.AllocationSize(value.FadeCustomDownPoints)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.Relative)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.StopTargetWhenDone)
             + FfiConverterTypeGroupModeDto.INSTANCE.AllocationSize(value.GroupMode)
@@ -5014,15 +5041,24 @@ class FfiConverterTypeCueDto: FfiConverterRustBuffer<CueDto> {
             FfiConverterFloat.INSTANCE.Write(value.Pan, stream);
             FfiConverterUInt16.INSTANCE.Write(value.Repeats, stream);
             FfiConverterBoolean.INSTANCE.Write(value.PreservePitch, stream);
+            FfiConverterFloat.INSTANCE.Write(value.TrimDb, stream);
             FfiConverterBoolean.INSTANCE.Write(value.IntegratedFade, stream);
             FfiConverterTypeCurveDto.INSTANCE.Write(value.IntegratedFadeCurve, stream);
             FfiConverterBoolean.INSTANCE.Write(value.IntegratedFadeLocked, stream);
+            FfiConverterSequenceTypeFadeCurvePointDto.INSTANCE.Write(value.IntegratedFadePoints, stream);
             FfiConverterOptionalString.INSTANCE.Write(value.AudioPatchId, stream);
             FfiConverterSequenceSequenceFloat.INSTANCE.Write(value.LevelMatrix, stream);
             FfiConverterOptionalString.INSTANCE.Write(value.TargetCueId, stream);
             FfiConverterDouble.INSTANCE.Write(value.DurationSecs, stream);
             FfiConverterTypeCurveDto.INSTANCE.Write(value.Curve, stream);
             FfiConverterFloat.INSTANCE.Write(value.FadeToDb, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.FadeLevelEnabled, stream);
+            FfiConverterTypeFadeCurveShapeDto.INSTANCE.Write(value.FadeCurveShape, stream);
+            FfiConverterTypeFadeAudioDomainDto.INSTANCE.Write(value.FadeAudioDomain, stream);
+            FfiConverterDouble.INSTANCE.Write(value.FadeIntensity, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.FadeMirrorCurves, stream);
+            FfiConverterSequenceTypeFadeCurvePointDto.INSTANCE.Write(value.FadeCustomUpPoints, stream);
+            FfiConverterSequenceTypeFadeCurvePointDto.INSTANCE.Write(value.FadeCustomDownPoints, stream);
             FfiConverterBoolean.INSTANCE.Write(value.Relative, stream);
             FfiConverterBoolean.INSTANCE.Write(value.StopTargetWhenDone, stream);
             FfiConverterTypeGroupModeDto.INSTANCE.Write(value.GroupMode, stream);
@@ -5050,6 +5086,82 @@ class FfiConverterTypeCueDto: FfiConverterRustBuffer<CueDto> {
 
 
 
+internal record FadeCurvePointDto (
+    double X, 
+    double Y
+) {
+}
+
+class FfiConverterTypeFadeCurvePointDto: FfiConverterRustBuffer<FadeCurvePointDto> {
+    public static FfiConverterTypeFadeCurvePointDto INSTANCE = new FfiConverterTypeFadeCurvePointDto();
+
+    public override FadeCurvePointDto Read(BigEndianStream stream) {
+        return new FadeCurvePointDto(
+            X: FfiConverterDouble.INSTANCE.Read(stream),
+            Y: FfiConverterDouble.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FadeCurvePointDto value) {
+        return 0
+            + FfiConverterDouble.INSTANCE.AllocationSize(value.X)
+            + FfiConverterDouble.INSTANCE.AllocationSize(value.Y);
+    }
+
+    public override void Write(FadeCurvePointDto value, BigEndianStream stream) {
+            FfiConverterDouble.INSTANCE.Write(value.X, stream);
+            FfiConverterDouble.INSTANCE.Write(value.Y, stream);
+    }
+}
+
+
+
+internal record FadeCurveSpecDto (
+    FadeCurveShapeDto Shape, 
+    FadeAudioDomainDto Domain, 
+    double Intensity, 
+    bool MirrorCurves, 
+    FadeCurvePointDto[] CustomUpPoints, 
+    FadeCurvePointDto[] CustomDownPoints
+) {
+}
+
+class FfiConverterTypeFadeCurveSpecDto: FfiConverterRustBuffer<FadeCurveSpecDto> {
+    public static FfiConverterTypeFadeCurveSpecDto INSTANCE = new FfiConverterTypeFadeCurveSpecDto();
+
+    public override FadeCurveSpecDto Read(BigEndianStream stream) {
+        return new FadeCurveSpecDto(
+            Shape: FfiConverterTypeFadeCurveShapeDto.INSTANCE.Read(stream),
+            Domain: FfiConverterTypeFadeAudioDomainDto.INSTANCE.Read(stream),
+            Intensity: FfiConverterDouble.INSTANCE.Read(stream),
+            MirrorCurves: FfiConverterBoolean.INSTANCE.Read(stream),
+            CustomUpPoints: FfiConverterSequenceTypeFadeCurvePointDto.INSTANCE.Read(stream),
+            CustomDownPoints: FfiConverterSequenceTypeFadeCurvePointDto.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FadeCurveSpecDto value) {
+        return 0
+            + FfiConverterTypeFadeCurveShapeDto.INSTANCE.AllocationSize(value.Shape)
+            + FfiConverterTypeFadeAudioDomainDto.INSTANCE.AllocationSize(value.Domain)
+            + FfiConverterDouble.INSTANCE.AllocationSize(value.Intensity)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.MirrorCurves)
+            + FfiConverterSequenceTypeFadeCurvePointDto.INSTANCE.AllocationSize(value.CustomUpPoints)
+            + FfiConverterSequenceTypeFadeCurvePointDto.INSTANCE.AllocationSize(value.CustomDownPoints);
+    }
+
+    public override void Write(FadeCurveSpecDto value, BigEndianStream stream) {
+            FfiConverterTypeFadeCurveShapeDto.INSTANCE.Write(value.Shape, stream);
+            FfiConverterTypeFadeAudioDomainDto.INSTANCE.Write(value.Domain, stream);
+            FfiConverterDouble.INSTANCE.Write(value.Intensity, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.MirrorCurves, stream);
+            FfiConverterSequenceTypeFadeCurvePointDto.INSTANCE.Write(value.CustomUpPoints, stream);
+            FfiConverterSequenceTypeFadeCurvePointDto.INSTANCE.Write(value.CustomDownPoints, stream);
+    }
+}
+
+
+
 /// <summary>
 /// Cheap subset of [`Snapshot`] polled while cues run: progress and the transport flags that can
 /// change without an operator command. Deliberately excludes the show, so a 10 Hz refresh does
@@ -5058,13 +5170,20 @@ class FfiConverterTypeCueDto: FfiConverterRustBuffer<CueDto> {
 /// <param name="GoBlocked">
 /// Double-GO protection is currently suppressing GO (draw the red GO border).
 /// </param>
+/// <param name="IsDirty">
+/// True when persisted show data differs from the last saved, opened or new baseline.
+/// </param>
 internal record LiveState (
-    RunningDto[] Running,
+    RunningDto[] Running, 
     /// <summary>
     /// Double-GO protection is currently suppressing GO (draw the red GO border).
     /// </summary>
-    bool GoBlocked,
-    bool Panicking
+    bool GoBlocked, 
+    bool Panicking, 
+    /// <summary>
+    /// True when persisted show data differs from the last saved, opened or new baseline.
+    /// </summary>
+    bool IsDirty
 ) {
 }
 
@@ -5075,7 +5194,8 @@ class FfiConverterTypeLiveState: FfiConverterRustBuffer<LiveState> {
         return new LiveState(
             Running: FfiConverterSequenceTypeRunningDto.INSTANCE.Read(stream),
             GoBlocked: FfiConverterBoolean.INSTANCE.Read(stream),
-            Panicking: FfiConverterBoolean.INSTANCE.Read(stream)
+            Panicking: FfiConverterBoolean.INSTANCE.Read(stream),
+            IsDirty: FfiConverterBoolean.INSTANCE.Read(stream)
         );
     }
 
@@ -5083,13 +5203,15 @@ class FfiConverterTypeLiveState: FfiConverterRustBuffer<LiveState> {
         return 0
             + FfiConverterSequenceTypeRunningDto.INSTANCE.AllocationSize(value.Running)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.GoBlocked)
-            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Panicking);
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Panicking)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.IsDirty);
     }
 
     public override void Write(LiveState value, BigEndianStream stream) {
             FfiConverterSequenceTypeRunningDto.INSTANCE.Write(value.Running, stream);
             FfiConverterBoolean.INSTANCE.Write(value.GoBlocked, stream);
             FfiConverterBoolean.INSTANCE.Write(value.Panicking, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.IsDirty, stream);
     }
 }
 
@@ -5108,21 +5230,21 @@ class FfiConverterTypeLiveState: FfiConverterRustBuffer<LiveState> {
 /// True when this cue is audition/preview playback on the audition device.
 /// </param>
 internal record RunningDto (
-    string CueId,
-    PhaseDto Phase,
+    string CueId, 
+    PhaseDto Phase, 
     /// <summary>
     /// `0.0..=1.0`, or a negative value when the duration is indeterminate.
     /// </summary>
-    double Progress,
-    bool Paused,
+    double Progress, 
+    bool Paused, 
     /// <summary>
     /// Active (possibly shuffled) child order of a running Playlist group.
     /// </summary>
-    string[] PlaylistOrder,
+    string[] PlaylistOrder, 
     /// <summary>
     /// Playlist children still fading out after their successor started (crossfade overlap).
     /// </summary>
-    string[] FadingOut,
+    string[] FadingOut, 
     /// <summary>
     /// True when this cue is audition/preview playback on the audition device.
     /// </summary>
@@ -5172,6 +5294,9 @@ class FfiConverterTypeRunningDto: FfiConverterRustBuffer<RunningDto> {
 /// <param name="Cues">
 /// All cues in tree (depth-first) order, groups included with their children.
 /// </param>
+/// <param name="IsDirty">
+/// True when persisted show data differs from the last saved, opened or new baseline.
+/// </param>
 /// <param name="ShuffleOrders">
 /// Cached shuffled Playlist order per group, so the cue list can show the active order.
 /// </param>
@@ -5189,46 +5314,50 @@ class FfiConverterTypeRunningDto: FfiConverterRustBuffer<RunningDto> {
 /// Empty when nothing is playing or the frontend has not reported any meters.
 /// </param>
 internal record Snapshot (
-    string Title,
+    string Title, 
     /// <summary>
     /// All cues in tree (depth-first) order, groups included with their children.
     /// </summary>
-    CueDto[] Cues,
-    RunningDto[] Running,
-    string? Playhead,
-    bool Panicking,
-    bool CanUndo,
-    bool CanRedo,
-    uint ActiveVoices,
-    AudioPatchDto[] AudioPatches,
-    Dictionary<string, bool> ArmOverrides,
-    Dictionary<string, string> TargetOverrides,
+    CueDto[] Cues, 
+    RunningDto[] Running, 
+    string? Playhead, 
+    bool Panicking, 
+    bool CanUndo, 
+    bool CanRedo, 
+    /// <summary>
+    /// True when persisted show data differs from the last saved, opened or new baseline.
+    /// </summary>
+    bool IsDirty, 
+    uint ActiveVoices, 
+    AudioPatchDto[] AudioPatches, 
+    Dictionary<string, bool> ArmOverrides, 
+    Dictionary<string, string> TargetOverrides, 
     /// <summary>
     /// Cached shuffled Playlist order per group, so the cue list can show the active order.
     /// </summary>
-    Dictionary<string, string[]> ShuffleOrders,
-    string? FilePath,
+    Dictionary<string, string[]> ShuffleOrders, 
+    string? FilePath, 
     /// <summary>
     /// Set when a load had to fall back to the backup/cache snapshot.
     /// </summary>
-    string? RecoveryNotice,
+    string? RecoveryNotice, 
     /// <summary>
     /// Set when the clock thread caught a panic and stopped ticking.
     /// </summary>
-    bool EngineFaulted,
-    bool OscEnabled,
-    ushort OscListenPort,
-    double PanicDurationSecs,
-    string? AuditionDevice,
+    bool EngineFaulted, 
+    bool OscEnabled, 
+    ushort OscListenPort, 
+    double PanicDurationSecs, 
+    string? AuditionDevice, 
     /// <summary>
     /// Double-GO protection is currently suppressing GO (draw the red GO border).
     /// </summary>
-    bool GoBlocked,
-    double MinGoIntervalSecs,
-    bool RequireKeyUpBeforeRearm,
-    bool AutoNumberNewCues,
-    bool AutoLoadNewCues,
-    bool LockPlayheadToSelection,
+    bool GoBlocked, 
+    double MinGoIntervalSecs, 
+    bool RequireKeyUpBeforeRearm, 
+    bool AutoNumberNewCues, 
+    bool AutoLoadNewCues, 
+    bool LockPlayheadToSelection, 
     /// <summary>
     /// Post-mix peak levels reported by the frontend's audio engine, one entry per channel.
     /// Empty when nothing is playing or the frontend has not reported any meters.
@@ -5249,6 +5378,7 @@ class FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             Panicking: FfiConverterBoolean.INSTANCE.Read(stream),
             CanUndo: FfiConverterBoolean.INSTANCE.Read(stream),
             CanRedo: FfiConverterBoolean.INSTANCE.Read(stream),
+            IsDirty: FfiConverterBoolean.INSTANCE.Read(stream),
             ActiveVoices: FfiConverterUInt32.INSTANCE.Read(stream),
             AudioPatches: FfiConverterSequenceTypeAudioPatchDto.INSTANCE.Read(stream),
             ArmOverrides: FfiConverterDictionaryStringBoolean.INSTANCE.Read(stream),
@@ -5280,6 +5410,7 @@ class FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.Panicking)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.CanUndo)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.CanRedo)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.IsDirty)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.ActiveVoices)
             + FfiConverterSequenceTypeAudioPatchDto.INSTANCE.AllocationSize(value.AudioPatches)
             + FfiConverterDictionaryStringBoolean.INSTANCE.AllocationSize(value.ArmOverrides)
@@ -5309,6 +5440,7 @@ class FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
             FfiConverterBoolean.INSTANCE.Write(value.Panicking, stream);
             FfiConverterBoolean.INSTANCE.Write(value.CanUndo, stream);
             FfiConverterBoolean.INSTANCE.Write(value.CanRedo, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.IsDirty, stream);
             FfiConverterUInt32.INSTANCE.Write(value.ActiveVoices, stream);
             FfiConverterSequenceTypeAudioPatchDto.INSTANCE.Write(value.AudioPatches, stream);
             FfiConverterDictionaryStringBoolean.INSTANCE.Write(value.ArmOverrides, stream);
@@ -5336,25 +5468,25 @@ class FfiConverterTypeSnapshot: FfiConverterRustBuffer<Snapshot> {
 
 
 internal record Argument {
-
+    
     public record Integer (
         int Value
     ) : Argument {}
-
+    
     public record Float (
         float Value
     ) : Argument {}
-
+    
     public record Text (
         string Value
     ) : Argument {}
-
+    
     public record Boolean (
         bool Value
     ) : Argument {}
+    
 
-
-
+    
 }
 
 class FfiConverterTypeArgument : FfiConverterRustBuffer<Argument>{
@@ -5594,8 +5726,8 @@ internal class CoreException: UniffiException {
     CoreException(String @Message) : base(@Message) {}
 
     // Each variant is a nested class
-
-
+    
+    
     public class Failed : CoreException {
         // Members
         public string @message;
@@ -5608,9 +5740,9 @@ internal class CoreException: UniffiException {
             this.@message = @message;
         }
     }
+    
 
-
-
+    
 }
 
 class FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException>, CallStatusErrorHandler<CoreException> {
@@ -5686,6 +5818,87 @@ class FfiConverterTypeCurveDto: FfiConverterRustBuffer<CurveDto> {
             case CurveDto.Logarithmic: stream.WriteInt(3); break;
             case CurveDto.SCurve: stream.WriteInt(4); break;
             default: throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeCurveDto.Write()", value));
+        }
+    }
+}
+
+
+
+
+
+
+
+internal enum FadeAudioDomainDto: int {
+    Slider,
+    Decibel,
+    Linear
+}
+
+class FfiConverterTypeFadeAudioDomainDto: FfiConverterRustBuffer<FadeAudioDomainDto> {
+    public static FfiConverterTypeFadeAudioDomainDto INSTANCE = new FfiConverterTypeFadeAudioDomainDto();
+
+    public override FadeAudioDomainDto Read(BigEndianStream stream) {
+        var value = stream.ReadInt();
+        switch (value) {
+            case 1: return FadeAudioDomainDto.Slider;
+            case 2: return FadeAudioDomainDto.Decibel;
+            case 3: return FadeAudioDomainDto.Linear;
+            default: throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeFadeAudioDomainDto.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(FadeAudioDomainDto value) {
+        return 4;
+    }
+
+    public override void Write(FadeAudioDomainDto value, BigEndianStream stream) {
+        switch (value) {
+            case FadeAudioDomainDto.Slider: stream.WriteInt(1); break;
+            case FadeAudioDomainDto.Decibel: stream.WriteInt(2); break;
+            case FadeAudioDomainDto.Linear: stream.WriteInt(3); break;
+            default: throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeFadeAudioDomainDto.Write()", value));
+        }
+    }
+}
+
+
+
+
+
+
+
+internal enum FadeCurveShapeDto: int {
+    SCurve,
+    Custom,
+    Parametric,
+    Linear
+}
+
+class FfiConverterTypeFadeCurveShapeDto: FfiConverterRustBuffer<FadeCurveShapeDto> {
+    public static FfiConverterTypeFadeCurveShapeDto INSTANCE = new FfiConverterTypeFadeCurveShapeDto();
+
+    public override FadeCurveShapeDto Read(BigEndianStream stream) {
+        var value = stream.ReadInt();
+        switch (value) {
+            case 1: return FadeCurveShapeDto.SCurve;
+            case 2: return FadeCurveShapeDto.Custom;
+            case 3: return FadeCurveShapeDto.Parametric;
+            case 4: return FadeCurveShapeDto.Linear;
+            default: throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeFadeCurveShapeDto.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(FadeCurveShapeDto value) {
+        return 4;
+    }
+
+    public override void Write(FadeCurveShapeDto value, BigEndianStream stream) {
+        switch (value) {
+            case FadeCurveShapeDto.SCurve: stream.WriteInt(1); break;
+            case FadeCurveShapeDto.Custom: stream.WriteInt(2); break;
+            case FadeCurveShapeDto.Parametric: stream.WriteInt(3); break;
+            case FadeCurveShapeDto.Linear: stream.WriteInt(4); break;
+            default: throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeFadeCurveShapeDto.Write()", value));
         }
     }
 }
@@ -5841,11 +6054,11 @@ class FfiConverterTypeMidiCommand: FfiConverterRustBuffer<MidiCommand> {
 
 
 internal record OutputEvent {
-
+    
     public record Devamp (
         string Id
     ) : OutputEvent {}
-
+    
     public record Audio (
         string Id,
         ulong Token,
@@ -5855,6 +6068,11 @@ internal record OutputEvent {
         double Rate,
         bool Looping,
         float Level,
+        float TrimDb,
+        bool IntegratedFade,
+        CurveDto IntegratedFadeCurve,
+        bool IntegratedFadeLocked,
+        FadeCurvePointDto[] IntegratedFadePoints,
         bool LoadOnly,
         string? Device,
         float Pan,
@@ -5862,7 +6080,7 @@ internal record OutputEvent {
         bool PreservePitch,
         bool Audition
     ) : OutputEvent {}
-
+    
     public record Fade (
         string Id,
         string Target,
@@ -5871,40 +6089,41 @@ internal record OutputEvent {
         CurveDto Curve,
         bool Relative,
         bool StopAtEnd,
-        float? FromDb
+        float? FromDb,
+        FadeCurveSpecDto? Spec
     ) : OutputEvent {}
-
+    
     public record Pause (
         string Id,
         bool Paused
     ) : OutputEvent {}
-
+    
     public record Stop (
         string Id
     ) : OutputEvent {}
-
+    
     public record Panic (
         double Duration
     ) : OutputEvent {}
-
+    
     public record StopAll: OutputEvent {}
-
-
+    
+    
     public record Osc (
         string Id,
         string Host,
         ushort Port,
         byte[] Packet
     ) : OutputEvent {}
-
+    
     public record Midi (
         string Id,
         string? Destination,
         byte[] Packet
     ) : OutputEvent {}
+    
 
-
-
+    
 }
 
 class FfiConverterTypeOutputEvent : FfiConverterRustBuffer<OutputEvent>{
@@ -5927,6 +6146,11 @@ class FfiConverterTypeOutputEvent : FfiConverterRustBuffer<OutputEvent>{
                     FfiConverterDouble.INSTANCE.Read(stream),
                     FfiConverterBoolean.INSTANCE.Read(stream),
                     FfiConverterFloat.INSTANCE.Read(stream),
+                    FfiConverterFloat.INSTANCE.Read(stream),
+                    FfiConverterBoolean.INSTANCE.Read(stream),
+                    FfiConverterTypeCurveDto.INSTANCE.Read(stream),
+                    FfiConverterBoolean.INSTANCE.Read(stream),
+                    FfiConverterSequenceTypeFadeCurvePointDto.INSTANCE.Read(stream),
                     FfiConverterBoolean.INSTANCE.Read(stream),
                     FfiConverterOptionalString.INSTANCE.Read(stream),
                     FfiConverterFloat.INSTANCE.Read(stream),
@@ -5943,7 +6167,8 @@ class FfiConverterTypeOutputEvent : FfiConverterRustBuffer<OutputEvent>{
                     FfiConverterTypeCurveDto.INSTANCE.Read(stream),
                     FfiConverterBoolean.INSTANCE.Read(stream),
                     FfiConverterBoolean.INSTANCE.Read(stream),
-                    FfiConverterOptionalFloat.INSTANCE.Read(stream)
+                    FfiConverterOptionalFloat.INSTANCE.Read(stream),
+                    FfiConverterOptionalTypeFadeCurveSpecDto.INSTANCE.Read(stream)
                 );
             case 4:
                 return new OutputEvent.Pause(
@@ -5994,6 +6219,11 @@ class FfiConverterTypeOutputEvent : FfiConverterRustBuffer<OutputEvent>{
                     + FfiConverterDouble.INSTANCE.AllocationSize(variant_value.Rate)
                     + FfiConverterBoolean.INSTANCE.AllocationSize(variant_value.Looping)
                     + FfiConverterFloat.INSTANCE.AllocationSize(variant_value.Level)
+                    + FfiConverterFloat.INSTANCE.AllocationSize(variant_value.TrimDb)
+                    + FfiConverterBoolean.INSTANCE.AllocationSize(variant_value.IntegratedFade)
+                    + FfiConverterTypeCurveDto.INSTANCE.AllocationSize(variant_value.IntegratedFadeCurve)
+                    + FfiConverterBoolean.INSTANCE.AllocationSize(variant_value.IntegratedFadeLocked)
+                    + FfiConverterSequenceTypeFadeCurvePointDto.INSTANCE.AllocationSize(variant_value.IntegratedFadePoints)
                     + FfiConverterBoolean.INSTANCE.AllocationSize(variant_value.LoadOnly)
                     + FfiConverterOptionalString.INSTANCE.AllocationSize(variant_value.Device)
                     + FfiConverterFloat.INSTANCE.AllocationSize(variant_value.Pan)
@@ -6009,7 +6239,8 @@ class FfiConverterTypeOutputEvent : FfiConverterRustBuffer<OutputEvent>{
                     + FfiConverterTypeCurveDto.INSTANCE.AllocationSize(variant_value.Curve)
                     + FfiConverterBoolean.INSTANCE.AllocationSize(variant_value.Relative)
                     + FfiConverterBoolean.INSTANCE.AllocationSize(variant_value.StopAtEnd)
-                    + FfiConverterOptionalFloat.INSTANCE.AllocationSize(variant_value.FromDb);
+                    + FfiConverterOptionalFloat.INSTANCE.AllocationSize(variant_value.FromDb)
+                    + FfiConverterOptionalTypeFadeCurveSpecDto.INSTANCE.AllocationSize(variant_value.Spec);
             case OutputEvent.Pause variant_value:
                 return 4
                     + FfiConverterString.INSTANCE.AllocationSize(variant_value.Id)
@@ -6054,6 +6285,11 @@ class FfiConverterTypeOutputEvent : FfiConverterRustBuffer<OutputEvent>{
                 FfiConverterDouble.INSTANCE.Write(variant_value.Rate, stream);
                 FfiConverterBoolean.INSTANCE.Write(variant_value.Looping, stream);
                 FfiConverterFloat.INSTANCE.Write(variant_value.Level, stream);
+                FfiConverterFloat.INSTANCE.Write(variant_value.TrimDb, stream);
+                FfiConverterBoolean.INSTANCE.Write(variant_value.IntegratedFade, stream);
+                FfiConverterTypeCurveDto.INSTANCE.Write(variant_value.IntegratedFadeCurve, stream);
+                FfiConverterBoolean.INSTANCE.Write(variant_value.IntegratedFadeLocked, stream);
+                FfiConverterSequenceTypeFadeCurvePointDto.INSTANCE.Write(variant_value.IntegratedFadePoints, stream);
                 FfiConverterBoolean.INSTANCE.Write(variant_value.LoadOnly, stream);
                 FfiConverterOptionalString.INSTANCE.Write(variant_value.Device, stream);
                 FfiConverterFloat.INSTANCE.Write(variant_value.Pan, stream);
@@ -6071,6 +6307,7 @@ class FfiConverterTypeOutputEvent : FfiConverterRustBuffer<OutputEvent>{
                 FfiConverterBoolean.INSTANCE.Write(variant_value.Relative, stream);
                 FfiConverterBoolean.INSTANCE.Write(variant_value.StopAtEnd, stream);
                 FfiConverterOptionalFloat.INSTANCE.Write(variant_value.FromDb, stream);
+                FfiConverterOptionalTypeFadeCurveSpecDto.INSTANCE.Write(variant_value.Spec, stream);
                 break;
             case OutputEvent.Pause variant_value:
                 stream.WriteInt(4);
@@ -6258,7 +6495,7 @@ class UniffiCallbackInterfaceOutputSink {
             @uniffiClone = Marshal.GetFunctionPointerForDelegate(_callback_interface_clone),
         };
 
-        // Pin the vtable so the GC never moves it. The GCHandle is intentionally never freed;
+        // Pin the vtable so the GC never moves it. The GCHandle is intentionally never freed —
         // this pin must remain valid for the process lifetime.
         _vtablePin = GCHandle.Alloc(_vtable, GCHandleType.Pinned);
         _UniFFILib.uniffi_fineq_ffi_fn_init_callback_vtable_outputsink(_vtablePin.Value.AddrOfPinnedObject());
@@ -6270,7 +6507,7 @@ class UniffiCallbackInterfaceOutputSink {
 class ConcurrentHandleMap<T> where T: notnull {
     readonly ConcurrentDictionary<ulong, T> _map = new();
 
-    // Handles are odd numbers (1, 3, 5, ...); the lowest bit must always be set.
+    // Handles are odd numbers (1, 3, 5, ...) — the lowest bit must always be set.
     // Rust uses (handle & 1) to distinguish foreign-language handles from Rust Arc
     // pointers, which are always even due to memory alignment. See uniffi_core/src/ffi/handle.rs.
     const long HANDLE_INITIAL = 1;
@@ -6462,6 +6699,37 @@ class FfiConverterOptionalString: FfiConverterRustBuffer<string?> {
         } else {
             stream.WriteByte(1);
             FfiConverterString.INSTANCE.Write((string)value, stream);
+        }
+    }
+}
+
+
+
+
+class FfiConverterOptionalTypeFadeCurveSpecDto: FfiConverterRustBuffer<FadeCurveSpecDto?> {
+    public static FfiConverterOptionalTypeFadeCurveSpecDto INSTANCE = new FfiConverterOptionalTypeFadeCurveSpecDto();
+
+    public override FadeCurveSpecDto? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterTypeFadeCurveSpecDto.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(FadeCurveSpecDto? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterTypeFadeCurveSpecDto.INSTANCE.AllocationSize((FadeCurveSpecDto)value);
+        }
+    }
+
+    public override void Write(FadeCurveSpecDto? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterTypeFadeCurveSpecDto.INSTANCE.Write((FadeCurveSpecDto)value, stream);
         }
     }
 }
@@ -6692,6 +6960,52 @@ class FfiConverterSequenceTypeCueDto: FfiConverterRustBuffer<CueDto[]> {
 
         stream.WriteInt(value.Length);
         var writerFn = FfiConverterTypeCueDto.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeFadeCurvePointDto: FfiConverterRustBuffer<FadeCurvePointDto[]> {
+    public static FfiConverterSequenceTypeFadeCurvePointDto INSTANCE = new FfiConverterSequenceTypeFadeCurvePointDto();
+
+    public override FadeCurvePointDto[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new FadeCurvePointDto[length];
+        var readFn = FfiConverterTypeFadeCurvePointDto.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(FadeCurvePointDto[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeFadeCurvePointDto.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(FadeCurvePointDto[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeFadeCurvePointDto.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }
@@ -6989,3 +7303,4 @@ class FfiConverterDictionaryStringSequenceString: FfiConverterRustBuffer<Diction
 #pragma warning restore 8625
 internal static class FineqFfiMethods {
 }
+

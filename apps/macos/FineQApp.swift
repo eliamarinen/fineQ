@@ -547,7 +547,6 @@ private struct CueListView: View {
     @AppStorage("fineq.cueListTextSize") private var cueTextSize = "medium"
     @AppStorage("fineq.timingShowsRemaining") private var showsRemaining = false
     @State private var engineFaultReported = false
-    @State private var lastReportedOutputError: String?
     private var selectedCue: CueDto? {
         snapshot.cues.first { $0.id == workspace.selectedCueID }
     }
@@ -610,19 +609,6 @@ private struct CueListView: View {
                 engineFaultReported = false
             }
         }
-        .onChange(of: workspace.outputError) { error in
-            guard let error else {
-                lastReportedOutputError = nil
-                return
-            }
-            guard error != lastReportedOutputError else { return }
-            lastReportedOutputError = error
-            // The message itself is never handed to the reporter or the log: only the
-            // stable code chosen here is allowed through.
-            if let code = ErrorCenter.classifyOutputError(error) {
-                ErrorCenter.shared.reportFailure(code: code)
-            }
-        }
         .onChange(of: workspace.lastFailure) { failure in
             guard let failure else { return }
             ErrorCenter.shared.reportFailure(code: failure.code, cueKind: failure.cueKind)
@@ -666,12 +652,15 @@ private struct CueListView: View {
             core.hardStop()
         }
         .task(id: !snapshot.running.isEmpty) {
-            // Progress display only: poll the cheap live state at 10 Hz. Rebuilding the whole
-            // snapshot here (and republishing it) made SwiftUI re-diff the entire table on every
-            // tick, which burned a CPU core for the whole show.
-            while !snapshot.running.isEmpty && !Task.isCancelled {
+            // Poll the cheap live state at 10 Hz for playback progress, and at 2 Hz while idle
+            // so autosave dirty changes still reach the window chrome. Rebuilding the whole
+            // snapshot on every tick used to re-diff the entire table and burn a CPU core.
+            while !Task.isCancelled {
+                let interval: Duration = snapshot.running.isEmpty
+                    ? .milliseconds(500)
+                    : .milliseconds(100)
                 do {
-                    try await Task.sleep(for: .milliseconds(100))
+                    try await Task.sleep(for: interval)
                 } catch {
                     return
                 }

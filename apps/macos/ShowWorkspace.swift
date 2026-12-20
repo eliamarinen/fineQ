@@ -153,15 +153,12 @@ final class ShowWorkspace: ObservableObject {
     /// Finder/Dock open events can arrive through both SwiftUI's `onOpenURL` and the app
     /// delegate; identical URLs within a short window are handled only once.
     private var recentExternalOpens: [String: TimeInterval] = [:]
-    private var savedSnapshot: Snapshot
 
     init() {
         let output = ShowOutput()
         self.output = output
         core = Core.live(sink: output)
-        let initial = core.snapshot()
-        snapshot = initial
-        savedSnapshot = initial
+        snapshot = core.snapshot()
         recentShowURLs = Self.loadRecentShowURLs()
         output.workspace = self
         input.workspace = self
@@ -169,33 +166,7 @@ final class ShowWorkspace: ObservableObject {
     }
 
     var hasUnsavedChanges: Bool {
-        guard snapshot.title == savedSnapshot.title,
-              snapshot.cues.count == savedSnapshot.cues.count else { return true }
-        for (current, saved) in zip(snapshot.cues, savedSnapshot.cues) {
-            if !Self.editableFieldsMatch(current, saved) { return true }
-        }
-        return false
-    }
-
-    /// Derived values (`summary`, `isGroup`, `broken`) and an audio cue's duration follow
-    /// the media and the tree instead of the user's edits, so they must not mark the show
-    /// dirty. Everything else is compared through `CueDto` equality.
-    private static func editableFieldsMatch(_ lhs: CueDto, _ rhs: CueDto) -> Bool {
-        var left = lhs
-        var right = rhs
-        left.summary = ""
-        right.summary = ""
-        left.isGroup = false
-        right.isGroup = false
-        left.broken = false
-        right.broken = false
-        left.loaded = false
-        right.loaded = false
-        left.scheduledDurationSecs = 0
-        right.scheduledDurationSecs = 0
-        if left.kind == .audio { left.durationSecs = 0 }
-        if right.kind == .audio { right.durationSecs = 0 }
-        return left == right
+        snapshot.isDirty
     }
 
     var displayTitle: String {
@@ -613,7 +584,12 @@ final class ShowWorkspace: ObservableObject {
                             let length = try await asset.load(.duration).seconds
                             if length.isFinite, mediaPaths.contains(path) { lengths[path] = length }
                         } catch {
-                            if mediaPaths.contains(path) { outputError = "Can’t read \(URL(fileURLWithPath: path).lastPathComponent)" }
+                            if mediaPaths.contains(path) {
+                                setOutputError(
+                                    "Can’t read \(URL(fileURLWithPath: path).lastPathComponent)",
+                                    code: ErrorCode.invalidOperation
+                                )
+                            }
                         }
                     }
                 }
@@ -638,7 +614,8 @@ final class ShowWorkspace: ObservableObject {
         runningModel.replace(with: live.running)
         if !Self.sameRunningStructure(live.running, snapshot.running)
             || live.goBlocked != snapshot.goBlocked
-            || live.panicking != snapshot.panicking {
+            || live.panicking != snapshot.panicking
+            || live.isDirty != snapshot.isDirty {
             refresh()
         }
     }
@@ -925,9 +902,12 @@ final class ShowWorkspace: ObservableObject {
             // Drops and Finder opens report through the banner; File > Open keeps its alert
             // so the error is impossible to miss when the operator asked for a specific file.
             if reportInline {
-                outputError = "Couldn’t open “\(url.lastPathComponent)”: \(error.localizedDescription)"
+                setOutputError(
+                    "Couldn’t open “\(url.lastPathComponent)”: \(error.localizedDescription)",
+                    code: ErrorCode.showLoadFailed
+                )
             } else {
-                present(error, title: "Couldn’t open the show")
+                present(error, code: ErrorCode.showLoadFailed)
             }
             return false
         }
@@ -1071,7 +1051,10 @@ final class ShowWorkspace: ObservableObject {
             paths: paths,
             afterId: afterID
         ) else {
-            outputError = "Couldn’t add audio cues for the dropped files."
+            setOutputError(
+                "Couldn’t add audio cues for the dropped files.",
+                code: ErrorCode.invalidOperation
+            )
             return nil
         }
         refresh()
@@ -1118,13 +1101,12 @@ final class ShowWorkspace: ObservableObject {
                 try core.saveCurrent()
             }
             refresh()
-            savedSnapshot = snapshot
             if let path = snapshot.filePath {
                 rememberRecentShow(URL(fileURLWithPath: path))
             }
             return true
         } catch {
-            present(error, title: "Couldn’t save the show")
+            present(error, code: ErrorCode.showSaveFailed)
             return false
         }
     }
@@ -1162,7 +1144,6 @@ final class ShowWorkspace: ObservableObject {
         selectedCueID = nil
         presentedSheet = nil
         refresh()
-        savedSnapshot = snapshot
         showsWelcome = false
         // Inputs are session scoped; re-establish them for the newly opened show.
         applyInputSettings()
@@ -1191,12 +1172,19 @@ final class ShowWorkspace: ObservableObject {
         return Array(existing.prefix(maxRecentShows))
     }
 
-    private func present(_: Error, title: String) {
+    private func present(_: Error, code: String) {
         // The raw exception text can carry a path, a show name or a service message, so it
         // never reaches the error window, the clipboard or the local log. Only the stable
         // code is handed to the app-level error window.
-        let code = title.lowercased().contains("save") ? "SHOW_SAVE_FAILED" : "SHOW_LOAD_FAILED"
         reportFailure(code)
+    }
+
+    /// Sets the inline banner and, when a code is supplied, reports one app-level failure.
+    func setOutputError(_ message: String?, code: String? = nil, cueKind: String = "other") {
+        let changed = outputError != message
+        outputError = message
+        guard changed, let code else { return }
+        reportFailure(code, cueKind: cueKind)
     }
 
     /// Raises one app-level failure. The error window deduplicates repeated codes.

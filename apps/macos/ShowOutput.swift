@@ -429,9 +429,9 @@ final class ShowOutput: OutputSink {
         reportedDevices = true
     }
 
-    private func report(_ id: String, _ message: String) {
+    private func report(_ id: String, _ message: String, code: String) {
         let number = workspace?.snapshot.cues.first { $0.id == id }?.number ?? "?"
-        workspace?.outputError = "Cue \(number): \(message)"
+        workspace?.setOutputError("Cue \(number): \(message)", code: code)
     }
 
     private func handle(_ event: OutputEvent) {
@@ -482,7 +482,11 @@ final class ShowOutput: OutputSink {
                         if case .device = error { throw error }
                         // Preserve pitch is not usable here: report it and keep playing rather
                         // than silently ignoring the setting.
-                        report(id, "Preserve Pitch is unavailable (\(error.localizedDescription)); playing with rate-based pitch.")
+                        report(
+                            id,
+                            "Preserve Pitch is unavailable (\(error.localizedDescription)); playing with rate-based pitch.",
+                            code: ErrorCode.audioOutputFailed
+                        )
                     }
                 }
 
@@ -528,7 +532,13 @@ final class ShowOutput: OutputSink {
                 meterFiles[id] = try? FileMeter(url: url)
                 startClock()
             } catch {
-                report(id, error.localizedDescription)
+                let code: String
+                if let outputError = error as? OutputError, case .device = outputError {
+                    code = ErrorCode.audioDeviceLost
+                } else {
+                    code = ErrorCode.audioOutputFailed
+                }
+                report(id, error.localizedDescription, code: code)
                 if !loadOnly { workspace?.core.audioFinished(id: id, token: token) }
             }
         case let .fade(id, target, db, duration, curve, relative, stop, fromDb, spec):
@@ -556,7 +566,10 @@ final class ShowOutput: OutputSink {
             if let voice = voices[id] {
                 voices[id]?.paused = paused
                 if paused { voice.player.pause() }
-                else if !voice.player.resume() { finish(id); report(id, "Couldn’t resume audio") }
+                else if !voice.player.resume() {
+                    finish(id)
+                    report(id, "Couldn’t resume audio", code: ErrorCode.audioOutputFailed)
+                }
             }
             // Pause/resume every fade acting on this cue (keyed by target), plus any fade cue
             // that happens to share the id.
@@ -583,23 +596,38 @@ final class ShowOutput: OutputSink {
             let localPort = UInt16(workspace?.snapshot.oscListenPort ?? 53001)
             guard !(workspace?.oscEnabled == true && port == localPort && ["localhost", "127.0.0.1", "::1"].contains(host.lowercased())),
                   !host.isEmpty, port != 0, let destination = NWEndpoint.Port(rawValue: port),
-                  packet.first == 47 else { report(id, "Check the OSC address, host and port"); return }
+                  packet.first == 47 else {
+                report(id, "Check the OSC address, host and port", code: ErrorCode.audioOutputFailed)
+                return
+            }
             let connection = NWConnection(host: NWEndpoint.Host(host), port: destination, using: .udp)
             connection.start(queue: .main)
             connection.send(content: packet, completion: .contentProcessed { [weak self] error in
-                if let error { Task { @MainActor in self?.report(id, error.localizedDescription) } }
+                if let error {
+                    Task { @MainActor in
+                        self?.report(
+                            id,
+                            error.localizedDescription,
+                            code: ErrorCode.audioOutputFailed
+                        )
+                    }
+                }
                 connection.cancel()
             })
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { connection.cancel() }
         case let .midi(id, destination, packet):
             guard let destination, destination != "fineQ Input", let endpoint = Self.destinations()[destination] else {
-                report(id, "Choose an available MIDI destination in Settings")
+                report(
+                    id,
+                    "Choose an available MIDI destination in Settings",
+                    code: ErrorCode.audioOutputFailed
+                )
                 return
             }
             if client == 0 { MIDIClientCreateWithBlock("fineQ" as CFString, &client, nil) }
             if port == 0 { MIDIOutputPortCreate(client, "fineQ Out" as CFString, &port) }
             guard port != 0, (1...256).contains(packet.count) else {
-                report(id, "Invalid MIDI packet or unavailable port")
+                report(id, "Invalid MIDI packet or unavailable port", code: ErrorCode.audioOutputFailed)
                 return
             }
             var list = MIDIPacketList()
@@ -612,7 +640,7 @@ final class ShowOutput: OutputSink {
                 }
             }
             if status != noErr {
-                report(id, "Couldn’t send MIDI message")
+                report(id, "Couldn’t send MIDI message", code: ErrorCode.audioOutputFailed)
             }
         }
     }
@@ -737,7 +765,10 @@ final class ShowOutput: OutputSink {
             if !voice.paused && reachedEnd {
                 if voice.repeats != 0 {
                     if voice.repeats > 0 { voices[id]?.repeats -= 1 }
-                    if !player.restart(from: voice.start) { finish(id); report(id, "Couldn’t loop audio") }
+                    if !player.restart(from: voice.start) {
+                        finish(id)
+                        report(id, "Couldn’t loop audio", code: ErrorCode.audioOutputFailed)
+                    }
                 } else {
                     finish(id)
                 }

@@ -38,10 +38,10 @@ namespace FineQ.Windows.Platform
         }
 
         /// <summary>
-        /// Cue id is always empty here; the message explains a bind/receive failure. Raised on
-        /// whichever thread hit the failure (UI when binding, listener thread when receiving).
+        /// Cue id is always empty here; the code and message explain a bind/receive failure.
+        /// Raised on whichever thread hit the failure (UI when binding, listener thread when receiving).
         /// </summary>
-        internal event Action<string, string>? Error;
+        internal event Action<string, string, string>? Error;
 
         /// <summary>True while a socket is bound and the receive thread is running.</summary>
         internal bool IsListening
@@ -291,7 +291,7 @@ namespace FineQ.Windows.Platform
         {
             try
             {
-                Error?.Invoke(string.Empty, message);
+                Error?.Invoke(string.Empty, "AUDIO_OUTPUT_FAILED", message);
             }
             catch
             {

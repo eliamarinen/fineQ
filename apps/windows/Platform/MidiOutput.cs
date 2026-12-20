@@ -22,11 +22,12 @@ namespace FineQ.Windows.Platform
         internal MidiOutput()
         {
             _worker = new SerialWorker("FineQ MIDI output");
-            _worker.UnhandledException += exception => Report(string.Empty, "MIDI output error: " + exception.Message);
+            _worker.UnhandledException += exception =>
+                Report(string.Empty, "AUDIO_OUTPUT_FAILED", "MIDI output error: " + exception.Message);
         }
 
-        /// <summary>Cue id (empty for worker-level failures) plus a human-readable message.</summary>
-        internal event Action<string, string>? Error;
+        /// <summary>Cue id (empty for worker-level failures), stable error code and message.</summary>
+        internal event Action<string, string, string>? Error;
 
         internal IReadOnlyList<MidiDestinationInfo> Destinations => DeviceRegistry.MidiDestinations();
 
@@ -55,27 +56,36 @@ namespace FineQ.Windows.Platform
         {
             if (string.IsNullOrWhiteSpace(e.Destination))
             {
-                Report(e.Id, "Choose an available MIDI destination in Settings");
+                Report(
+                    e.Id,
+                    "AUDIO_OUTPUT_FAILED",
+                    "Choose an available MIDI destination in Settings");
                 return;
             }
 
             // Never route a cue back into fineQ's own input listener.
             if (string.Equals(e.Destination.Trim(), "fineQ Input", StringComparison.OrdinalIgnoreCase))
             {
-                Report(e.Id, "Choose an available MIDI destination in Settings");
+                Report(
+                    e.Id,
+                    "AUDIO_OUTPUT_FAILED",
+                    "Choose an available MIDI destination in Settings");
                 return;
             }
 
             if (!DeviceRegistry.TryResolveMidiDestination(e.Destination, out var destination))
             {
-                Report(e.Id, "MIDI destination is unavailable. Choose one in Settings");
+                Report(
+                    e.Id,
+                    "AUDIO_OUTPUT_FAILED",
+                    "MIDI destination is unavailable. Choose one in Settings");
                 return;
             }
 
             var packet = e.Packet;
             if (packet == null || packet.Length == 0 || packet.Length > 65536)
             {
-                Report(e.Id, "Invalid MIDI message");
+                Report(e.Id, "AUDIO_OUTPUT_FAILED", "Invalid MIDI message");
                 return;
             }
 
@@ -88,7 +98,10 @@ namespace FineQ.Windows.Platform
             {
                 // A device that disappeared mid-show must not keep a stale handle.
                 Close(destination.DeviceIndex);
-                Report(e.Id, "Couldn't send MIDI message: " + exception.Message);
+                Report(
+                    e.Id,
+                    "AUDIO_OUTPUT_FAILED",
+                    "Couldn't send MIDI message: " + exception.Message);
             }
         }
 
@@ -157,11 +170,11 @@ namespace FineQ.Windows.Platform
             _open.Clear();
         }
 
-        private void Report(string id, string message)
+        private void Report(string id, string code, string message)
         {
             try
             {
-                Error?.Invoke(id, message);
+                Error?.Invoke(id, code, message);
             }
             catch
             {

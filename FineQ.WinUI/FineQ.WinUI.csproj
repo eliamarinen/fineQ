@@ -28,6 +28,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Direct smoke tests under tests/ reference this assembly; keep test sources out of
+         the app glob and expose internals to the test assembly instead of using reflection. -->
+    <Compile Remove="tests/**/*.cs" />
+    <InternalsVisibleTo Include="FineQ.WinUI.SmokeTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Spike: compile the existing generated bindings against the native DLL from the
          current WPF install until the Rust build output is wired into this project. -->
     <Compile Include="..\apps\windows\bindings\fineq_ffi.cs" Link="bindings\fineq_ffi.cs" />
@@ -81,7 +88,6 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
     <PackageReference Include="BugSplat" Version="9.6.0" />
-    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.Segmented" Version="8.3.261208" />
     <PackageReference Include="FluentIcons.WinUI" Version="2.2.345" />
     <PackageReference Include="NAudio" Version="2.2.1" />
@@ -103,8 +109,8 @@
   <PropertyGroup>
     <PublishReadyToRun Condition="'$(Configuration)' == 'Debug'">False</PublishReadyToRun>
     <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
-    <!-- Disabled until CrashReporter, KeyboardBindings, RecentShows, WorkspaceSettings,
-         and SettingsView are free of IL2026/IL2075 reflection and JSON trim warnings. -->
+    <!-- Disabled until CrashReporter, KeyboardBindings, RecentShows, and WorkspaceSettings
+         are free of IL2026/IL2075 reflection and JSON trim warnings. -->
     <PublishTrimmed>False</PublishTrimmed>
   </PropertyGroup>
 </Project>

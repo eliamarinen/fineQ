@@ -15,7 +15,11 @@ The WPF frontend under [`apps/windows/`](https://github.com/eliamarinen/fineQ/tr
 is kept as a **frozen reference** during the migration. It is not built or released any
 more, but it still owns the generated bindings, the UI-agnostic platform layer
 (`apps/windows/Platform/`) and the shared services (`apps/windows/Services/`) that the
-WinUI project compiles directly.
+WinUI project compiles directly. Only `bindings/fineq_ffi.cs`, `Platform/*.cs` and
+`Services/{AppLog,CrashReporter,RecentShows,FineQCoreService}.cs` are linked from that
+tree; WinUI-owned services, view models, views, controls and resources live under
+`FineQ.WinUI/`. Do not remove the WPF reference until WinUI parity is built and verified
+on Windows.
 
 ## Status
 
@@ -174,7 +178,7 @@ the C# file.
 
 `FineQ.WinUI.csproj` references `Microsoft.WindowsAppSDK 2.7.2` (WinUI 3 and the app-local
 runtime), `Microsoft.Windows.SDK.BuildTools` and
-`Microsoft.Windows.SDK.BuildTools.WinApp` (WinApp CLI support), `CommunityToolkit.Mvvm
-8.4.2`, `NAudio 2.2.1` for WASAPI playback, device enumeration and MIDI output,
+`Microsoft.Windows.SDK.BuildTools.WinApp` (WinApp CLI support), `NAudio 2.2.1` for WASAPI
+playback, device enumeration and MIDI output,
 `WinUI.TableView 1.5.2` for the cue list control and `Velopack 1.2.161` for installer
 packaging and in-app updates.

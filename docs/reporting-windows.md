@@ -180,9 +180,11 @@ consent is on, schedules an upload.
 
 - the three unhandled-exception events;
 - startup failure;
-- `WindowsOutputSink.OutputError`, with the message inspected only to choose a stable error
-  code (`AUDIO_DEVICE_LOST`, `ENGINE_FAULTED` or `UNEXPECTED`) and the cue ID used to look up
+- `WindowsOutputSink.OutputFailure`, whose explicit error code (`AUDIO_DEVICE_LOST`,
+  `ENGINE_FAULTED` or `AUDIO_OUTPUT_FAILED`) is forwarded with the cue ID used to look up
   the cue kind on the UI dispatcher;
+- `WorkspaceViewModel.FailureReported`, whose explicit code is logged and presented for
+  reportable workspace failures;
 - `WorkspaceViewModel.PropertyChanged` for the `Snapshot` property, reporting
   `ENGINE_FAULTED` once when `Snapshot.EngineFaulted` transitions to true;
 - a starting `Snapshot.EngineFaulted` state, so a restored faulted show is reported once.

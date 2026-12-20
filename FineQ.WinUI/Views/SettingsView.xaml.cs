@@ -2,13 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Reflection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
 using FineQ.Windows.Platform;
-using FineQ.Windows.Services;
 using FineQ.Windows.ViewModels;
 
 namespace FineQ.Windows.Views;
@@ -54,8 +52,8 @@ public sealed partial class SettingsView : UserControl
 
     private void LoadEverything()
     {
-        EnsureKeyboardStore();
-        EnableMidiControlsIfAvailable();
+        KeyboardSettings.KeyBindings = _viewModel?.Keyboard;
+        EnableMidiControls();
         RefreshAuditionDevices();
         LoadFromSnapshot(force: true);
         ReportConsent.Refresh();
@@ -97,71 +95,11 @@ public sealed partial class SettingsView : UserControl
         }
     }
 
-    /// <summary>
-    /// Uses the workspace's bindings store when it exposes one. The contract does not
-    /// require that hook yet, so a standalone store is still correct: it persists to and
-    /// loads from the same per-user file.
-    /// </summary>
-    private void EnsureKeyboardStore()
+    private void EnableMidiControls()
     {
-        KeyboardBindings? found = FindBindingsStore(DataContext);
-        if (found != null)
-        {
-            KeyboardSettings.KeyBindings = found;
-            return;
-        }
-
-        if (KeyboardSettings.KeyBindings != null)
-        {
-            return;
-        }
-
-        KeyboardSettings.KeyBindings = new KeyboardBindings();
-    }
-
-    private static KeyboardBindings? FindBindingsStore(object? dataContext)
-    {
-        if (dataContext is KeyboardBindings direct)
-        {
-            return direct;
-        }
-
-        if (dataContext == null)
-        {
-            return null;
-        }
-
-        foreach (PropertyInfo property in dataContext.GetType()
-                     .GetProperties(BindingFlags.Public | BindingFlags.Instance))
-        {
-            if (property.PropertyType != typeof(KeyboardBindings)
-                || property.GetIndexParameters().Length != 0)
-            {
-                continue;
-            }
-
-            try
-            {
-                if (property.GetValue(dataContext) is KeyboardBindings store)
-                {
-                    return store;
-                }
-            }
-            catch (Exception)
-            {
-                // A throwing getter is not a usable settings source.
-            }
-        }
-
-        return null;
-    }
-
-    private void EnableMidiControlsIfAvailable()
-    {
-        bool hasSetter = HasWorkspaceBoolMethod(
-            "SetMidiInputEnabled", "SetMidiEnabled", "SetMIDIInputEnabled", "SetMIDIEnabled");
-        MidiEnabledCheck.IsEnabled = hasSetter;
-        MidiNote.Text = hasSetter
+        bool attached = _viewModel != null;
+        MidiEnabledCheck.IsEnabled = attached;
+        MidiNote.Text = attached
             ? "MIDI input switches are session-only; cue trigger assignments are saved with the show."
             : "MIDI input is managed by the platform input service.";
     }
@@ -220,8 +158,7 @@ public sealed partial class SettingsView : UserControl
 
             if (MidiEnabledCheck.IsEnabled)
             {
-                MidiEnabledCheck.IsChecked = ReadWorkspaceBool(
-                    "MidiInputEnabled", "MidiEnabled", "MIDIInputEnabled", "MIDIEnabled");
+                MidiEnabledCheck.IsChecked = _viewModel.MidiInputEnabled;
             }
         }
         finally
@@ -354,9 +291,7 @@ public sealed partial class SettingsView : UserControl
         }
 
         bool enabled = MidiEnabledCheck.IsChecked == true;
-        ApplySetting(() => InvokeWorkspaceBool(
-            enabled,
-            "SetMidiInputEnabled", "SetMidiEnabled", "SetMIDIInputEnabled", "SetMIDIEnabled"));
+        ApplySetting(() => _viewModel.SetMidiInputEnabled(enabled));
     }
 
     private void OnAutoNumberClick(object sender, RoutedEventArgs e)
@@ -463,8 +398,7 @@ public sealed partial class SettingsView : UserControl
     }
 
     /// <summary>
-    /// Runs a workspace setting change, refreshes the snapshot and restores the fields when
-    /// the engine rejects the value.
+    /// Applies a workspace setting and restores the fields from the resulting snapshot.
     /// </summary>
     private void ApplySetting(Action apply)
     {
@@ -476,13 +410,7 @@ public sealed partial class SettingsView : UserControl
         try
         {
             apply();
-            _viewModel.Refresh();
             ClearError();
-            LoadFromSnapshot(force: true);
-        }
-        catch (TargetInvocationException exception)
-        {
-            ShowError(exception.InnerException?.Message ?? exception.Message);
             LoadFromSnapshot(force: true);
         }
         catch (Exception exception)
@@ -490,74 +418,6 @@ public sealed partial class SettingsView : UserControl
             ShowError(exception.Message);
             LoadFromSnapshot(force: true);
         }
-    }
-
-    private void InvokeWorkspaceBool(bool value, params string[] methodNames)
-    {
-        if (_viewModel == null)
-        {
-            return;
-        }
-
-        foreach (string name in methodNames)
-        {
-            MethodInfo? method = _viewModel.GetType().GetMethod(
-                name,
-                BindingFlags.Public | BindingFlags.Instance,
-                binder: null,
-                types: new[] { typeof(bool) },
-                modifiers: null);
-            if (method == null)
-            {
-                continue;
-            }
-
-            method.Invoke(_viewModel, new object[] { value });
-            return;
-        }
-    }
-
-    private bool HasWorkspaceBoolMethod(params string[] methodNames)
-    {
-        if (_viewModel == null)
-        {
-            return false;
-        }
-
-        return methodNames.Any(name => _viewModel.GetType()
-            .GetMethods(BindingFlags.Public | BindingFlags.Instance)
-            .Any(method => method.Name == name
-                           && method.GetParameters() is { Length: 1 } parameters
-                           && parameters[0].ParameterType == typeof(bool)));
-    }
-
-    private bool ReadWorkspaceBool(params string[] propertyNames)
-    {
-        if (_viewModel == null)
-        {
-            return false;
-        }
-
-        foreach (string name in propertyNames)
-        {
-            PropertyInfo? property = _viewModel.GetType()
-                .GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
-            if (property?.PropertyType != typeof(bool))
-            {
-                continue;
-            }
-
-            try
-            {
-                return property.GetValue(_viewModel) is true;
-            }
-            catch (Exception)
-            {
-                return false;
-            }
-        }
-
-        return false;
     }
 
     private static bool TryParseDouble(string text, out double value)

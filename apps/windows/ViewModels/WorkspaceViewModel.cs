@@ -144,7 +144,11 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         _snapshot = initial;
         _savedSnapshot = initial;
         _live = service.ReadLiveState()
-                ?? new LiveState(Array.Empty<RunningDto>(), initial.GoBlocked, initial.Panicking);
+                ?? new LiveState(
+                    Array.Empty<RunningDto>(),
+                    initial.GoBlocked,
+                    initial.Panicking,
+                    initial.IsDirty);
 
         ApplySnapshot(initial);
         _savedSnapshot = _snapshot;
@@ -313,6 +317,20 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     {
         get => _outputError;
         set => SetProperty(ref _outputError, value);
+    }
+
+    /// <summary>Raised with a stable code when a reportable workspace failure changes the banner.</summary>
+    public event Action<string, string>? FailureReported;
+
+    /// <summary>Sets the inline banner and reports the failure only when the text changes.</summary>
+    public void ReportFailure(string message, string code, string cueKind = "other")
+    {
+        var changed = !string.Equals(_outputError, message, StringComparison.Ordinal);
+        OutputError = message;
+        if (changed)
+        {
+            FailureReported?.Invoke(code, cueKind);
+        }
     }
 
     public string Title
@@ -606,7 +624,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         {
             if (OutputError is null)
             {
-                OutputError = "Couldn’t refresh the show: " + (_service.LastError ?? "unknown error");
+                ReportFailure(
+                    "Couldn’t refresh the show: " + (_service.LastError ?? "unknown error"),
+                    "SHOW_LOAD_FAILED");
             }
 
             return;
@@ -642,7 +662,11 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
 
         Title = DisplayTitle(snapshot);
         AuditionDevice = snapshot.AuditionDevice;
-        _live = new LiveState(snapshot.Running, snapshot.GoBlocked, snapshot.Panicking);
+        _live = new LiveState(
+            snapshot.Running,
+            snapshot.GoBlocked,
+            snapshot.Panicking,
+            snapshot.IsDirty);
         IsPanicking = snapshot.Panicking;
         RunningCount = snapshot.Running.Length;
 
@@ -1153,8 +1177,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
 
         if (!_service.Open(path))
         {
-            OutputError =
-                $"Couldn’t open “{Path.GetFileName(path)}”: {_service.LastError ?? "unknown error"}";
+            ReportFailure(
+                $"Couldn’t open “{Path.GetFileName(path)}”: {_service.LastError ?? "unknown error"}",
+                "SHOW_LOAD_FAILED");
             return false;
         }
 
@@ -1172,7 +1197,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
 
         if (!_service.NewShow())
         {
-            OutputError = "Couldn’t create a new show: " + (_service.LastError ?? "unknown error");
+            ReportFailure(
+                "Couldn’t create a new show: " + (_service.LastError ?? "unknown error"),
+                "SHOW_LOAD_FAILED");
             return false;
         }
 
@@ -1245,13 +1272,17 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
 
             if (!_service.Save(path))
             {
-                OutputError = $"Couldn’t save “{Title}”: {_service.LastError ?? "unknown error"}";
+                ReportFailure(
+                    $"Couldn’t save “{Title}”: {_service.LastError ?? "unknown error"}",
+                    "SHOW_SAVE_FAILED");
                 return;
             }
         }
         else if (!_service.SaveCurrent())
         {
-            OutputError = $"Couldn’t save “{Title}”: {_service.LastError ?? "unknown error"}";
+            ReportFailure(
+                $"Couldn’t save “{Title}”: {_service.LastError ?? "unknown error"}",
+                "SHOW_SAVE_FAILED");
             return;
         }
 
@@ -1359,8 +1390,10 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
             var first = _service.ImportAudioFiles(dropped.Audio, parentId, afterId);
             if (first is null)
             {
-                OutputError = "Couldn’t add audio cues for the dropped files. "
-                              + (_service.LastError ?? string.Empty);
+                ReportFailure(
+                    "Couldn’t add audio cues for the dropped files. "
+                    + (_service.LastError ?? string.Empty),
+                    "INVALID_OPERATION");
             }
             else
             {
@@ -1420,7 +1453,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         var first = _service.ImportAudioFiles(audio, parentId, afterId);
         if (first is null)
         {
-            OutputError = "Couldn’t add audio cues: " + (_service.LastError ?? "unknown error");
+            ReportFailure(
+                "Couldn’t add audio cues: " + (_service.LastError ?? "unknown error"),
+                "INVALID_OPERATION");
             return null;
         }
 
@@ -1689,7 +1724,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         {
             if (!_service.TryRun(core => core.MoveCue(cueId, delta)))
             {
-                OutputError = "Couldn’t move the cue: " + (_service.LastError ?? "unknown error");
+                ReportFailure(
+                    "Couldn’t move the cue: " + (_service.LastError ?? "unknown error"),
+                    "INVALID_OPERATION");
                 break;
             }
         }
@@ -1707,7 +1744,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         var afterId = _selectedCue?.Cue.Id;
         if (!_service.TryRun(core => core.AddCue(kind, afterId), out var newId))
         {
-            OutputError = "Couldn’t add the cue: " + (_service.LastError ?? "unknown error");
+            ReportFailure(
+                "Couldn’t add the cue: " + (_service.LastError ?? "unknown error"),
+                "INVALID_OPERATION");
             return;
         }
 
@@ -1725,7 +1764,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         var afterId = _selectedCue?.Cue.Id;
         if (!_service.TryRun(core => core.AddControlCue(action, afterId), out var newId))
         {
-            OutputError = "Couldn’t add the control cue: " + (_service.LastError ?? "unknown error");
+            ReportFailure(
+                "Couldn’t add the control cue: " + (_service.LastError ?? "unknown error"),
+                "INVALID_OPERATION");
             return;
         }
 
@@ -1763,7 +1804,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         if (!_service.TryRun(core => core.AddChild(parentId, kind), out var newId)
             || string.IsNullOrEmpty(newId))
         {
-            OutputError = "Couldn’t add the child cue: " + (_service.LastError ?? "unknown error");
+            ReportFailure(
+                "Couldn’t add the child cue: " + (_service.LastError ?? "unknown error"),
+                "INVALID_OPERATION");
             return;
         }
 
@@ -1781,7 +1824,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
 
         if (!_service.TryUpdateCue(dto, out var accepted))
         {
-            OutputError = "Couldn’t update the cue: " + (_service.LastError ?? "unknown error");
+            ReportFailure(
+                "Couldn’t update the cue: " + (_service.LastError ?? "unknown error"),
+                "INVALID_OPERATION");
             return false;
         }
 
@@ -2059,7 +2104,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         {
             if (!_service.TryRun(core => core.MoveCue(sourceId, step)))
             {
-                OutputError = "Couldn’t reorder the cue: " + (_service.LastError ?? "unknown error");
+                ReportFailure(
+                    "Couldn’t reorder the cue: " + (_service.LastError ?? "unknown error"),
+                    "INVALID_OPERATION");
                 break;
             }
 
@@ -2139,7 +2186,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
                 changed = core.MoveCues(moved, destination, before);
             }))
         {
-            OutputError = "Couldn’t move the selected cues: " + (_service.LastError ?? "unknown error");
+            ReportFailure(
+                "Couldn’t move the selected cues: " + (_service.LastError ?? "unknown error"),
+                "INVALID_OPERATION");
             return false;
         }
 

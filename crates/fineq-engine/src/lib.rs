@@ -8,6 +8,7 @@ use fineq_model::{
     ContinueMode, ControlAction, Cue, CueId, CuePayload, FadeCurve, FadeCurveSpec, GroupMode,
     SecondTriggerAction, Show,
 };
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 
 const MAX_HISTORY: usize = 200;
@@ -96,8 +97,22 @@ impl RunningCue {
     }
 }
 
+#[derive(Clone, Copy)]
+struct DirtyCache {
+    revision: u64,
+    baseline_epoch: u64,
+    dirty: bool,
+}
+
 pub struct Engine {
     pub show: Show,
+    /// Last persisted/opened/new show used for dirty checks. Runtime state (bundle path,
+    /// playhead, overrides, running cues) is not part of this baseline.
+    saved_show: Show,
+    baseline_epoch: u64,
+    /// Cached `show != saved_show`, invalidated by model revisions and baseline updates so
+    /// 10 Hz live-state polling stays cheap.
+    dirty_cache: Cell<DirtyCache>,
     pub playhead: Option<CueId>,
     running: Vec<RunningCue>,
     audio: Box<dyn AudioBackend>,
@@ -137,8 +152,16 @@ impl Engine {
     }
 
     pub fn with_backends(show: Show, audio: Box<dyn AudioBackend>, io: Box<dyn IoTransport>) -> Self {
+        let saved_show = show.clone();
         let mut engine = Self {
             show,
+            saved_show,
+            baseline_epoch: 0,
+            dirty_cache: Cell::new(DirtyCache {
+                revision: 0,
+                baseline_epoch: 0,
+                dirty: false,
+            }),
             playhead: None,
             running: Vec::new(),
             audio,
@@ -185,6 +208,50 @@ impl Engine {
         self.revision
     }
 
+    /// True when show data differs from the last saved, opened or new baseline.
+    pub fn is_dirty(&self) -> bool {
+        let cached = self.dirty_cache.get();
+        if cached.revision == self.revision && cached.baseline_epoch == self.baseline_epoch {
+            return cached.dirty;
+        }
+        let dirty = self.show != self.saved_show;
+        self.dirty_cache.set(DirtyCache {
+            revision: self.revision,
+            baseline_epoch: self.baseline_epoch,
+            dirty,
+        });
+        dirty
+    }
+
+    /// Records the live show as persisted (open or new).
+    pub fn mark_saved(&mut self) {
+        self.saved_show = self.show.clone();
+        self.baseline_epoch = self.baseline_epoch.wrapping_add(1);
+        self.dirty_cache.set(DirtyCache {
+            revision: self.revision,
+            baseline_epoch: self.baseline_epoch,
+            dirty: false,
+        });
+    }
+
+    /// Records an explicit persisted document as the baseline when an edit raced a save.
+    pub fn mark_saved_as(&mut self, show: Show) {
+        self.saved_show = show;
+        self.baseline_epoch = self.baseline_epoch.wrapping_add(1);
+    }
+
+    /// Adopts the normalized persisted document after a save at the current revision.
+    pub fn adopt_saved(&mut self, show: Show) {
+        self.saved_show = show.clone();
+        self.show = show;
+        self.baseline_epoch = self.baseline_epoch.wrapping_add(1);
+        self.dirty_cache.set(DirtyCache {
+            revision: self.revision,
+            baseline_epoch: self.baseline_epoch,
+            dirty: false,
+        });
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
@@ -228,6 +295,7 @@ impl Engine {
         self.last_go = None;
         self.go_armed = true;
         self.show = show;
+        self.mark_saved();
         self.undo.clear();
         self.redo.clear();
         self.revision = self.revision.wrapping_add(1);

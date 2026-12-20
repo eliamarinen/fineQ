@@ -1,4 +1,9 @@
-# Smoke tests for the Windows port
+# Smoke tests for the frozen WPF reference
+
+> This suite targets the WPF reference under `apps/windows/` only. The WinUI port has its
+> own direct compile-time suite in
+> [`FineQ.WinUI/tests`](../../../FineQ.WinUI/tests/README.md). Keep this probe until WinUI
+> parity is verified on Windows; do not treat it as the retirement check for WPF.
 
 `SmokeTests.cs` is a console test harness that compiles on Windows only. It requires
 no QLab, no audio device and no MIDI hardware: it constructs the live core with a

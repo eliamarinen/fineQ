@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Direct compile-time smoke test for the WinUI port. Build/run on Windows only.
+
+    Unlike the frozen WPF reference probe (apps/windows/tests), this project references
+    FineQ.WinUI.csproj and calls its internal services, view models and generated DTOs
+    directly through InternalsVisibleTo. It does not link the generated bindings into a
+    second assembly and does not use reflection.
+
+    SmokeTests.cs is guarded by FINEQ_WINUI_SMOKE_TEST so a forgotten project item cannot
+    create a second entry point in the app assembly. Only this project defines the symbol.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <Platforms>x64</Platforms>
+    <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-$([System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString().ToLowerInvariant())</RuntimeIdentifier>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>FineQ.WinUI.SmokeTests</AssemblyName>
+    <RootNamespace>FineQ.Windows.Smoke</RootNamespace>
+    <StartupObject>FineQ.Windows.Smoke.Program</StartupObject>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>$(DefineConstants);FINEQ_WINUI_SMOKE_TEST</DefineConstants>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="SmokeTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../FineQ.WinUI.csproj" />
+  </ItemGroup>
+
+</Project>

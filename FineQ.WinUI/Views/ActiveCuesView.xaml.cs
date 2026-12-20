@@ -15,19 +15,13 @@ namespace FineQ.Windows.Views;
 /// Audition/Paused tags, a progress bar and per-row pause/resume and stop controls.
 ///
 /// Rows are refreshed from <see cref="WorkspaceViewModel.Live"/> when the workspace
-/// notifies (Snapshot, Live, RunningCount) and on a lightweight 10 Hz timer, because the
-/// workspace polls playback progress without raising PropertyChanged for each tick.
-/// Existing row objects are updated in place so the list keeps focus and scroll position.
+/// notifies (Snapshot, Live, RunningCount) and on the shared 10 Hz
+/// <see cref="WorkspaceViewModel.PlaybackTick"/> while attached. Existing row objects are
+/// updated in place so the list keeps focus and scroll position.
 /// </summary>
 public sealed partial class ActiveCuesView : UserControl, INotifyPropertyChanged
 {
-    private const int ProgressTickMilliseconds = 100;
-
-    private readonly DispatcherTimer _progressTimer;
-    private readonly Dictionary<string, CueDto> _cuesById = new(StringComparer.Ordinal);
-
     private WorkspaceViewModel? _viewModel;
-    private Snapshot? _indexedSnapshot;
     private bool _loaded;
 
     private string _countLabel = "0 running";
@@ -37,12 +31,6 @@ public sealed partial class ActiveCuesView : UserControl, INotifyPropertyChanged
     public ActiveCuesView()
     {
         InitializeComponent();
-
-        _progressTimer = new DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(ProgressTickMilliseconds),
-        };
-        _progressTimer.Tick += (_, _) => RefreshRows();
 
         DataContextChanged += (_, _) =>
         {
@@ -56,12 +44,10 @@ public sealed partial class ActiveCuesView : UserControl, INotifyPropertyChanged
         {
             _loaded = true;
             AttachToWorkspace();
-            _progressTimer.Start();
         };
         Unloaded += (_, _) =>
         {
             _loaded = false;
-            _progressTimer.Stop();
             DetachFromWorkspace();
         };
     }
@@ -111,8 +97,7 @@ public sealed partial class ActiveCuesView : UserControl, INotifyPropertyChanged
 
         _viewModel = viewModel;
         _viewModel.PropertyChanged += OnWorkspacePropertyChanged;
-        _indexedSnapshot = null;
-        _cuesById.Clear();
+        _viewModel.PlaybackTick += OnPlaybackTick;
         RefreshRows();
     }
 
@@ -121,11 +106,10 @@ public sealed partial class ActiveCuesView : UserControl, INotifyPropertyChanged
         if (_viewModel != null)
         {
             _viewModel.PropertyChanged -= OnWorkspacePropertyChanged;
+            _viewModel.PlaybackTick -= OnPlaybackTick;
             _viewModel = null;
         }
 
-        _indexedSnapshot = null;
-        _cuesById.Clear();
         RefreshRows();
     }
 
@@ -139,6 +123,8 @@ public sealed partial class ActiveCuesView : UserControl, INotifyPropertyChanged
         }
     }
 
+    private void OnPlaybackTick(object? sender, EventArgs e) => RefreshRows();
+
     private void RefreshRows()
     {
         WorkspaceViewModel? viewModel = _viewModel;
@@ -151,7 +137,7 @@ public sealed partial class ActiveCuesView : UserControl, INotifyPropertyChanged
             return;
         }
 
-        IReadOnlyDictionary<string, CueDto> cuesById = GetCueIndex(viewModel);
+        IReadOnlyDictionary<string, CueDto> cuesById = viewModel.CueById;
         RunningDto[] running = viewModel.Live?.Running ?? Array.Empty<RunningDto>();
 
         var ordered = new List<ActiveCueRow>(running.Length);
@@ -179,27 +165,6 @@ public sealed partial class ActiveCuesView : UserControl, INotifyPropertyChanged
         CountLabel = count == 1 ? "1 running" : $"{count} running";
         EmptyVisibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
         ListVisibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    private IReadOnlyDictionary<string, CueDto> GetCueIndex(WorkspaceViewModel viewModel)
-    {
-        Snapshot snapshot = viewModel.Snapshot;
-        if (ReferenceEquals(_indexedSnapshot, snapshot))
-        {
-            return _cuesById;
-        }
-
-        _indexedSnapshot = snapshot;
-        _cuesById.Clear();
-        if (snapshot?.Cues != null)
-        {
-            foreach (CueDto cue in snapshot.Cues)
-            {
-                _cuesById[cue.Id] = cue;
-            }
-        }
-
-        return _cuesById;
     }
 
     private ActiveCueRow? FindRow(string cueId)

@@ -451,42 +451,4 @@ final class ErrorCenter: NSObject, NSWindowDelegate {
         shownAt = shownAt.filter { now - $0.value < 5 * 60 }
     }
 
-    // MARK: - Classification
-
-    /// Maps an output or workspace message to a stable code. The message is inspected only
-    /// for a coarse category; it is never displayed or logged.
-    static func classifyOutputError(_ message: String) -> String? {
-        let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
-
-        if text.contains("device") || text.contains("offline") || text.contains("lost") {
-            return ErrorCode.audioDeviceLost
-        }
-        if text.contains("engine") {
-            return ErrorCode.engineFaulted
-        }
-
-        // Output sink messages are "Cue <number>: ...". Validation prompts such as
-        // "Cue numbers must be non-empty and unique." have no colon and stay inline.
-        if text.hasPrefix("Cue "), text.contains(": ") {
-            return ErrorCode.audioOutputFailed
-        }
-
-        let lowered = text.lowercased()
-        if lowered.hasPrefix("couldn’t save") || lowered.hasPrefix("couldn't save") {
-            return ErrorCode.showSaveFailed
-        }
-        if lowered.hasPrefix("couldn’t open “")
-            || lowered.hasPrefix("couldn't open \"")
-            || lowered.hasPrefix("couldn’t open the show")
-            || lowered.hasPrefix("couldn't open the show") {
-            return ErrorCode.showLoadFailed
-        }
-        if lowered.hasPrefix("couldn’t") || lowered.hasPrefix("couldn't")
-            || lowered.hasPrefix("can’t") || lowered.hasPrefix("can't") {
-            return ErrorCode.invalidOperation
-        }
-
-        return nil
-    }
 }

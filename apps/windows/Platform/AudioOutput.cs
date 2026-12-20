@@ -49,13 +49,14 @@ namespace FineQ.Windows.Platform
         internal AudioOutput()
         {
             _worker = new SerialWorker("FineQ audio output", Tick, TickMilliseconds);
-            _worker.UnhandledException += exception => Report(string.Empty, "Audio output error: " + exception.Message);
+            _worker.UnhandledException += exception =>
+                Report(string.Empty, "AUDIO_OUTPUT_FAILED", "Audio output error: " + exception.Message);
             _lastTickTimestamp = Stopwatch.GetTimestamp();
             _lastMeterTimestamp = _lastTickTimestamp;
         }
 
-        /// <summary>Cue id (empty for worker-level failures) plus a human-readable message.</summary>
-        internal event Action<string, string>? Error;
+        /// <summary>Cue id (empty for worker-level failures), stable error code and message.</summary>
+        internal event Action<string, string, string>? Error;
 
         /// <summary>Raised when a voice reaches its natural end or is stopped by a fade.</summary>
         internal event Action<string, ulong>? Finished;
@@ -109,7 +110,7 @@ namespace FineQ.Windows.Platform
 
             if (string.IsNullOrWhiteSpace(e.Path))
             {
-                Fail(e, "Choose an audio file");
+                Fail(e, "AUDIO_OUTPUT_FAILED", "Choose an audio file");
                 return;
             }
 
@@ -136,7 +137,11 @@ namespace FineQ.Windows.Platform
                 catch (Exception exception)
                 {
                     reader?.Dispose();
-                    Fail(e, "Couldn't load audio: " + exception.Message, finish: false);
+                    Fail(
+                        e,
+                        "AUDIO_OUTPUT_FAILED",
+                        "Couldn't load audio: " + exception.Message,
+                        finish: false);
                 }
                 return;
             }
@@ -144,7 +149,10 @@ namespace FineQ.Windows.Platform
             if (!DeviceRegistry.TryResolveAudioDevice(e.Device, out var deviceNumber))
             {
                 reader?.Dispose();
-                Fail(e, "Audio output is offline. Choose a device in Settings.");
+                Fail(
+                    e,
+                    "AUDIO_DEVICE_LOST",
+                    "Audio output is offline. Choose a device in Settings.");
                 return;
             }
 
@@ -161,7 +169,10 @@ namespace FineQ.Windows.Platform
                 var clamped = Math.Clamp(rate, MinRate, MaxRate);
                 if (Math.Abs(clamped - rate) > 0.0001)
                 {
-                    Report(e.Id, $"Playback rate {rate:0.##}\u00d7 is outside {MinRate:0.##}\u2013{MaxRate:0.##}\u00d7; using {clamped:0.##}\u00d7.");
+                    Report(
+                        e.Id,
+                        "AUDIO_OUTPUT_FAILED",
+                        $"Playback rate {rate:0.##}\u00d7 is outside {MinRate:0.##}\u2013{MaxRate:0.##}\u00d7; using {clamped:0.##}\u00d7.");
                 }
                 rate = clamped;
 
@@ -237,7 +248,10 @@ namespace FineQ.Windows.Platform
                     voice.Dispose();
                 }
                 reader?.Dispose();
-                Fail(e, "Couldn't start audio output: " + exception.Message);
+                Fail(
+                    e,
+                    "AUDIO_OUTPUT_FAILED",
+                    "Couldn't start audio output: " + exception.Message);
             }
         }
 
@@ -291,7 +305,10 @@ namespace FineQ.Windows.Platform
                 }
                 catch (Exception exception)
                 {
-                    Report(id, (paused ? "Couldn't pause audio: " : "Couldn't resume audio: ") + exception.Message);
+                    Report(
+                        id,
+                        "AUDIO_OUTPUT_FAILED",
+                        (paused ? "Couldn't pause audio: " : "Couldn't resume audio: ") + exception.Message);
                 }
             }
 
@@ -514,7 +531,10 @@ namespace FineQ.Windows.Platform
                 FinishVoice(voice.Id);
                 if (exception != null)
                 {
-                    Report(voice.Id, "Couldn't play audio: " + exception.Message);
+                    Report(
+                        voice.Id,
+                        "AUDIO_OUTPUT_FAILED",
+                        "Couldn't play audio: " + exception.Message);
                 }
             });
         }
@@ -550,9 +570,9 @@ namespace FineQ.Windows.Platform
             _fades.Remove(id);
         }
 
-        private void Fail(OutputEvent.Audio e, string message, bool finish = true)
+        private void Fail(OutputEvent.Audio e, string code, string message, bool finish = true)
         {
-            Report(e.Id, message);
+            Report(e.Id, code, message);
             if (!finish)
             {
                 return;
@@ -567,11 +587,11 @@ namespace FineQ.Windows.Platform
             }
         }
 
-        private void Report(string id, string message)
+        private void Report(string id, string code, string message)
         {
             try
             {
-                Error?.Invoke(id, message);
+                Error?.Invoke(id, code, message);
             }
             catch
             {

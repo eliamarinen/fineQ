@@ -54,6 +54,12 @@ namespace FineQ.Windows.Platform
         /// </summary>
         internal event Action<string, string>? OutputError;
 
+        /// <summary>
+        /// Cue id, stable error code and message for diagnostics. The id may be empty for
+        /// worker/device-level failures.
+        /// </summary>
+        internal event Action<string, string, string>? OutputFailure;
+
         /// <summary>The live core, or null until <see cref="AttachCore"/> is called.</summary>
         internal Core? Core => _core;
 
@@ -117,7 +123,10 @@ namespace FineQ.Windows.Platform
             }
             catch (Exception exception)
             {
-                Report(string.Empty, "Couldn't report output devices: " + exception.Message);
+                Report(
+                    string.Empty,
+                    "AUDIO_DEVICE_LOST",
+                    "Couldn't report output devices: " + exception.Message);
             }
         }
 
@@ -187,7 +196,10 @@ namespace FineQ.Windows.Platform
                 // A dispatch bug must not cross back into Rust as a callback exception, and
                 // error handlers must not run under the engine lock.
                 ThreadPool.QueueUserWorkItem(_ =>
-                    Report(string.Empty, "Output dispatch failed: " + exception.Message));
+                    Report(
+                        string.Empty,
+                        "AUDIO_OUTPUT_FAILED",
+                        "Output dispatch failed: " + exception.Message));
             }
         }
 
@@ -217,7 +229,10 @@ namespace FineQ.Windows.Platform
             }
             catch (Exception exception)
             {
-                Report(id, "Engine rejected audio completion: " + exception.Message);
+                Report(
+                    id,
+                    "ENGINE_FAULTED",
+                    "Engine rejected audio completion: " + exception.Message);
             }
         }
 
@@ -238,7 +253,7 @@ namespace FineQ.Windows.Platform
             }
         }
 
-        private void Report(string id, string message)
+        private void Report(string id, string code, string message)
         {
             try
             {
@@ -247,6 +262,15 @@ namespace FineQ.Windows.Platform
             catch
             {
                 // The view model's handler is best-effort.
+            }
+
+            try
+            {
+                OutputFailure?.Invoke(id, code, message);
+            }
+            catch
+            {
+                // Diagnostics handlers are best-effort too.
             }
         }
 

@@ -43,7 +43,10 @@ final class ShowInput {
         }
         guard status == 0 else {
             Darwin.close(fd)
-            workspace?.outputError = "Can’t listen on 127.0.0.1:\(listenPort)"
+            workspace?.setOutputError(
+                "Can’t listen on 127.0.0.1:\(listenPort)",
+                code: ErrorCode.invalidOperation
+            )
             return false
         }
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
@@ -72,7 +75,7 @@ final class ShowInput {
         guard enabled else { return false }
         let name = "fineQ Input" as CFString
         guard MIDIClientCreateWithBlock(name, &midiClient, nil) == noErr else {
-            workspace?.outputError = "Couldn’t open CoreMIDI"
+            workspace?.setOutputError("Couldn’t open CoreMIDI", code: ErrorCode.invalidOperation)
             return false
         }
         let result = MIDIDestinationCreateWithBlock(midiClient, name, &endpoint) { [weak self] list, _ in
@@ -86,7 +89,9 @@ final class ShowInput {
                 for message in messages { self.dispatch(message) }
             }
         }
-        if result != noErr { workspace?.outputError = "Couldn’t create fineQ Input" }
+        if result != noErr {
+            workspace?.setOutputError("Couldn’t create fineQ Input", code: ErrorCode.invalidOperation)
+        }
         return result == noErr
     }
 

@@ -546,7 +546,8 @@ else
         "x86_64-pc-windows-msvc" \
         "v0.12.1+v0.32.2" \
         "cargo build --locked --release -p fineq-ffi" \
-        "dotnet publish apps/windows/FineQ.csproj" \
+        "FineQ.WinUI/FineQ.WinUI.csproj" \
+        'dotnet publish "$APP_PROJECT"' \
         "--self-contained true" \
         "-p:Version=" \
         "vpk pack" \
@@ -731,7 +732,8 @@ else
         fail "App has no error window dedupe; a fault loop would stack windows"
     fi
 
-    if grep -Fq "nameof(WorkspaceViewModel.OutputError)" "$app_code" &&
+    if grep -Fq "FailureReported += OnWorkspaceFailure" "$app_code" &&
+        grep -Fq "OutputFailure += OnOutputError" "$app_code" &&
         grep -Fq "ENGINE_FAULTED" "$app_code"; then
         pass "workspace output errors and engine faults reach the error window"
     else

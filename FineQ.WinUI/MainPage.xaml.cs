@@ -196,7 +196,9 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
         }
         catch (Exception exception)
         {
-            workspace.OutputError = "Couldn’t dismiss the recovery notice: " + exception.Message;
+            workspace.ReportFailure(
+                "Couldn’t dismiss the recovery notice: " + exception.Message,
+                "INVALID_OPERATION");
         }
     }
 

@@ -75,10 +75,6 @@ public sealed class ShortcutGroup
 /// Remappable keyboard shortcut table. Shortcuts are stored by <see cref="KeyboardBindings"/>;
 /// this view only records a chord and asks the presenter to validate it, so conflict and
 /// reserved-shortcut rules stay in one place.
-///
-/// App hosts this view in the Settings page, which may inject the shared bindings store via
-/// <see cref="KeyBindings"/>. Without an injected store, the view creates one and still reads
-/// and writes the same persisted set.
 /// </summary>
 public sealed partial class KeyboardSettingsView : UserControl
 {
@@ -95,21 +91,13 @@ public sealed partial class KeyboardSettingsView : UserControl
 
         Loaded += OnLoaded;
         Unloaded += (_, _) => _presenter.EndRecording();
-        DataContextChanged += (_, _) =>
-        {
-            if (DataContext is KeyboardBindings store)
-            {
-                KeyBindings = store;
-            }
-        };
 
         // Capture chords before focused children consume them.
         AddHandler(KeyDownEvent, new KeyEventHandler(OnPreviewKeyDown), handledEventsToo: true);
     }
 
     /// <summary>
-    /// The shared bindings store. The settings page injects the application's instance when
-    /// it can find one; a standalone instance still reads and writes the same persisted set.
+    /// The shared bindings store supplied by the settings page.
     /// </summary>
     internal KeyboardBindings? KeyBindings
     {
@@ -130,16 +118,9 @@ public sealed partial class KeyboardSettingsView : UserControl
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (KeyBindings == null)
-        {
-            KeyBindings = DataContext as KeyboardBindings ?? new KeyboardBindings();
-        }
-        else
-        {
-            _presenter.Refresh();
-            RebuildRows();
-            UpdateDerivedState();
-        }
+        _presenter.Refresh();
+        RebuildRows();
+        UpdateDerivedState();
     }
 
     private void OnPresenterPropertyChanged(object? sender, PropertyChangedEventArgs e)
