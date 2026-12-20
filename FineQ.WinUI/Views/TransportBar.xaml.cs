@@ -11,8 +11,8 @@ using FineQ.Windows.ViewModels;
 namespace FineQ.Windows.Views;
 
 /// <summary>
-/// Header transport: GO with the current standby cue and notes, the Active Cues
-/// popover opened from the standby running count, and the trailing Stop All / Panic buttons.
+/// Header transport: GO with the current standby cue and notes, and the Active Cues
+/// popover opened from the standby running count.
 ///
 /// Commands are assigned from the workspace when the view attaches, so the control works
 /// with whatever DataContext the shell provides and no command binding is evaluated against
@@ -193,16 +193,12 @@ public sealed partial class TransportBar : UserControl, INotifyPropertyChanged
     private void AssignCommands(WorkspaceViewModel viewModel)
     {
         GoButton.Command = viewModel.GoCommand;
-        PanicButton.Command = viewModel.PanicCommand;
-        StopAllButton.Command = viewModel.StopAllCommand;
         DismissErrorButton.Command = viewModel.DismissErrorCommand;
     }
 
     private void ClearCommands()
     {
         GoButton.Command = null;
-        PanicButton.Command = null;
-        StopAllButton.Command = null;
         DismissErrorButton.Command = null;
     }
 

@@ -531,9 +531,21 @@ final class ShowWorkspace: ObservableObject {
     /// the single-cue delete rule.
     func deleteCues(_ ids: Set<String>) {
         guard !showMode, !ids.isEmpty, snapshot.running.isEmpty else { return }
-        let doomed = snapshot.cues.map(\.id).filter { ids.contains($0) }.reversed()
+        let doomed = snapshot.cues.filter { ids.contains($0.id) }.reversed()
         guard !doomed.isEmpty else { return }
-        for id in doomed { core.deleteCue(cueId: id) }
+        if doomed.contains(where: { core.cueNeedsDeleteConfirmation(cueId: $0.id) }) {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = doomed.count == 1 ? "Delete this cue?" : "Delete \(doomed.count) cues?"
+            alert.informativeText = doomed.count == 1
+                ? (doomed.first?.displayName ?? "")
+                : "This removes the selected cues and any children they contain."
+            alert.addButton(withTitle: "Delete").keyEquivalent = "\r"
+            alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        guard !showMode, core.liveState().running.isEmpty else { return }
+        for cue in doomed { core.deleteCue(cueId: cue.id) }
         refresh()
     }
 

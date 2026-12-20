@@ -322,6 +322,14 @@ impl Engine {
         !self.undo.is_empty()
     }
 
+    pub fn cue_was_renumbered(&self, id: CueId, number: &str) -> bool {
+        self.undo.iter().any(|show| {
+            show.primary_cue_list()
+                .and_then(|list| list.find_cue(id))
+                .is_some_and(|cue| cue.number != number)
+        })
+    }
+
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()
     }

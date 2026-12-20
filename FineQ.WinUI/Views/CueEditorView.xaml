@@ -185,12 +185,33 @@
                         Text="{Binding KindTitle}"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center" />
-                    <TextBlock
-                        Text="{Binding BrokenMessage}"
-                        Foreground="{ThemeResource WarningBrush}"
-                        Margin="12,0,0,0"
+                    <Button
+                        x:Name="BrokenWarningButton"
+                        Margin="10,0,0,0"
+                        Padding="6,2"
+                        MinHeight="0"
+                        MinWidth="0"
+                        Background="Transparent"
+                        BorderThickness="0"
                         VerticalAlignment="Center"
-                        Visibility="{Binding BrokenMessage, Converter={StaticResource StringToVis}}" />
+                        AutomationProperties.Name="View cue warning"
+                        Click="BrokenWarningButton_Click"
+                        Style="{StaticResource DefaultButtonStyle}"
+                        ToolTipService.ToolTip="Click to view warnings and jump to the issue"
+                        Visibility="{Binding BrokenMessage, Converter={StaticResource StringToVis}}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <TextBlock
+                                FontFamily="{StaticResource GlyphFontFamily}"
+                                FontSize="12"
+                                Foreground="{ThemeResource WarningBrush}"
+                                Text="&#xE7BA;"
+                                VerticalAlignment="Center" />
+                            <TextBlock
+                                Text="{Binding BrokenMessage}"
+                                Foreground="{ThemeResource WarningBrush}"
+                                VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <TextBlock
                         Text="{Binding WarningsText}"
                         Foreground="{ThemeResource TextSecondaryBrush}"
@@ -258,6 +279,13 @@
                 </SelectorBar>
             </ScrollViewer>
         </Border>
+
+        <TeachingTip
+            x:Name="ContextualHelpTip"
+            IsLightDismissEnabled="True"
+            CloseButtonContent="Dismiss"
+            ActionButtonClick="ContextualHelpTip_ActionButtonClick"
+            CloseButtonClick="ContextualHelpTip_CloseButtonClick" />
 
         <Grid Grid.Row="2">
             <!-- Basics -->
@@ -628,7 +656,7 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" Spacing="10">
-                            <Grid ColumnSpacing="8">
+                            <Grid x:Name="AudioFileSection" ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="112" />
                                     <ColumnDefinition Width="*" />
@@ -641,14 +669,14 @@
                                         Style="{StaticResource EditorTextBox}"
                                         ToolTipService.ToolTip="{Binding FilePath}" />
                                     <StackPanel Orientation="Horizontal" Spacing="4">
-                                        <Button Content="Choose&#x2026;" Command="{Binding ChooseAudioCommand}" Style="{StaticResource SmallButton}" />
+                                        <Button x:Name="ChooseAudioButton" Content="Choose&#x2026;" Command="{Binding ChooseAudioCommand}" Style="{StaticResource SmallButton}" />
                                         <Button Content="Clear" Command="{Binding ClearAudioCommand}" Style="{StaticResource SmallButton}" />
                                         <Button Content="Show in Explorer" Command="{Binding RevealAudioCommand}" Style="{StaticResource SmallButton}" />
                                     </StackPanel>
                                 </StackPanel>
                             </Grid>
 
-                            <Grid ColumnSpacing="8">
+                            <Grid x:Name="AudioPatchSection" ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="112" />
                                     <ColumnDefinition Width="*" />

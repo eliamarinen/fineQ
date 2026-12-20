@@ -49,6 +49,21 @@ winapp <command> --help
 winapp --cli-schema      # full command tree as JSON, for tooling
 ```
 
+## Release CI and shared code
+
+- Releases build on GitHub Actions `windows-latest` via `.github/workflows/windows-release.yml` (`net10.0-windows10.0.26100.0`, unpackaged WinUI 3, Velopack channel `win`).
+- Shared services (`AppLog.cs`, `CrashReporter.cs`, `RecentShows.cs`, `FineQCoreService.cs`) and `Platform/*.cs` are linked from `..\apps\windows\` in `FineQ.WinUI.csproj`.
+- Crash alerts use the external Win32 `TaskDialogIndirect` dialog (`Services/NativeCrashDialog.cs`, equivalent of macOS `NSAlert`), falling back to `Views/CrashReportWindow.xaml` if unavailable, and reactivate `App.Window` on dismissal.
+- Keep `Views/CueToolsBar.xaml` (`ShowModeButton` Edit/View sliding toggle), `Views/CueListView.xaml` (`EmptyStatePanel`), and `Views/CueEditorView.xaml` (QLab two-column tabs) in parity with `apps/macos/`.
+
+## Code style and comments
+
+- **Comments explain *why*, never *what***: comment only non-obvious invariants, Win32/WinUI workarounds, ownership/lifetime rules, or encoding boundaries. Delete comments that narrate code, duplicate XAML section headers, or go stale after edits.
+- **Doc comments**: keep concise XML `///` summaries on shared/public contracts; omit redundant prose on self-explanatory private helpers.
+- **Control flow**: prefer early returns and small helpers over deep nesting or `goto`. Extract local helpers to collapse repeated lookups (such as `Application.Current.Resources.TryGetValue(...)`).
+- **Constants and native interop**: use `const` for compile-time literals. Keep one-line comments on non-obvious P/Invoke invariants (`Pack = 1`, `GC.KeepAlive` on native callbacks, `SetClipboardData` memory ownership). Because Release sets `PublishTrimmed=True`, verify any `[DllImport]` / `[LibraryImport]` change with a Windows Release build.
+- **No speculative cleanup**: avoid single-use abstractions, unused imports, dead code, and edits outside the task scope. Keep alert/launch paths bounded (tail-only log reads).
+
 ## WinUI skills
 
 The [WinUI plugin](https://github.com/microsoft/WinAppCli/tree/main/plugins/winui)

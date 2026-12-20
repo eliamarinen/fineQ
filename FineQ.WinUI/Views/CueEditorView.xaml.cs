@@ -37,6 +37,9 @@ public sealed partial class CueEditorView : UserControl
 {
     private WorkspaceViewModel? _workspace;
     private CueEditorViewModel? _editor;
+    private readonly HashSet<string> _dismissedTips = new(StringComparer.Ordinal);
+    private string? _activeTipKey;
+    private Action? _activeTipAction;
     private bool _selectedDownGraph;
     private int? _selectedPointIndex;
     private int? _draggingPointIndex;
@@ -127,6 +130,7 @@ public sealed partial class CueEditorView : UserControl
             _workspace.EditCueRequested -= Workspace_EditCueRequested;
             _workspace.EditFieldRequested -= Workspace_EditFieldRequested;
             _workspace.SwitchInspectorTabRequested -= Workspace_SwitchInspectorTabRequested;
+            _workspace.NavigateToIssueRequested -= Workspace_NavigateToIssueRequested;
         }
 
         _workspace = null;
@@ -151,6 +155,7 @@ public sealed partial class CueEditorView : UserControl
             _workspace.EditCueRequested -= Workspace_EditCueRequested;
             _workspace.EditFieldRequested -= Workspace_EditFieldRequested;
             _workspace.SwitchInspectorTabRequested -= Workspace_SwitchInspectorTabRequested;
+            _workspace.NavigateToIssueRequested -= Workspace_NavigateToIssueRequested;
         }
 
         _workspace = workspace;
@@ -159,6 +164,7 @@ public sealed partial class CueEditorView : UserControl
             _workspace.EditCueRequested += Workspace_EditCueRequested;
             _workspace.EditFieldRequested += Workspace_EditFieldRequested;
             _workspace.SwitchInspectorTabRequested += Workspace_SwitchInspectorTabRequested;
+            _workspace.NavigateToIssueRequested += Workspace_NavigateToIssueRequested;
         }
 
         RebuildEditor();
@@ -239,6 +245,205 @@ public sealed partial class CueEditorView : UserControl
         Tabs.SelectedItem = visible[next];
     }
 
+    private void BrokenWarningButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_workspace is null || _editor is null)
+        {
+            return;
+        }
+
+        _workspace.RequestShowWarnings(_editor.CueId);
+    }
+
+    private void Workspace_NavigateToIssueRequested(object? sender, CueIssueNavigationRequest request)
+    {
+        if (_editor is null || !string.Equals(_editor.CueId, request.CueId, StringComparison.Ordinal))
+        {
+            // Cue selection updates Cue asynchronously on the dispatcher; retry once queued.
+            DispatcherQueue.TryEnqueue(() => ApplyIssueNavigation(request));
+            return;
+        }
+
+        ApplyIssueNavigation(request);
+    }
+
+    private void ApplyIssueNavigation(CueIssueNavigationRequest request)
+    {
+        if (_editor is null)
+        {
+            return;
+        }
+
+        SelectorBarItem targetTab = request.Target switch
+        {
+            CueIssueTarget.AudioFile or CueIssueTarget.AudioPatch => AudioIoTab,
+            CueIssueTarget.AudioTiming or CueIssueTarget.AudioRate => AudioTimeTab,
+            CueIssueTarget.FadeLevels => FadeLevelsTab,
+            CueIssueTarget.OscAddress or CueIssueTarget.OscDestination or CueIssueTarget.MidiDestination => SettingsTab,
+            CueIssueTarget.GroupChildren => GroupModeTab,
+            _ => BasicsTab,
+        };
+
+        if (targetTab.Visibility == Visibility.Visible)
+        {
+            Tabs.SelectedItem = targetTab;
+        }
+
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            FrameworkElement? highlight = request.Target switch
+            {
+                CueIssueTarget.AudioFile => AudioFileSection,
+                CueIssueTarget.AudioPatch => AudioPatchSection,
+                CueIssueTarget.CueTarget => TargetBox,
+                _ => null,
+            };
+
+            if (highlight is null)
+            {
+                return;
+            }
+
+            highlight.StartBringIntoView();
+            if (highlight is Control control)
+            {
+                control.Focus(FocusState.Programmatic);
+            }
+            else if (request.Target == CueIssueTarget.AudioFile)
+            {
+                ChooseAudioButton?.Focus(FocusState.Programmatic);
+            }
+
+            FlashHighlight(highlight);
+        });
+    }
+
+    private async void FlashHighlight(FrameworkElement element)
+    {
+        var originalBorder = element is Control c ? c.BorderBrush : null;
+        var originalThickness = element is Control ct ? ct.BorderThickness : new Thickness(0);
+        var originalBg = element is Panel p ? p.Background : null;
+        var highlightBrush = Application.Current.Resources.TryGetValue("WarningSubtleBrush", out var b) && b is Brush wb
+            ? wb
+            : new SolidColorBrush(Color.FromArgb(48, 252, 225, 0));
+        var warningStroke = Application.Current.Resources.TryGetValue("WarningBrush", out var s) && s is Brush sb
+            ? sb
+            : new SolidColorBrush(Color.FromArgb(255, 252, 225, 0));
+
+        if (element is Control ctrl)
+        {
+            ctrl.BorderBrush = warningStroke;
+            ctrl.BorderThickness = new Thickness(1.5);
+        }
+        else if (element is Panel panel)
+        {
+            panel.Background = highlightBrush;
+        }
+
+        await System.Threading.Tasks.Task.Delay(1600);
+
+        if (element is Control restoreCtrl)
+        {
+            restoreCtrl.BorderBrush = originalBorder;
+            restoreCtrl.BorderThickness = originalThickness;
+        }
+        else if (element is Panel restorePanel)
+        {
+            restorePanel.Background = originalBg;
+        }
+    }
+
+    private void MaybeShowContextualHelp(CueDto cue)
+    {
+        if (ContextualHelpTip is null || IsReadOnly)
+        {
+            return;
+        }
+
+        if (cue.Kind == KindDto.Audio
+            && string.IsNullOrWhiteSpace(cue.FilePath)
+            && Tabs.SelectedItem == BasicsTab
+            && AudioIoTab.Visibility == Visibility.Visible
+            && !_dismissedTips.Contains("audio-source-in-io"))
+        {
+            ShowContextualHelp(
+                "audio-source-in-io",
+                AudioIoTab,
+                "Audio file is in I/O",
+                "Choose your audio source file and configure output routing in the I/O tab.",
+                "Open I/O",
+                () => Tabs.SelectedItem = AudioIoTab);
+            return;
+        }
+
+        if ((cue.Kind == KindDto.Fade || cue.Kind == KindDto.Control)
+            && string.IsNullOrWhiteSpace(cue.TargetCueId)
+            && Tabs.SelectedItem == BasicsTab
+            && TargetBox.Visibility == Visibility.Visible
+            && !_dismissedTips.Contains("target-cue-needed"))
+        {
+            ShowContextualHelp(
+                "target-cue-needed",
+                TargetBox,
+                "Choose a target cue",
+                "This cue needs a target cue before it can run. Select one from the Target field.",
+                "Set Target",
+                () =>
+                {
+                    TargetBox.StartBringIntoView();
+                    TargetBox.Focus(FocusState.Programmatic);
+                });
+        }
+    }
+
+    private void ShowContextualHelp(
+        string key,
+        FrameworkElement target,
+        string title,
+        string subtitle,
+        string actionLabel,
+        Action action)
+    {
+        if (ContextualHelpTip is null)
+        {
+            return;
+        }
+
+        _activeTipKey = key;
+        _activeTipAction = action;
+        ContextualHelpTip.Target = target;
+        ContextualHelpTip.Title = title;
+        ContextualHelpTip.Subtitle = subtitle;
+        ContextualHelpTip.ActionButtonContent = actionLabel;
+        ContextualHelpTip.CloseButtonContent = "Dismiss";
+        ContextualHelpTip.IsOpen = true;
+    }
+
+    private void ContextualHelpTip_ActionButtonClick(TeachingTip sender, object args)
+    {
+        var action = _activeTipAction;
+        if (_activeTipKey is not null)
+        {
+            _dismissedTips.Add(_activeTipKey);
+        }
+
+        sender.IsOpen = false;
+        _activeTipAction = null;
+        _activeTipKey = null;
+        action?.Invoke();
+    }
+
+    private void ContextualHelpTip_CloseButtonClick(TeachingTip sender, object args)
+    {
+        if (_activeTipKey is not null)
+        {
+            _dismissedTips.Add(_activeTipKey);
+        }
+
+        _activeTipAction = null;
+        _activeTipKey = null;
+    }
+
     #endregion
 
     #region Editor lifetime
@@ -295,6 +500,7 @@ public sealed partial class CueEditorView : UserControl
         ContentRoot.DataContext = _editor;
         ApplyTabs();
         RenderFadeVisuals();
+        MaybeShowContextualHelp(cue);
     }
 
     private void DetachEditor()

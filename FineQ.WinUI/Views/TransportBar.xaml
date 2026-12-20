@@ -2,10 +2,8 @@
 <!--
     Header transport, mirroring the macOS fineQ window:
 
-      Row 0: large GO button with the standby + notes strips beside it.
-             The standby strip's running count opens the Active Cues popover.
-      Row 1: Stop All and Panic on the right. Pause All, Resume All, Reset All,
-             Show Mode, warnings and settings live in the toolbox/menus, as on macOS.
+    Large GO button with the standby + notes strips beside it.
+    The standby strip's running count opens the Active Cues popover.
 -->
 <UserControl
     x:Class="FineQ.Windows.Views.TransportBar"
@@ -61,14 +59,9 @@
         BorderBrush="{ThemeResource DividerBrush}"
         BorderThickness="0"
         Padding="16,10">
-        <Grid RowSpacing="6">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-
-            <!-- Row 0: GO with standby and notes strips -->
-            <Grid Grid.Row="0" ColumnSpacing="14">
+        <Grid>
+            <!-- GO with standby and notes strips -->
+            <Grid ColumnSpacing="14">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="96" />
                     <ColumnDefinition Width="*" />
@@ -238,47 +231,6 @@
                     </Border>
                 </StackPanel>
             </Grid>
-
-            <!-- Row 1: only Stop All then Panic, right-aligned with caption text -->
-            <StackPanel
-                Grid.Row="1"
-                HorizontalAlignment="Right"
-                VerticalAlignment="Center"
-                Orientation="Horizontal"
-                Spacing="6">
-                <Button
-                    x:Name="StopAllButton"
-                    AutomationProperties.Name="Stop All"
-                    Style="{StaticResource BarButtonStyle}"
-                    ToolTipService.ToolTip="Stop All: immediate stop of every running cue">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock
-                            FontSize="12"
-                            Style="{StaticResource GlyphTextStyle}"
-                            Text="&#xE71A;" />
-                        <TextBlock FontSize="12" Text="Stop All" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Button
-                    x:Name="PanicButton"
-                    AutomationProperties.Name="Panic"
-                    Foreground="{ThemeResource ErrorBrush}"
-                    Style="{StaticResource BarButtonStyle}"
-                    ToolTipService.ToolTip="Panic: fade everything out, then hard stop on a second press">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock
-                            FontSize="12"
-                            Foreground="{ThemeResource ErrorBrush}"
-                            Style="{StaticResource GlyphTextStyle}"
-                            Text="&#xE7BA;" />
-                        <TextBlock
-                            FontSize="12"
-                            Foreground="{ThemeResource ErrorBrush}"
-                            Text="Panic"
-                            VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-            </StackPanel>
         </Grid>
     </Border>
 </UserControl>

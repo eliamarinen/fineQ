@@ -34,6 +34,23 @@ internal enum CueEditorField
     PostWait,
 }
 
+internal enum CueIssueTarget
+{
+    None,
+    AudioFile,
+    AudioPatch,
+    AudioTiming,
+    AudioRate,
+    CueTarget,
+    FadeLevels,
+    OscAddress,
+    OscDestination,
+    MidiDestination,
+    GroupChildren,
+}
+
+internal sealed record CueIssueNavigationRequest(string CueId, CueIssueTarget Target);
+
 /// <summary>
 /// The single shared view model behind every Windows view.
 ///
@@ -477,6 +494,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     /// <summary>Focuses a specific Basics field in the inspector (QLab N/Q/O/T/E/D/W shortcuts).</summary>
     public event EventHandler<CueEditorField>? EditFieldRequested;
 
+    /// <summary>Selects a cue, reveals the inspector, switches to the relevant tab, and highlights the control for a warning.</summary>
+    public event EventHandler<CueIssueNavigationRequest>? NavigateToIssueRequested;
+
     /// <summary>Toggles visibility of the inspector pane (QLab Ctrl+I / Cmd+I).</summary>
     public event EventHandler? ToggleInspectorRequested;
 
@@ -498,6 +518,32 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
 
         EditFieldRequested?.Invoke(this, field);
     }
+
+    public void RequestNavigateToIssue(string cueId, CueIssueTarget target)
+    {
+        if (string.IsNullOrWhiteSpace(cueId))
+        {
+            return;
+        }
+
+        var row = Cues.FirstOrDefault(r => string.Equals(r.Cue.Id, cueId, StringComparison.Ordinal));
+        if (row is not null)
+        {
+            SelectedCue = row;
+            EditingCue = row.Cue;
+        }
+
+        NavigateToIssueRequested?.Invoke(this, new CueIssueNavigationRequest(cueId, target));
+    }
+
+    public void RequestShowWarnings(string? focusCueId = null)
+    {
+        FocusedWarningCueId = focusCueId;
+        ShowWarningsRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Optional cue ID to emphasize when the Cue Warnings dialog opens.</summary>
+    public string? FocusedWarningCueId { get; set; }
 
     public void RequestToggleInspector() => ToggleInspectorRequested?.Invoke(this, EventArgs.Empty);
 
@@ -1754,7 +1800,24 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     private bool CanDeleteSelected() =>
         !ShowMode && HasSelection && RunningCount == 0;
 
-    private void DeleteSelected()
+    private async Task<bool> ConfirmDeleteIfNeededAsync(IReadOnlyList<CueRowViewModel> rows)
+    {
+        var ids = rows.Select(row => row.Cue.Id).ToArray();
+        if (!ids.Any(id => !_service.TryRun(core => core.CueNeedsDeleteConfirmation(id), out var needed) || needed))
+        {
+            return true;
+        }
+
+        var title = ids.Length == 1 ? "Delete this cue?" : $"Delete {ids.Length} cues?";
+        var detail = ids.Length == 1
+            ? (string.IsNullOrWhiteSpace(rows[0].Name)
+                ? "This cue has changes or content. Deleting it removes it from the show."
+                : $"\"{rows[0].Name}\" has changes or content. Deleting it removes it from the show.")
+            : "This removes the selected cues and any children they contain.";
+        return await _dialogs.ShowAsync(title, detail, DialogButtons.DeleteCancel) == DialogResult.Yes;
+    }
+
+    private async Task DeleteSelected()
     {
         if (ShowMode || RunningCount > 0)
         {
@@ -1767,10 +1830,21 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
             return;
         }
 
-        // No batch delete in the contract: one engine edit per selected cue.
-        foreach (var row in rows)
+        var ids = rows.Select(row => row.Cue.Id).Reverse().ToArray();
+        if (!await ConfirmDeleteIfNeededAsync(rows))
         {
-            _service.TryRun(core => core.DeleteCue(row.Cue.Id));
+            return;
+        }
+
+        var live = _service.ReadLiveState();
+        if (ShowMode || live is null || live.Running.Length > 0)
+        {
+            return;
+        }
+
+        foreach (var id in ids)
+        {
+            _service.TryRun(core => core.DeleteCue(id));
         }
 
         SelectedCue = null;
@@ -2064,9 +2138,21 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         Refresh();
     }
 
-    public void DeleteCue(string cueId)
+    public async void DeleteCue(string cueId)
     {
         if (ShowMode || RunningCount > 0)
+        {
+            return;
+        }
+
+        var row = Cues.FirstOrDefault(r => string.Equals(r.Cue.Id, cueId, StringComparison.Ordinal));
+        if (row is not null && !await ConfirmDeleteIfNeededAsync(new[] { row }))
+        {
+            return;
+        }
+
+        var live = _service.ReadLiveState();
+        if (ShowMode || live is null || live.Running.Length > 0)
         {
             return;
         }
@@ -2909,7 +2995,7 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         EditSelectedCommand = Track(new RelayCommand(
             EditSelected,
             () => !ShowMode && SelectedCue is not null));
-        DeleteSelectedCommand = Track(new RelayCommand(DeleteSelected, CanDeleteSelected));
+        DeleteSelectedCommand = Track(new AsyncRelayCommand(DeleteSelected, CanDeleteSelected, ReportCommandError));
         MoveCueUpCommand = Track(new RelayCommand(
             () => MoveSelected(-1),
             CanMoveSelected));

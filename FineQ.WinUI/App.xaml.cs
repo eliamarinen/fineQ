@@ -203,7 +203,7 @@ public partial class App : Application
         }
     }
 
-    internal async Task ComposeCoreAsync()
+    internal async Task ComposeCoreAsync(Action<string>? reportStatus = null)
     {
         if (_shutdownStarted)
         {
@@ -214,12 +214,14 @@ public partial class App : Application
         // synchronous engine construction runs on the UI thread.
         await Task.Delay(30);
 
+        reportStatus?.Invoke("Initializing diagnostics…");
         // Starts the local heartbeat and detects a previous run that never shut
         // down. Nothing is uploaded unless the operator has already opted in.
         CrashReporter.Current.Initialize();
         BugSplatCrashService.TryInitialize();
         AppLog.Info("APP_START");
 
+        reportStatus?.Invoke("Starting audio engine…");
         // The sink is created first because the live core owns it for its
         // lifetime. It queues output work and never calls back into Core from
         // Enqueue().
@@ -232,6 +234,7 @@ public partial class App : Application
         // the first cue can start.
         Sink.AttachCore(Core);
 
+        reportStatus?.Invoke("Scanning devices…");
         // Seed the OSC loopback guard from the engine's saved listener
         // settings, then report the current devices. AttachCore() already
         // reports devices once; the explicit call keeps startup correct if that
@@ -240,6 +243,8 @@ public partial class App : Application
         var startupSnapshot = Core.Snapshot();
         Sink.ConfigureOscListener(startupSnapshot.OscEnabled, startupSnapshot.OscListenPort);
         Sink.ReportDevices();
+
+        reportStatus?.Invoke("Loading workspace…");
 
         // The dialog, picker and clipboard services read App statics at call
         // time, so they need no arguments. The dispatcher wraps the UI queue.

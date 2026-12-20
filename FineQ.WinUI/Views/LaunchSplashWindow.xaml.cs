@@ -12,11 +12,11 @@ namespace FineQ.Windows.Views;
 /// <summary>
 /// Standalone splash window built on <see cref="WinUIEx.SplashScreen"/> for
 /// unpackaged WinUI 3 startup. Runs core composition inside <see cref="OnLoading"/>
-/// and holds for at least 1.3 seconds before handing off to <see cref="MainWindow"/>.
+/// and holds briefly so the native Fluent backdrop and progress ring never flash.
 /// </summary>
 public sealed partial class LaunchSplashWindow : WinUIEx.SplashScreen
 {
-    private static readonly TimeSpan MinimumDwell = TimeSpan.FromMilliseconds(1300);
+    private static readonly TimeSpan MinimumDwell = TimeSpan.FromMilliseconds(450);
 
     public LaunchSplashWindow() : base(typeof(MainWindow))
     {
@@ -46,7 +46,7 @@ public sealed partial class LaunchSplashWindow : WinUIEx.SplashScreen
         {
             if (App.Current is App app)
             {
-                await app.ComposeCoreAsync();
+                await app.ComposeCoreAsync(UpdateStatus);
             }
         }
         catch (Exception error)
@@ -59,13 +59,30 @@ public sealed partial class LaunchSplashWindow : WinUIEx.SplashScreen
             return;
         }
 
+        UpdateStatus("Ready");
         var remaining = MinimumDwell - started.Elapsed;
         if (remaining > TimeSpan.Zero)
         {
             await Task.Delay(remaining);
         }
 
-        PulseBar.IsIndeterminate = false;
+        LoadingRing.IsActive = false;
+    }
+
+    private void UpdateStatus(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            return;
+        }
+
+        if (DispatcherQueue is { HasThreadAccess: false } queue)
+        {
+            queue.TryEnqueue(() => StatusText.Text = message);
+            return;
+        }
+
+        StatusText.Text = message;
     }
 
     private static string ResolveVersion()

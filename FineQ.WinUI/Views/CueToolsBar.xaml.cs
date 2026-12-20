@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
@@ -54,6 +55,8 @@ public sealed partial class CueToolsBar : UserControl, INotifyPropertyChanged
 {
     private WorkspaceViewModel? _viewModel;
     private Visibility _warningsVisibility = Visibility.Collapsed;
+    private int _warningCount;
+    private string _warningsToolTip = "Show warnings";
     private bool _syncingShowMode;
 
     public CueToolsBar()
@@ -84,6 +87,7 @@ public sealed partial class CueToolsBar : UserControl, INotifyPropertyChanged
 
         _viewModel = viewModel;
         _viewModel.PropertyChanged += OnWorkspacePropertyChanged;
+        _viewModel.Cues.CollectionChanged += OnCuesChanged;
         AssignCommands(viewModel);
         RefreshWarnings();
         UpdateShowModeToggle();
@@ -94,11 +98,14 @@ public sealed partial class CueToolsBar : UserControl, INotifyPropertyChanged
         if (_viewModel != null)
         {
             _viewModel.PropertyChanged -= OnWorkspacePropertyChanged;
+            _viewModel.Cues.CollectionChanged -= OnCuesChanged;
             ClearCommands();
             _viewModel = null;
         }
 
+        WarningCount = 0;
         WarningsVisibility = Visibility.Collapsed;
+        WarningsToolTip = "Show warnings";
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -109,6 +116,21 @@ public sealed partial class CueToolsBar : UserControl, INotifyPropertyChanged
         get => _warningsVisibility;
         private set => SetField(ref _warningsVisibility, value);
     }
+
+    /// <summary>Total count of broken cues, warning cues, and active global warnings.</summary>
+    public int WarningCount
+    {
+        get => _warningCount;
+        private set => SetField(ref _warningCount, value);
+    }
+
+    public string WarningsToolTip
+    {
+        get => _warningsToolTip;
+        private set => SetField(ref _warningsToolTip, value);
+    }
+
+    private void OnCuesChanged(object? sender, NotifyCollectionChangedEventArgs e) => RefreshWarnings();
 
     private void OnWorkspacePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -166,12 +188,36 @@ public sealed partial class CueToolsBar : UserControl, INotifyPropertyChanged
     private void RefreshWarnings()
     {
         var viewModel = _viewModel;
-        bool hasWarning = viewModel is null
-            || viewModel.OutputError != null
-            || viewModel.IsPanicking
-            || viewModel.Snapshot.EngineFaulted
-            || viewModel.Snapshot.RecoveryNotice != null;
-        WarningsVisibility = hasWarning ? Visibility.Visible : Visibility.Collapsed;
+        if (viewModel is null)
+        {
+            WarningCount = 0;
+            WarningsVisibility = Visibility.Collapsed;
+            WarningsToolTip = "Show warnings";
+            return;
+        }
+
+        int count = 0;
+        foreach (var row in viewModel.Cues)
+        {
+            if (row.Cue.Broken || row.Cue.Warnings.Length > 0)
+            {
+                count++;
+            }
+        }
+
+        if (viewModel.OutputError != null) count++;
+        if (viewModel.IsPanicking) count++;
+        if (viewModel.Snapshot.EngineFaulted) count++;
+        if (viewModel.Snapshot.RecoveryNotice != null) count++;
+
+        WarningCount = count;
+        WarningsVisibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        WarningsToolTip = count switch
+        {
+            0 => "Show warnings (no issues)",
+            1 => "Show warnings (1 issue)",
+            _ => $"Show warnings ({count} issues)",
+        };
     }
 
     private void SetField<T>(

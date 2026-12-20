@@ -1678,6 +1678,24 @@ impl Core {
         self.add_audio_cues_in(None, paths, after_id)
     }
 
+    /// True for a cue with non-default content or a changed cue number.
+    pub fn cue_needs_delete_confirmation(&self, cue_id: String) -> bool {
+        let Some(id) = parse_id(&cue_id) else { return true };
+        let engine = lock(&self.engine);
+        let Some(cue) = engine.cue(id) else { return true };
+        let mut empty = new_cue(cue.kind(), cue.number.clone(), &engine.show);
+        empty.id = id;
+        if let (CuePayload::Control(control), CuePayload::Control(default)) =
+            (&cue.payload, &mut empty.payload)
+        {
+            default.action = control.action;
+            if control.action != ControlAction::Start || cue.name == "New Start cue" {
+                empty.name = format!("New {} cue", control.action.label());
+            }
+        }
+        *cue != empty || engine.cue_was_renumbered(id, &cue.number)
+    }
+
     /// Adds one Audio cue per dropped file in a single undo step.
     ///
     /// `parent_id` inserts the batch as children of that Group (appended in drop order);

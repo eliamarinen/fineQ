@@ -5,11 +5,14 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using FineQ.Windows.ViewModels;
 using FineQ.Windows.Views;
+using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Input;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using uniffi.fineq_ffi;
 using Windows.Graphics;
 
 namespace FineQ_WinUI;
@@ -110,6 +113,7 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
         workspace.ShowSettingsRequested += OnShowSettingsRequested;
         workspace.ShowWarningsRequested += OnShowWarningsRequested;
         workspace.ToggleInspectorRequested += OnToggleInspectorRequested;
+        workspace.NavigateToIssueRequested += OnNavigateToIssueRequested;
         workspace.SelectCuePromptRequested += OnSelectCuePromptRequested;
         workspace.MovePlayheadPromptRequested += OnMovePlayheadPromptRequested;
 
@@ -135,6 +139,7 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
             workspace.ShowSettingsRequested -= OnShowSettingsRequested;
             workspace.ShowWarningsRequested -= OnShowWarningsRequested;
             workspace.ToggleInspectorRequested -= OnToggleInspectorRequested;
+            workspace.NavigateToIssueRequested -= OnNavigateToIssueRequested;
             workspace.SelectCuePromptRequested -= OnSelectCuePromptRequested;
             workspace.MovePlayheadPromptRequested -= OnMovePlayheadPromptRequested;
         }
@@ -244,13 +249,7 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
         if (_settingsWindow is null)
         {
             var view = new SettingsView { DataContext = workspace };
-
-            // SettingsView is a bare panel. Give the secondary window the same
-            // window background the shell uses.
-            var host = new Grid
-            {
-                Background = Application.Current.Resources["WindowBackgroundBrush"] as Brush,
-            };
+            var host = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
             host.Children.Add(view);
 
             _settingsWindow = new Window
@@ -258,6 +257,18 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
                 Title = "fineQ Settings",
                 Content = host,
             };
+
+            if (MicaController.IsSupported())
+            {
+                _settingsWindow.SystemBackdrop = new MicaBackdrop();
+            }
+            else if (Application.Current.Resources.TryGetValue(
+                         "ApplicationPageBackgroundThemeBrush",
+                         out var pageBg)
+                     && pageBg is Brush fallbackBrush)
+            {
+                host.Background = fallbackBrush;
+            }
 
             FineQ.Windows.Services.WindowIconHelper.Apply(_settingsWindow);
 
@@ -276,6 +287,163 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
         _settingsWindow.Activate();
     }
 
+    private sealed record WarningCardInfo(
+        CueRowViewModel Row,
+        bool IsBroken,
+        IReadOnlyList<string> Reasons,
+        string ActionLabel,
+        CueIssueTarget Target);
+
+    private static Brush? ResolveThemeBrush(string key)
+        => Application.Current.Resources.TryGetValue(key, out var value) && value is Brush brush
+            ? brush
+            : null;
+
+    private static WarningCardInfo BuildWarningCard(CueRowViewModel row, WorkspaceViewModel workspace)
+    {
+        var cue = row.Cue;
+        var reasons = new List<string>();
+        var target = CueIssueTarget.None;
+        var actionLabel = "Inspect Cue";
+
+        switch (cue.Kind)
+        {
+            case KindDto.Audio:
+                if (string.IsNullOrWhiteSpace(cue.FilePath))
+                {
+                    reasons.Add("No audio source file is selected (choose one in the I/O tab).");
+                    target = CueIssueTarget.AudioFile;
+                    actionLabel = "Open I/O";
+                }
+                else if (cue.Broken)
+                {
+                    reasons.Add("The audio file is missing or cannot be read.");
+                    target = CueIssueTarget.AudioFile;
+                    actionLabel = "Open I/O";
+                }
+                if (cue.AudioPatchId is not null
+                    && !workspace.Snapshot.AudioPatches.Any(p => p.Id == cue.AudioPatchId))
+                {
+                    reasons.Add("The assigned audio output patch is missing.");
+                    if (target == CueIssueTarget.None)
+                    {
+                        target = CueIssueTarget.AudioPatch;
+                        actionLabel = "Open I/O";
+                    }
+                }
+                if (cue.StartSecs < 0 || (cue.EndSecs is double end && end <= cue.StartSecs))
+                {
+                    reasons.Add("Check the start and end time range in Time & Loops.");
+                    if (target == CueIssueTarget.None)
+                    {
+                        target = CueIssueTarget.AudioTiming;
+                        actionLabel = "Open Time & Loops";
+                    }
+                }
+                if (cue.Rate <= 0)
+                {
+                    reasons.Add("Playback rate must be greater than zero.");
+                    if (target == CueIssueTarget.None)
+                    {
+                        target = CueIssueTarget.AudioRate;
+                        actionLabel = "Open Time & Loops";
+                    }
+                }
+                break;
+
+            case KindDto.Fade:
+                if (string.IsNullOrWhiteSpace(cue.TargetCueId))
+                {
+                    reasons.Add("Choose a target cue to fade.");
+                    target = CueIssueTarget.CueTarget;
+                    actionLabel = "Set Target";
+                }
+                if (!cue.FadeLevelEnabled)
+                {
+                    reasons.Add("No fade parameters are enabled.");
+                    if (target == CueIssueTarget.None)
+                    {
+                        target = CueIssueTarget.FadeLevels;
+                        actionLabel = "Open Levels";
+                    }
+                }
+                break;
+
+            case KindDto.Control:
+                if (string.IsNullOrWhiteSpace(cue.TargetCueId))
+                {
+                    reasons.Add("Choose a target cue to control.");
+                    target = CueIssueTarget.CueTarget;
+                    actionLabel = "Set Target";
+                }
+                break;
+
+            case KindDto.Network:
+                if (string.IsNullOrWhiteSpace(cue.OscAddress) || !cue.OscAddress.StartsWith("/", StringComparison.Ordinal))
+                {
+                    reasons.Add("The OSC address must begin with \"/\".");
+                    target = CueIssueTarget.OscAddress;
+                    actionLabel = "Open Settings";
+                }
+                if (string.IsNullOrWhiteSpace(cue.OscHost) || cue.OscPort == 0)
+                {
+                    reasons.Add("Choose a destination host and port.");
+                    if (target == CueIssueTarget.None)
+                    {
+                        target = CueIssueTarget.OscDestination;
+                        actionLabel = "Open Settings";
+                    }
+                }
+                break;
+
+            case KindDto.Midi:
+                if (string.IsNullOrWhiteSpace(cue.MidiDestination))
+                {
+                    reasons.Add("Choose a MIDI output destination.");
+                    target = CueIssueTarget.MidiDestination;
+                    actionLabel = "Open Settings";
+                }
+                break;
+
+            case KindDto.Group:
+                if (cue.Broken)
+                {
+                    reasons.Add("This group contains a cue that needs attention.");
+                    target = CueIssueTarget.GroupChildren;
+                    actionLabel = "Open Group";
+                }
+                break;
+        }
+
+        foreach (var warning in cue.Warnings)
+        {
+            if (!string.IsNullOrWhiteSpace(warning) && !reasons.Contains(warning))
+            {
+                reasons.Add(warning);
+            }
+        }
+
+        if (reasons.Count == 0 && cue.Broken)
+        {
+            reasons.Add("Missing target or media. Check this cue's settings.");
+        }
+
+        return new WarningCardInfo(row, cue.Broken, reasons, actionLabel, target);
+    }
+
+    private static string KindDisplayLabel(KindDto kind) => kind switch
+    {
+        KindDto.Audio => "Audio",
+        KindDto.Fade => "Fade",
+        KindDto.Group => "Group",
+        KindDto.Wait => "Wait",
+        KindDto.Control => "Control",
+        KindDto.Network => "Network",
+        KindDto.Midi => "MIDI",
+        KindDto.Memo => "Memo",
+        _ => kind.ToString(),
+    };
+
     /// <summary>
     /// Cue Warnings is a snapshot built on every request, so a fixed cue
     /// disappears without a separate refresh control.
@@ -293,7 +461,10 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
             return;
         }
 
-        var entries = new List<string>();
+        var focusedCueId = workspace.FocusedWarningCueId;
+        workspace.FocusedWarningCueId = null;
+
+        var cards = new List<WarningCardInfo>();
         foreach (var row in workspace.Cues)
         {
             if (!row.Cue.Broken && row.Cue.Warnings.Length == 0)
@@ -301,43 +472,215 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
                 continue;
             }
 
-            var issue = row.Cue.Broken
-                ? "Missing target or media"
-                : string.Join("; ", row.Cue.Warnings.Where(warning => !string.IsNullOrWhiteSpace(warning)));
-
-            entries.Add(row.Number + "  " + row.Name + "  " + issue);
+            cards.Add(BuildWarningCard(row, workspace));
         }
 
-        var panel = new StackPanel { Spacing = 8 };
-        panel.Children.Add(new TextBlock
+        var brokenCount = cards.Count(c => c.IsBroken);
+        var warningOnlyCount = cards.Count - brokenCount;
+        var root = new StackPanel { Spacing = 12, MinWidth = 460 };
+
+        // Summary header row
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        var headerGlyph = new TextBlock
         {
-            Text = entries.Count switch
-            {
-                0 => "No broken cues or configuration warnings.",
-                1 => "1 cue needs attention.",
-                _ => entries.Count + " cues need attention.",
-            },
-            Style = (Style)Application.Current.Resources["SubheadTextStyle"],
+            FontFamily = Application.Current.Resources["GlyphFontFamily"] as FontFamily ?? new FontFamily("Segoe Fluent Icons"),
+            FontSize = 20,
+            VerticalAlignment = VerticalAlignment.Center,
+            Text = cards.Count == 0 ? "\uE73E" : "\uE7BA",
+            Foreground = cards.Count == 0
+                ? ResolveThemeBrush("SuccessBrush")
+                : ResolveThemeBrush("WarningBrush"),
+        };
+        var headerText = new StackPanel { Spacing = 1 };
+        headerText.Children.Add(new TextBlock
+        {
+            Text = cards.Count == 0 ? "No cue warnings" : cards.Count == 1 ? "1 cue needs attention" : $"{cards.Count} cues need attention",
+            FontWeight = FontWeights.SemiBold,
+            FontSize = 14,
+        });
+        var summaryParts = new List<string>();
+        if (brokenCount > 0) summaryParts.Add(brokenCount == 1 ? "1 broken" : $"{brokenCount} broken");
+        if (warningOnlyCount > 0) summaryParts.Add(warningOnlyCount == 1 ? "1 warning" : $"{warningOnlyCount} warnings");
+        headerText.Children.Add(new TextBlock
+        {
+            Text = cards.Count == 0
+                ? "Every cue has the media, targets, and destinations it needs."
+                : string.Join(" · ", summaryParts),
+            FontSize = 12,
+            Foreground = ResolveThemeBrush("TextFillColorSecondaryBrush"),
             TextWrapping = TextWrapping.Wrap,
         });
-
-        if (entries.Count > 0)
-        {
-            panel.Children.Add(new ListView
-            {
-                ItemsSource = entries,
-                MaxHeight = 360,
-                SelectionMode = ListViewSelectionMode.None,
-            });
-        }
+        header.Children.Add(headerGlyph);
+        header.Children.Add(headerText);
+        root.Children.Add(header);
 
         var dialog = new ContentDialog
         {
             Title = "Cue Warnings",
-            Content = new ScrollViewer { Content = panel },
-            CloseButtonText = "Close",
+            CloseButtonText = "Done",
+            DefaultButton = ContentDialogButton.Close,
             XamlRoot = XamlRoot,
         };
+
+        if (cards.Count == 0)
+        {
+            root.Children.Add(new Border
+            {
+                Padding = new Thickness(20),
+                CornerRadius = new CornerRadius(8),
+                Background = ResolveThemeBrush("CardBackgroundFillColorDefaultBrush"),
+                BorderBrush = ResolveThemeBrush("CardStrokeColorDefaultBrush"),
+                BorderThickness = new Thickness(1),
+                Child = new TextBlock
+                {
+                    Text = "Cues with missing audio files, targets, patches, or destinations will appear here.",
+                    Foreground = ResolveThemeBrush("TextFillColorSecondaryBrush"),
+                    TextAlignment = TextAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap,
+                },
+            });
+        }
+        else
+        {
+            var listPanel = new StackPanel { Spacing = 8 };
+            foreach (var card in cards)
+            {
+                var isFocused = !string.IsNullOrEmpty(focusedCueId)
+                    && string.Equals(card.Row.Cue.Id, focusedCueId, StringComparison.Ordinal);
+
+                var cardGrid = new Grid { ColumnSpacing = 12 };
+                cardGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                cardGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+                var icon = new TextBlock
+                {
+                    FontFamily = Application.Current.Resources["GlyphFontFamily"] as FontFamily ?? new FontFamily("Segoe Fluent Icons"),
+                    FontSize = 16,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(0, 2, 0, 0),
+                    Text = card.IsBroken ? "\uE7BA" : "\uE946",
+                    Foreground = card.IsBroken
+                        ? ResolveThemeBrush("WarningBrush")
+                        : ResolveThemeBrush("InfoBrush"),
+                };
+                Grid.SetColumn(icon, 0);
+                cardGrid.Children.Add(icon);
+
+                var body = new StackPanel { Spacing = 6 };
+                var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+                if (!string.IsNullOrWhiteSpace(card.Row.Number))
+                {
+                    titleRow.Children.Add(new Border
+                    {
+                        Padding = new Thickness(6, 1, 6, 1),
+                        CornerRadius = new CornerRadius(4),
+                        Background = ResolveThemeBrush("SubtleFillColorSecondaryBrush"),
+                        Child = new TextBlock
+                        {
+                            Text = card.Row.Number,
+                            FontFamily = Application.Current.Resources["MonoFontFamily"] as FontFamily ?? new FontFamily("Consolas"),
+                            FontSize = 11,
+                            Foreground = ResolveThemeBrush("TextFillColorSecondaryBrush"),
+                        },
+                    });
+                }
+
+                titleRow.Children.Add(new TextBlock
+                {
+                    Text = string.IsNullOrWhiteSpace(card.Row.Name) ? $"Untitled {KindDisplayLabel(card.Row.Cue.Kind)}" : card.Row.Name,
+                    FontWeight = FontWeights.SemiBold,
+                    FontSize = 13,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                });
+
+                titleRow.Children.Add(new Border
+                {
+                    Padding = new Thickness(6, 1, 6, 1),
+                    CornerRadius = new CornerRadius(4),
+                    Background = card.IsBroken
+                        ? ResolveThemeBrush("WarningSubtleBrush")
+                        : ResolveThemeBrush("InfoSubtleBrush"),
+                    Child = new TextBlock
+                    {
+                        Text = KindDisplayLabel(card.Row.Cue.Kind),
+                        FontSize = 11,
+                        Foreground = card.IsBroken
+                            ? ResolveThemeBrush("WarningBrush")
+                            : ResolveThemeBrush("InfoBrush"),
+                    },
+                });
+                body.Children.Add(titleRow);
+
+                foreach (var reason in card.Reasons)
+                {
+                    body.Children.Add(new TextBlock
+                    {
+                        Text = reason,
+                        FontSize = 12,
+                        Foreground = ResolveThemeBrush("TextFillColorSecondaryBrush"),
+                        TextWrapping = TextWrapping.Wrap,
+                    });
+                }
+
+                var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 2, 0, 0) };
+                var selectBtn = new Button
+                {
+                    Content = "Select Cue",
+                    Padding = new Thickness(10, 4, 10, 4),
+                    MinHeight = 28,
+                };
+                var capturedCueId = card.Row.Cue.Id;
+                var capturedRow = card.Row;
+                selectBtn.Click += (_, _) =>
+                {
+                    workspace.SelectedCue = capturedRow;
+                    workspace.EditingCue = capturedRow.Cue;
+                    dialog.Hide();
+                };
+                actions.Children.Add(selectBtn);
+
+                var fixBtn = new Button
+                {
+                    Content = card.ActionLabel,
+                    Padding = new Thickness(10, 4, 10, 4),
+                    MinHeight = 28,
+                    Style = Application.Current.Resources["AccentButtonStyle"] as Style,
+                };
+                var capturedTarget = card.Target;
+                fixBtn.Click += (_, _) =>
+                {
+                    dialog.Hide();
+                    workspace.RequestNavigateToIssue(capturedCueId, capturedTarget);
+                };
+                actions.Children.Add(fixBtn);
+                body.Children.Add(actions);
+
+                Grid.SetColumn(body, 1);
+                cardGrid.Children.Add(body);
+
+                listPanel.Children.Add(new Border
+                {
+                    Padding = new Thickness(12, 10, 12, 10),
+                    CornerRadius = new CornerRadius(8),
+                    Background = ResolveThemeBrush("CardBackgroundFillColorDefaultBrush"),
+                    BorderBrush = isFocused
+                        ? ResolveThemeBrush("WarningBrush")
+                        : ResolveThemeBrush("CardStrokeColorDefaultBrush"),
+                    BorderThickness = new Thickness(isFocused ? 1.5 : 1),
+                    Child = cardGrid,
+                });
+            }
+
+            root.Children.Add(new ScrollViewer
+            {
+                MaxHeight = 380,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Content = listPanel,
+            });
+        }
+
+        dialog.Content = root;
 
         _warningsOpen = true;
         try
@@ -346,12 +689,19 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
         }
         catch (Exception)
         {
-            // A closing page or a second dialog can abort presentation. The
-            // warning list is informational; never surface a nested failure.
+            // A closing page or a second dialog can abort presentation.
         }
         finally
         {
             _warningsOpen = false;
+        }
+    }
+
+    private void OnNavigateToIssueRequested(object? sender, CueIssueNavigationRequest request)
+    {
+        if (!_inspectorVisible)
+        {
+            OnToggleInspectorRequested(sender, EventArgs.Empty);
         }
     }
 

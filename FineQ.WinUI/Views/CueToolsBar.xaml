@@ -247,21 +247,20 @@
                 x:Name="WarningsButton"
                 AutomationProperties.Name="Show warnings"
                 Style="{StaticResource ToolboxButtonStyle}"
-                ToolTipService.ToolTip="Show warnings">
-                <Grid Width="20" Height="20">
+                ToolTipService.ToolTip="{x:Bind WarningsToolTip, Mode=OneWay}">
+                <Grid Width="26" Height="26">
                     <ic:FluentIcon
                         Icon="Warning"
                         IconSize="Size20"
                         FontSize="16"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center" />
-                    <Ellipse
-                        Width="8"
-                        Height="8"
-                        Margin="0,-2,-2,0"
+                    <InfoBadge
+                        Margin="0,-3,-4,0"
                         HorizontalAlignment="Right"
                         VerticalAlignment="Top"
-                        Fill="{ThemeResource ErrorBrush}"
+                        Style="{StaticResource CautionValueInfoBadgeStyle}"
+                        Value="{x:Bind WarningCount, Mode=OneWay}"
                         Visibility="{x:Bind WarningsVisibility, Mode=OneWay}" />
                 </Grid>
             </Button>

@@ -16,7 +16,7 @@
     <Border
         Width="360"
         MaxHeight="360"
-        Background="{ThemeResource WindowBackgroundBrush}"
+        Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"
         BorderBrush="{ThemeResource DividerBrush}"
         BorderThickness="0,1,0,1">
         <Grid>

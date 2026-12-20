@@ -223,7 +223,8 @@ public sealed partial class MainWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Handled || Page?.IsShellInteractive != true)
+        if (e.Handled || Page?.IsShellInteractive != true
+            || WindowRoot.XamlRoot is { } root && VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Count > 0)
         {
             return;
         }

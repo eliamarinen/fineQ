@@ -4,8 +4,10 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using FineQ.Windows.Services;
 
 namespace FineQ.Windows.Views;
@@ -53,6 +55,17 @@ public sealed partial class CrashReportWindow : Window
 
     private void ConfigureWindow()
     {
+        if (MicaController.IsSupported())
+        {
+            SystemBackdrop = new MicaBackdrop();
+        }
+        else if (Content is Microsoft.UI.Xaml.Controls.Panel root
+                 && Application.Current.Resources.TryGetValue("ApplicationPageBackgroundThemeBrush", out var bg)
+                 && bg is Brush brush)
+        {
+            root.Background = brush;
+        }
+
         try
         {
             var appWindow = AppWindow;

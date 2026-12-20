@@ -91,6 +91,13 @@ internal sealed class DialogService : IDialogService
 
         switch (buttons)
         {
+            case DialogButtons.DeleteCancel:
+                // DefaultButton = Primary confirms with Enter; CloseButton dismisses with Escape.
+                dialog.PrimaryButtonText = "Delete";
+                dialog.CloseButtonText = "Cancel";
+                dialog.DefaultButton = ContentDialogButton.Primary;
+                break;
+
             case DialogButtons.Ok:
                 dialog.CloseButtonText = "OK";
                 dialog.DefaultButton = ContentDialogButton.Close;
