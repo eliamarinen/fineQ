@@ -1175,7 +1175,7 @@
                                 SizeChanged="FadeGraphCanvas_SizeChanged"
                                 PointerPressed="FadeDownCanvas_PointerPressed"
                                 PointerMoved="FadeGraphCanvas_PointerMoved"
-                                PointerReleased="FadeDownCanvas_PointerReleased"
+                                PointerReleased="FadeGraphCanvas_PointerReleased"
                                 PointerCaptureLost="FadeGraphCanvas_PointerCaptureLost"
                                 IsTabStop="True"
                                 KeyDown="FadeGraphCanvas_KeyDown" />
