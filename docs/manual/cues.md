@@ -75,7 +75,8 @@ Start, Stop, Pause, Load, Reset, Go To (moves the standby playhead), Arm, Disarm
 Devamp (exits a looping cue's current iteration and stops when it finishes), and Target
 (assigns a target or number).
 
-Shortcuts `⌥⌘1` through `⌥⌘5` add Start, Stop, Pause, Load, and Reset cues right away.
+Shortcuts `⌥⌘1` through `⌥⌘5` (`Ctrl+Alt+1` through `Ctrl+Alt+5` on Windows) add
+Start, Stop, Pause, Load, and Reset cues right away.
 
 ## Triggers and second-trigger behavior
 

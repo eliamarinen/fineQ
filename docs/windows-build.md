@@ -23,12 +23,11 @@ on Windows.
 
 ## Status
 
-The WinUI project, its unpackaged self-contained configuration and the shared core service
-are checked in. Building it on Windows needs the .NET 10 toolchain plus the MSVC and Windows
-SDK components listed below. The shell is still being ported: view models and platform
-services are moving into `FineQ.WinUI/`, while the cue list, inspector, transport bar and
-settings views and the Velopack startup hook are still being wired. Treat interactive
-parity as outstanding; see the [parity map](windows-parity.md) for the per-surface status.
+The WinUI 3 app is built and published on GitHub Releases alongside macOS (`v0.3.0` and
+subsequent `v0.4.0-alpha.x` pre-releases). Building it locally on Windows needs the
+.NET 10 toolchain plus the MSVC and Windows SDK components listed below. Some features
+and platform hooks are still catching up with macOS — see the
+[parity map](windows-parity.md) for the per-surface status.
 
 ## Prerequisites (Windows)
 
@@ -177,8 +176,9 @@ the C# file.
 ## Package dependencies
 
 `FineQ.WinUI.csproj` references `Microsoft.WindowsAppSDK 2.7.2` (WinUI 3 and the app-local
-runtime), `Microsoft.Windows.SDK.BuildTools` and
-`Microsoft.Windows.SDK.BuildTools.WinApp` (WinApp CLI support), `NAudio 2.2.1` for WASAPI
-playback, device enumeration and MIDI output,
-`WinUI.TableView 1.5.2` for the cue list control and `Velopack 1.2.161` for installer
-packaging and in-app updates.
+runtime), `Microsoft.Windows.SDK.BuildTools 10.0.28000.3231` and
+`Microsoft.Windows.SDK.BuildTools.WinApp 0.8.0` (WinApp CLI support), `NAudio 2.2.1` for
+WASAPI/WinMM playback, device enumeration and MIDI output,
+`CommunityToolkit.WinUI.Controls.Segmented 8.3.261208`, `FluentIcons.WinUI 2.2.345`,
+`WinUIEx 2.9.3`, `BugSplat 9.6.0` (optional, inactive unless a database is configured),
+and `Velopack 1.2.161` for installer packaging and update hooks.

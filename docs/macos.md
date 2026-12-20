@@ -72,7 +72,7 @@ Bindings are remappable per show in the app's settings. These are the macOS defa
 | Pause/resume running cue | `P` |
 | Start cue | `⌘Return` |
 | Stop cue | `⌥⌘.` |
-| Edit cue name | `⌥⌘E` |
+| Edit cue name | `Q` |
 | Duplicate cue | `⌘D` |
 | Set as Standby | `⌘L` |
 | Show Warnings | `⌘B` |
@@ -106,5 +106,4 @@ hardware-specific output patches may need to be remapped on the destination mach
 - [User Manual](manual/index.md) and [Settings and shortcuts](manual/settings-and-shortcuts.md) for day-to-day operation.
 - [Updates and signing](macos-updates.md) for the in-app updater and release signing keys.
 - [Download](releases.md) for release assets and installation notes.
-- [Windows parity map](windows-parity.md) for the shared-core surface and the Windows
-  frontend status.
+- [Windows build and verify](windows-build.md) and [Windows parity map](windows-parity.md) for the Windows app.

@@ -14,9 +14,9 @@ The standby playhead points to the cue that'll fire next when you press GO (`Spa
 | Red | GO is blocked by double-GO protection, or a panic fade is running. |
 | Gray | Nothing is on standby. |
 
-Press `⌘L` to set the selected cue as standby, or `⇧⌘L` to scroll to it. Use `=` and
-`-` to jump between cue sequences. `⌘J` selects a cue by number, and `⇧⌘J` moves the
-playhead to a cue by number.
+Press `⌘L` (`Ctrl+L`) to set the selected cue as standby, or `⇧⌘L` (`Ctrl+Shift+L`) to
+scroll to it. Use `=` and `-` to jump between cue sequences. `⌘J` (`Ctrl+J`) selects a
+cue by number, and `⇧⌘J` (`Ctrl+Shift+J`) moves the playhead to a cue by number.
 
 ## Double-GO protection
 
@@ -28,24 +28,25 @@ to the GO button, `Space`, and remote OSC `/go`.
 
 ## Stopping and Panic
 
-| Action | Default shortcut | Effect |
-| --- | --- | --- |
-| Panic | `Esc` | Fades out running cues over the show's Panic duration. Press `Esc` again to hard-stop right away. |
-| Panic selected cue | `S` | Fades out only the selected cue. |
-| Stop All | `⌘.` | Hard-stops running cues immediately. |
-| Pause All | `[` | Pauses running cues. |
-| Resume All | `]` | Resumes paused cues. |
-| Reset All | `⇧⌘R` | Hard-stops cues and resets to the start of the show. |
+| Action | macOS | Windows | Effect |
+| --- | --- | --- | --- |
+| Panic | `Esc` | `Esc` | Fades out running cues over the show's Panic duration. Press `Esc` again to hard-stop right away. |
+| Panic selected cue | `S` | `S` | Fades out only the selected cue. |
+| Stop All | `⌘.` | `Ctrl+.` | Hard-stops running cues immediately. |
+| Pause All | `[` | `[` | Pauses running cues. |
+| Resume All | `]` | `]` | Resumes paused cues. |
+| Reset All | `⇧⌘R` | `Ctrl+Shift+R` | Hard-stops cues and resets to the start of the show. |
 
-For a single cue, press `P` to pause or resume the running cue, `⌘Return` to start the
-selected cue, `⌥⌘P` to pause or resume it, and `⌥⌘.` to stop it.
+For a single cue, press `P` to pause or resume the running cue, `⌘Return`
+(`Ctrl+Enter`) to start the selected cue, `⌥⌘P` (`Ctrl+Alt+P`) to pause or resume it,
+and `⌥⌘.` (`Ctrl+Alt+.`) to stop it.
 
 ## Preview and Audition
 
 Preview (`V`) starts the selected cue right away. It skips the cue's pre-wait and
-continuation chain. Audition (`⌥V`) plays an Audio cue on your audition output device
-(such as headphones) without moving the standby playhead. Set the device in
-[Settings and shortcuts](settings-and-shortcuts.md).
+continuation chain. Audition (`⌥V` on macOS, `Alt+V` on Windows) plays an Audio cue on
+your audition output device (such as headphones) without moving the standby playhead.
+Set the device in [Settings and shortcuts](settings-and-shortcuts.md).
 
 ## Active Cues
 
@@ -54,12 +55,13 @@ running cue's progress with pause, resume, and stop buttons on every row.
 
 ## Warnings
 
-Press `⌘B` (or click the warnings indicator) to open the Warnings window. It catches
-Audio cues with missing or unassigned files, Groups with a broken child cue, offline
-audio output devices, and Playlist crossfades longer than a child track.
+Press `⌘B` (`Ctrl+B`) or click the warnings indicator to open the Warnings window. It
+catches Audio cues with missing or unassigned files, Groups with a broken child cue,
+offline audio output devices, and Playlist crossfades longer than a child track.
 
 ## Show Mode
 
-Press `⇧⌘]` to turn on Show Mode before doors open. Editing controls lock read-only and
-cue deletion is disabled. fineQ remembers Show Mode across launches, so a show Mac
-reopens locked until you press `⇧⌘[`.
+Press `⇧⌘]` (`Ctrl+Shift+]`) to turn on Show Mode before doors open. Editing controls
+lock read-only and cue deletion is disabled. Exit with `⇧⌘[` (`Ctrl+Shift+[`). On
+macOS, fineQ remembers Show Mode across launches so a show Mac reopens locked; on
+Windows, relaunching returns to Edit Mode.

@@ -48,9 +48,10 @@ launch. Right-click fineQ.app in Applications and choose Open, or allow it under
 Settings > Privacy & Security.
 </div>
 
-Windows builds are published on GitHub Releases alongside macOS, though parts of the
-Windows app are still catching up. Check the [Windows parity map](windows-parity.md)
-for what works and what's still in progress.
+Windows builds are published on GitHub Releases alongside macOS and aren't code-signed,
+so Microsoft Defender SmartScreen may warn on first run (click **More info** and then
+**Run anyway**). Parts of the Windows app are still catching up — check the
+[Windows parity map](windows-parity.md) for what works and what's still planned.
 
 If you're new to fineQ, start with [Getting started](manual/getting-started.md). If
 you'd rather build from source, instructions live under Developing in

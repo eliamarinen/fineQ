@@ -80,8 +80,8 @@ hide:
       </tr>
       <tr>
         <td>Windows</td>
-        <td>In progress</td>
-        <td>No installer yet. <a href="windows-parity/">Parity map</a></td>
+        <td>Available</td>
+        <td>Windows 10/11 (x64). <a href="releases/">Download</a> · <a href="windows-parity/">Parity map</a></td>
       </tr>
     </tbody>
   </table>

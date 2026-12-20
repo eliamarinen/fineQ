@@ -11,10 +11,10 @@ app-local, and Velopack produces the installer and updater that operators use. T
 under `apps/windows/` is kept as a frozen reference during the migration and is no longer
 built or released.
 
-**Status:** the workflow, packaging and update code target the WinUI app. The WinUI shell
-is still being ported, so the first Windows release from this pipeline is also the first
-WinUI release. Treat this document as the intended pipeline, not as a record of a
-successful WinUI release.
+**Status:** this pipeline is live and publishes the WinUI 3 app to GitHub Releases
+(`v0.3.0` and subsequent `v0.4.0-alpha.x` pre-releases). Builds are currently unsigned,
+and the in-app `CheckForUpdatesAsync` check still needs to be wired into
+`FineQ.WinUI/App.xaml.cs` (see [Auto-update behaviour](#auto-update-behaviour)).
 
 ## Versions and tags
 
@@ -43,8 +43,10 @@ release for the tag that triggered the run. Only the numeric version is normalis
 [`../.github/workflows/windows-release.yml`](https://github.com/eliamarinen/fineQ/blob/main/.github/workflows/windows-release.yml)
 runs on `windows-latest` and is triggered by:
 
-- a pushed tag matching `v*`;
-- `workflow_dispatch` with an optional semver input.
+- a pushed tag matching `v*` (hyphenated semver tags like `v0.4.0-alpha.8` are marked as
+  pre-releases automatically);
+- `workflow_dispatch` with optional `version`, `tag`, `build_only`, and `prerelease`
+  inputs.
 
 It requests `permissions: contents: write` because Velopack creates or updates a GitHub
 release. The `GITHUB_TOKEN` is passed to `vpk` through the `VPK_TOKEN` environment
@@ -168,8 +170,13 @@ private static void Main(string[] args)
 }
 ```
 
-The update check is started by the window or view model after the shell is up, without
-awaiting it, so the window appears immediately:
+The update check flow below is implemented in the frozen WPF reference
+(`apps/windows/App.xaml.cs`) and has not yet been wired into `FineQ.WinUI/App.xaml.cs`.
+For now, `FineQ.WinUI` runs `VelopackApp.Build().Run()` for install/update hooks, while
+operators update by downloading the latest installer from GitHub Releases.
+
+Target behavior once wired in WinUI (started after the shell is up, without awaiting it,
+so the window appears immediately):
 
 1. Builds `new UpdateManager(new GithubSource("https://github.com/eliamarinen/fineQ",
    accessToken: null, prerelease: false))`. Public releases only, unauthenticated.
@@ -221,11 +228,10 @@ To exercise the updater end to end:
 
 ## What is not verified
 
-- The WinUI shell is still being ported, so no release has been produced from this
-  pipeline yet.
-- The install/update cycle, icon, shortcuts and uninstall behaviour are unverified for the
-  WinUI app. They were designed for the WPF reference and are carried over unchanged
-  where the WinUI APIs allow it.
+- The in-app `CheckForUpdatesAsync` prompt is not yet wired into
+  `FineQ.WinUI/App.xaml.cs`, so automated update prompts and deferred live-show restarts
+  have not been exercised on WinUI.
+- Installers are currently unsigned (SmartScreen warns on first launch).
 - The static checks in
   [`../apps/windows/tests/verify-port.sh`](https://github.com/eliamarinen/fineQ/blob/main/apps/windows/tests/verify-port.sh)
   target the WPF reference tree; they prove that the reference wiring exists in source,

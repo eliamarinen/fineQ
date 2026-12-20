@@ -1,6 +1,6 @@
 # Settings and shortcuts
 
-Show Settings options and the default macOS keyboard shortcuts.
+Show Settings options and the default macOS and Windows keyboard shortcuts.
 
 ## Show Settings reference
 
@@ -12,11 +12,11 @@ Show Settings options and the default macOS keyboard shortcuts.
 | Transport | Auto-number new cues | Assigns sequential numbers as you add cues. |
 | Transport | Enable auto-load for new cues | Turns on auto-load by default for new cues. |
 | Transport | Lock playhead to selection | Keeps the standby playhead on the selected row. |
-| Remote control | Listen for OSC on 127.0.0.1 | Enables the local OSC listener (default port `53001`). See [Audio, MIDI, and OSC](connections.md). |
-| Remote control | Enable MIDI input (fineQ Input) | Publishes the virtual MIDI trigger port for this session. |
-| Audition output | Audition device | Output for `⌥V`, or Same as cue output. |
-| Audition output | Refresh Devices | Re-scans connected audio outputs. |
-| Performance | Show Mode note | Reminds you that Show Mode persists across launches. |
+| Remote control / Remote | Listen for OSC on 127.0.0.1 | Enables the local OSC listener (default port `53001`). See [Audio, MIDI, and OSC](connections.md). |
+| Remote control / Remote | Enable MIDI input (fineQ Input) | Publishes the virtual MIDI trigger port for this session (macOS only right now). |
+| Audition output / Audition | Audition device | Output for `⌥V` (`Alt+V` on Windows), or Same as cue output. |
+| Audition output / Audition | Refresh Devices | Re-scans connected audio outputs. |
+| Performance | Show Mode note | Reminds you that Show Mode locks editing during a performance (persisted across launches on macOS). |
 | Privacy | Anonymous reporting | Opt-in crash and error reporting (off by default). See [Privacy and troubleshooting](privacy-and-safety.md). |
 
 ## Default keyboard shortcuts (QLab 5 layout)

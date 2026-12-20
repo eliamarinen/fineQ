@@ -9,15 +9,14 @@ is the **frozen reference** during the migration: it still owns the generated bi
 UI-agnostic platform layer and the shared services that the WinUI project compiles
 directly, and it is where each surface was first implemented.
 
-It is a **status report, not a promise**. The WPF reference was written on macOS, where
-there is no .NET SDK, no Windows runtime, no Windows audio device and no QLab. The WinUI
-project takes the same contract into a supported Windows toolchain, but its shell is still
-being assembled and the cue surfaces are only partly ported. Nothing in this document is a
-substitute for compiling and running the app on Windows.
+It is a **status report, not a promise**. The WinUI 3 app now builds and ships on
+GitHub Releases (`v0.3.0` and `v0.4.0-alpha.x` pre-releases). The original WPF reference
+was written on macOS, and some Windows surfaces and hardware paths still need follow-up
+verification on real rigs. Nothing in this document is a substitute for testing a build
+with your actual audio, MIDI, and OSC hardware.
 
-- Last reviewed: 2026-12-13, against the Windows reference tree at that revision.
-  The tree is being written in parallel, so `bash apps/windows/tests/verify-port.sh`
-  is the authoritative check for what exists in the reference today.
+- Last reviewed: 2026-12-20, against `FineQ.WinUI/` and the `v0.4.0-alpha.8` release.
+  `bash apps/windows/tests/verify-port.sh` checks the frozen WPF reference tree.
 - WinUI project: [`FineQ.WinUI/FineQ.WinUI.csproj`](https://github.com/eliamarinen/fineQ/blob/main/FineQ.WinUI/FineQ.WinUI.csproj),
   with build and packaging notes in [`FineQ.WinUI/README.md`](https://github.com/eliamarinen/fineQ/blob/main/FineQ.WinUI/README.md).
 - Source of truth for the Windows public surface: [`apps/windows/CONTRACT.md`](https://github.com/eliamarinen/fineQ/blob/main/apps/windows/CONTRACT.md).
@@ -48,26 +47,26 @@ surface but lives under `FineQ.WinUI/`. If a path does not exist yet, the status
 
 | Concern | Now | Status |
 | --- | --- | --- |
-| Shell | WinUI 3 `FineQ.WinUI/App.xaml.cs`, `MainWindow.xaml`, `MainPage.xaml` | **In progress**: window, title bar, transport, cue toolbox and inline notices exist; remaining cue surfaces still being ported |
+| Shell | WinUI 3 `FineQ.WinUI/App.xaml.cs`, `MainWindow.xaml`, `MainPage.xaml`, `Views/*` | **Shipped**: window, Mica title bar, splash screen, Welcome, transport, cue toolbox, cue list, inspector, cue editor, active cues, settings, warnings dialog, and inline notices are live in `v0.3.0` / `v0.4.0-alpha.x` |
 | Generated bindings | `apps/windows/bindings/fineq_ffi.cs`, linked by both projects | **Shared** unchanged |
 | Platform layer | `apps/windows/Platform/*.cs`, linked into `FineQ.WinUI` | **Shared** unchanged, no WPF dependency |
 | Services | `FineQCoreService`, `AppLog`, `CrashReporter`, `RecentShows` from `apps/windows/Services/`, linked into `FineQ.WinUI` | **Shared** unchanged |
-| Views, view models, keyboard dispatch | WPF `apps/windows/Views`, `ViewModels`, `MainWindow` key handling | **Frozen reference**; the WinUI port re-authors the XAML and uses `KeyboardAccelerator` and WinRT pickers/drag-drop. View models and key chord types are already moving into `FineQ.WinUI/` |
-| Installer and updater | Velopack, unpackaged, app-local Windows App SDK | **Target** for the WinUI app; see [Windows release](windows-release.md) |
+| Views, view models, keyboard dispatch | WinUI 3 `FineQ.WinUI/Views`, `ViewModels`, `Services` (WPF `apps/windows/` kept as frozen reference) | **Shipped** in WinUI; view models, views, QLab 5 shortcuts, and WinRT pickers/drag-drop are implemented |
+| Installer and updater | Velopack, unpackaged, app-local Windows App SDK | **Shipped** installer and portable zip; `VelopackApp.Build().Run()` runs on startup, in-app `CheckForUpdatesAsync` prompt not yet wired in WinUI |
 
 ## Architecture at a glance
 
 | Layer | macOS | Windows | Status |
 | --- | --- | --- | --- |
 | Cue model, transport, groups, undo, persistence | `crates/fineq-*` via `Core` | same Rust crates via `uniffi.fineq_ffi` | **Core** |
-| Generated bindings | `target/macos/bindings/fineq_ffi.swift` | `apps/windows/bindings/fineq_ffi.cs` | **Core** (generated; not compiled here) |
-| Application shell | SwiftUI `FineQApp.swift` | WinUI 3 `FineQ.WinUI/App.xaml.cs`, `MainWindow.xaml`, `MainPage.xaml`, `Views/` (WPF reference: `apps/windows/Views/MainWindow.xaml`) | **In progress** (WinUI views and view models are being ported; the WPF reference has source for every contract view) |
-| Workspace state and commands | `ShowWorkspace`, `RunningModel` | `FineQ.WinUI/ViewModels/WorkspaceViewModel.cs`, `FineQ.WinUI/ViewModels/CueRowViewModel.cs` | **Partial** (ported into WinUI; not yet compiled or verified on Windows) |
-| Output | `ShowOutput` (AVFoundation/CoreMIDI/Network) | `Platform/WindowsOutputSink.cs`, `AudioOutput.cs`, `MidiOutput.cs`, `OscOutput.cs` (shared into `FineQ.WinUI`) | **Partial** (NAudio/WinMM source present; no hardware run) |
-| Input | `ShowInput` (UDP OSC + CoreMIDI) | `Services/OscInput.cs`, `Services/MidiInput.cs` | **Planned** (no listener source yet; `Core.HandleOscPacket` is unused) |
-| Remappable shortcuts | `KeyboardBindings.swift` | `Services/KeyboardBindings.cs` | **Partial** (store and reference UI; `MainWindow` key dispatch wired, several commands still unimplemented) |
-| Settings | `ShowSettings.swift` | `Views/SettingsView.xaml`, `Views/KeyboardSettingsView.xaml` | **Partial** (source present; MIDI hooks fall back to reflection) |
-| Show files (.fineq) | UTType package | folder/package path handled by core | **Core** model; Windows pickers/recent list **Partial**; shell association **Planned** |
+| Generated bindings | `target/macos/bindings/fineq_ffi.swift` | `apps/windows/bindings/fineq_ffi.cs` | **Core** (generated) |
+| Application shell | SwiftUI `FineQApp.swift` | WinUI 3 `FineQ.WinUI/App.xaml.cs`, `MainWindow.xaml`, `MainPage.xaml`, `Views/` | **Shipped** (Fluent refresh, splash, Welcome, Warnings dialog, delete confirmation) |
+| Workspace state and commands | `ShowWorkspace`, `RunningModel` | `FineQ.WinUI/ViewModels/WorkspaceViewModel.cs`, `CueRowViewModel.cs`, `CueEditorViewModel.cs` | **Shipped** (built and released; some contract gaps remain) |
+| Output | `ShowOutput` (AVFoundation/CoreMIDI/Network) | `Platform/WindowsOutputSink.cs`, `AudioOutput.cs`, `MidiOutput.cs`, `OscOutput.cs` (shared into `FineQ.WinUI`) | **Partial** (NAudio/WinMM playback, fades, meters, MIDI/OSC send) |
+| Input | `ShowInput` (UDP OSC + CoreMIDI) | `Platform/OscInput.cs` (wired in `WindowsOutputSink`); MIDI input **Planned** | **Partial** (OSC listener on `127.0.0.1` implemented; no MIDI input service yet) |
+| Remappable shortcuts | `KeyboardBindings.swift` | `FineQ.WinUI/Services/KeyboardBindings.cs`, `KeyboardCommand.cs` | **Partial** (QLab 5 defaults, store, settings UI, and dispatch wired) |
+| Settings | `ShowSettings.swift` | `FineQ.WinUI/Views/SettingsView.xaml`, `KeyboardSettingsView.xaml`, `ReportConsentView.xaml` | **Shipped** (Show, Remote, Audition, Keyboard, Privacy tabs) |
+| Show files (.fineq) | UTType package | portable bundle folder handled by core | **Core** model; pickers and recent list **Shipped**; shell file association **Planned** |
 
 The most important parity fact: **all show semantics already live in the Rust core**.
 The Windows port is a re-implementation of the frontend, not of cue timing, cue
@@ -83,7 +82,7 @@ usually a missing view / command / device adapter, not missing business logic.
 | Group | Mode, Timeline / Playlist / Children | `CueEditorView` group pages, `GroupModeGrid` equivalent | **Core** model; editor **Partial** |
 | Wait | Basics (duration, pre-wait, continue) | `CueEditorView` | **Core** model; editor **Partial** |
 | Control | Basics plus action-specific settings | `CueEditorView`, transport-cue commands | **Core** model; editor **Partial** |
-| Network (OSC) | Destination, address, typed arguments | `CueEditorView` OSC page; `Platform/OscOutput` | **Core** codec/model; sender **Partial**; listener **Planned** |
+| Network (OSC) | Destination, address, typed arguments | `CueEditorView` OSC page; `Platform/OscOutput` + `Platform/OscInput` | **Core** codec/model; sender and loopback listener implemented |
 | MIDI | Note/CC/Program/Show Control fields | `CueEditorView` MIDI page; `Platform/MidiOutput` | **Core** codec/model; sender **Partial**; input **Planned** |
 | Memo | Basics only | `CueEditorView` | **Core** model; editor **Partial** |
 
@@ -128,11 +127,11 @@ the Windows contract command (where one exists) and the real Windows status.
 | Add cue (8 kinds) | cue toolbox + context menu | `AddCueCommand(KindDto)` | **Partial** |
 | Add Control cue preset | `TransportCueActions.swift`; `Core.AddControlCue` | `AddTransportCueCommand(ControlActionDto)` | **Partial**; all ten presets exposed |
 | Edit selected name | `edit()` focuses the name field | `EditSelectedCommand`, `EditingCue` | **Partial** |
-| Delete selected | guarded by Show Mode and running cues | `DeleteSelectedCommand` | **Partial** |
+| Delete selected | guarded by Show Mode and running cues | `DeleteSelectedCommand` | **Partial** (includes delete confirmation dialog) |
 | Move cue up/down | `Core.MoveCue(±1)` | `MoveCueUpCommand`, `MoveCueDownCommand` | **Partial** |
 | Duplicate cue | `duplicate()` | none in contract | **Partial** (`DuplicateSelectedCommand`, `DuplicateCue`) |
 | Save / Open / New | File menu, recent shows | `SaveCommand`, `OpenCommand`, `NewCommand` | **Partial**; Save As and unsaved-change prompt are incomplete |
-| Show Settings / Warnings | sheets | `ShowSettingsCommand`, `ShowWarningsCommand` | **Partial**; events are wired; Settings opens a window and Cue Warnings a dialog; warnings content still being ported |
+| Show Settings / Warnings | sheets | `ShowSettingsCommand`, `ShowWarningsCommand` | **Shipped**; Settings opens a window, Cue Warnings opens a dialog with warning badges on the cue toolbox and transport bar |
 | Toggle Show Mode | read-only performance mode, persisted | `ToggleShowModeCommand` | **Partial**; persistence planned |
 | Double-GO protection | `Snapshot.GoBlocked`, colored GO border | `Snapshot.GoBlocked` | **Core** state; UI **Partial** (`TransportBar`: green armed, orange broken, red blocked/panicking, gray idle) |
 | Engine fault / recovery notice | `Snapshot.EngineFaulted`, `RecoveryNotice` | same | **Core** state; UI **Partial** (inline banners in `MainPage.xaml`) |
@@ -224,7 +223,7 @@ stop & restart, devamp, plus play next/previous for Playlist groups.
 | Auto-number new cues | `ShowSettingsView` | `SettingsView` | **Partial** |
 | Auto-load new cues | `ShowSettingsView` | `SettingsView` | **Partial** |
 | Lock playhead to selection | `ShowSettingsView` | `SettingsView` | **Partial** |
-| OSC listen enable + port (default 53001) | `ShowSettingsView`, `ShowInput` | `SettingsView`; listener **Planned** | **Partial** (core setting and sink loopback guard synced; no socket) |
+| OSC listen enable + port (default 53001) | `ShowSettingsView`, `ShowInput` | `SettingsView`, `Platform/OscInput.cs` | **Partial** (loopback UDP listener wired via `WindowsOutputSink`) |
 | MIDI input enable (“fineQ Input”) | `ShowSettingsView`, `ShowInput` | `SettingsView`; `WorkspaceSettings.MidiInputEnabled`; listener **Planned** | **Partial** (persisted switch; no listener) |
 | Audition output device | `ShowSettingsView` | `SettingsView` | **Partial** |
 | Refresh devices | `ShowOutput.reportDevices` | `Platform/DeviceRegistry` | **Partial** (`WindowsOutputSink.ReportDevices`; not called from App yet) |
@@ -263,7 +262,7 @@ The macOS default set (all 35 commands) and its Windows mapping:
 | Start cue | ⌘Return | Ctrl+Enter | **Partial** |
 | Pause/resume cue | ⌥⌘P | Ctrl+Alt+P | **Partial** |
 | Stop cue | ⌥⌘. | Ctrl+Alt+. | **Partial** |
-| Edit cue name | ⌥⌘E | Ctrl+Alt+E | **Partial** |
+| Edit cue name | Q | Q | **Partial** |
 | Duplicate cue | ⌘D | Ctrl+D | **Partial** |
 | Move cue up / down | ⌥⌘↑ / ⌥⌘↓ | Ctrl+Alt+Up/Down | **Partial** |
 | Set as Standby | ⌘L | Ctrl+L | **Partial** |
@@ -295,7 +294,7 @@ declarations exist, not that the mapping is usable.
 | Network.framework UDP OSC | `UdpClient` (`OscOutput`) | **Partial** (send only) |
 | CoreMIDI output + destinations | NAudio `MidiOut` (WinMM) | **Partial** |
 | CoreMIDI virtual input (“fineQ Input”) | Windows MIDI input or virtual port | **Planned**; may require loopMIDI |
-| OSC listener on 127.0.0.1 | UDP listener | **Planned**; `Core.HandleOscPacket` has no caller |
+| OSC listener on 127.0.0.1 | `Platform/OscInput.cs` (wired in `WindowsOutputSink`) | **Partial** (loopback UDP listener calls `Core.HandleOscPacket`) |
 | `OutputSink.Enqueue` dispatches to a background queue and never calls `Core` | `SerialWorker` queues per output | **Partial** (source conforms; static script checks for obvious violations) |
 
 ## Platform-specific behavior that will differ
@@ -491,9 +490,9 @@ logic. They are listed here because a static declaration check cannot catch them
    Several commands still return `false` because the view-model APIs do not exist:
    Flag Selected, Cycle Continue, Select Cue, Move Playhead, Next/Previous Sequence and
    Show Inspector.
-2. **OSC/MIDI input:** no input service exists; `Core.HandleOscPacket` has no caller.
-   `MidiInputEnabled` is persisted and exposed, but no platform listener consumes
-   `MidiInputEnabledChanged`.
+2. **MIDI input:** `MidiInputEnabled` is persisted and exposed, but no Windows MIDI input
+   service consumes `MidiInputEnabledChanged`. (Inbound OSC on `127.0.0.1` is wired via
+   `Platform/OscInput.cs` and `WindowsOutputSink`.)
 3. `WorkspaceViewModel.MediaDurationRequested` has no subscriber, so audio cues
    without an explicit end time show the model's placeholder duration rather than
    the decoded media length.
@@ -502,24 +501,21 @@ logic. They are listed here because a static declaration check cannot catch them
 5. `Save As`, Undo/Redo, playhead next/previous, next/previous sequence, Load Last
    Selected, Reset cue and Go To cue are not in the contract command set (some have
    methods or context-menu handlers, but no shared command).
+6. **Updater check:** `FineQ.WinUI/App.xaml.cs` calls `VelopackApp.Build().Run()`, but
+   the in-app `CheckForUpdatesAsync` / `GithubSource` check still only lives in the WPF
+   reference (`apps/windows/App.xaml.cs`).
 
 ## Remaining work, in dependency order
 
-The list below was written against the WPF reference. Every item still has to land in
-WinUI as well, and the WinUI port adds the packaging step (Velopack hook, startup and
-install/update prompt) described in [Windows release](windows-release.md).
-
-1. Compile the full shell (all contract views exist and MainWindow now opens Settings
-   and Cue Warnings); verify Warnings/Active Cues surfaces interactively.
-2. Connect `MediaDurationRequested`, `ConfirmDiscardChanges` and
-   `MidiInputEnabledChanged` in the shell. `AttachCore`, sink-before-Core disposal
-   and the Settings/Warnings subscriptions are already in place.
-3. Finish the keyboard dispatch cases that currently return `false` (Flag, Continue,
-   Select Cue, Move Playhead, sequences, Show Inspector) and add text-focus guards
-   where missing.
-4. Add OSC and MIDI input services and call `Core.HandleOscPacket` /
-   `Core.StartCue`/`ReleaseCue` with the same debounce rules as macOS.
-5. Fill contract gaps (Undo/Redo, Save As, playhead/sequence, Load Last Selected)
-   or expose them as view-model commands instead of view code-behind.
-6. Windows verification: compile, run the smoke test, manual audio/MIDI/OSC pass,
-   accessibility and keyboard-layout pass.
+1. Wire `CheckForUpdatesAsync` into `FineQ.WinUI/App.xaml.cs` so installed copies prompt
+   for updates automatically (see [Windows release](windows-release.md)).
+2. Persist `ShowMode` across launches on Windows (macOS already stores it in
+   `UserDefaults`).
+3. Connect `MediaDurationRequested`, `ConfirmDiscardChanges` and
+   `MidiInputEnabledChanged` in the WinUI shell.
+4. Add a Windows MIDI input service and call `Core.StartCue`/`ReleaseCue` with the same
+   debounce rules as macOS.
+5. Finish remaining keyboard dispatch cases and contract gaps (Undo/Redo, Save As,
+   playhead/sequence, Load Last Selected).
+6. Code-sign the Windows installer and complete manual audio/MIDI/OSC, accessibility,
+   and keyboard-layout passes on Windows hardware.
