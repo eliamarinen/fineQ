@@ -25,4 +25,7 @@ pub enum ModelError {
 
     #[error("invalid bundle path: {0}")]
     InvalidPath(PathBuf),
+
+    #[error("{0}")]
+    Musicue(String),
 }

@@ -16,13 +16,15 @@ internal sealed class ClassifiedFiles
 {
     public List<string> Shows { get; } = new();
 
+    public List<string> Musicue { get; } = new();
+
     public List<string> Audio { get; } = new();
 
     public List<string> Unsupported { get; } = new();
 
-    public bool IsEmpty => Shows.Count == 0 && Audio.Count == 0 && Unsupported.Count == 0;
+    public bool IsEmpty => Shows.Count == 0 && Musicue.Count == 0 && Audio.Count == 0 && Unsupported.Count == 0;
 
-    public int Count => Shows.Count + Audio.Count + Unsupported.Count;
+    public int Count => Shows.Count + Musicue.Count + Audio.Count + Unsupported.Count;
 }
 
 /// <summary>
@@ -55,6 +57,13 @@ internal sealed class FileImportService
     public static bool IsAudioFile(string path) =>
         !string.IsNullOrWhiteSpace(path) && AudioExtensions.Contains(Path.GetExtension(path));
 
+    public static bool IsMusicueFile(string path) =>
+        !string.IsNullOrWhiteSpace(path)
+        && string.Equals(
+            Path.GetExtension(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)),
+            ".musicue",
+            StringComparison.OrdinalIgnoreCase);
+
     public static bool IsShowPackage(string path)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -85,6 +94,10 @@ internal sealed class FileImportService
             if (IsShowPackage(path))
             {
                 classified.Shows.Add(path);
+            }
+            else if (IsMusicueFile(path))
+            {
+                classified.Musicue.Add(path);
             }
             else if (IsAudioFile(path))
             {

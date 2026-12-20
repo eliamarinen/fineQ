@@ -9,7 +9,9 @@ use fineq_engine::{Engine, Phase, RunningCue};
 use fineq_model::{
     ContinueMode, ControlAction, Cue, CueColor, CueId, CueKind, CueList, CuePayload,
     FadeAudioDomain, FadeCurve, FadeCurvePoint, FadeCurveShape, FadeCurveSpec, GroupMode,
-    MidiMessageSpec, OscArg, SecondTriggerAction, Show, load_bundle, save_bundle_with_show,
+    MidiMessageSpec, MusicueImportResult, MusicuePreview, MusicuePreviewCue, OscArg,
+    SecondTriggerAction, Show, convert_musicue, load_bundle,
+    preview_musicue as model_preview_musicue, save_bundle_with_show,
 };
 use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -1971,10 +1973,150 @@ impl Core {
         *lock(&self.recovery) = None;
     }
 
+    /// Converts a `.musicue` workspace archive into a `.fineq` bundle and opens it in this core.
+    pub fn import_musicue(
+        &self,
+        source_path: String,
+        destination_path: String,
+    ) -> Result<MusicueImportResultDto, CoreError> {
+        let _guard = lock(&self.persist);
+        let imported = convert_musicue(Path::new(&source_path), Path::new(&destination_path))
+            .map_err(fail)?;
+        let summary = MusicueImportResultDto::from(&imported);
+        let mut engine = lock(&self.engine);
+        engine.replace_show(imported.show);
+        if let Some(standby) = imported.standby_cue_id {
+            engine.set_playhead(Some(standby));
+        }
+        let revision = engine.revision();
+        *lock(&self.path) = Some(imported.bundle_dir);
+        *lock(&self.saved_revision) = Some(revision);
+        *lock(&self.recovery) = None;
+        Ok(summary)
+    }
+
     /// Dismisses the "Recovered from backup" banner.
     pub fn clear_recovery_notice(&self) {
         *lock(&self.recovery) = None;
     }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MusicuePreviewCueDto {
+    pub id: i32,
+    pub depth: u32,
+    pub kind_label: String,
+    pub number: String,
+    pub name: String,
+    pub summary: String,
+    pub duration_secs: f64,
+    pub pre_wait_secs: f64,
+    pub post_wait_secs: f64,
+    pub armed: bool,
+    pub flagged: bool,
+    pub loop_enabled: bool,
+    pub has_embedded_audio: bool,
+    pub audio_missing: bool,
+    pub warnings: Vec<String>,
+}
+
+impl From<MusicuePreviewCue> for MusicuePreviewCueDto {
+    fn from(c: MusicuePreviewCue) -> Self {
+        Self {
+            id: c.id,
+            depth: c.depth as u32,
+            kind_label: c.kind.label().to_owned(),
+            number: c.number,
+            name: c.name,
+            summary: c.summary,
+            duration_secs: c.duration_secs,
+            pre_wait_secs: c.pre_wait_secs,
+            post_wait_secs: c.post_wait_secs,
+            armed: c.armed,
+            flagged: c.flagged,
+            loop_enabled: c.loop_enabled,
+            has_embedded_audio: c.has_embedded_audio,
+            audio_missing: c.audio_missing,
+            warnings: c.warnings,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MusicuePreviewDto {
+    pub title: String,
+    pub version: i32,
+    pub master_gain: f32,
+    pub standby_cue_id: Option<i32>,
+    pub notes: String,
+    pub total_cues: u32,
+    pub audio_cues: u32,
+    pub group_cues: u32,
+    pub fade_cues: u32,
+    pub embedded_audio_count: u32,
+    pub missing_audio_count: u32,
+    pub total_embedded_bytes: u64,
+    pub cues: Vec<MusicuePreviewCueDto>,
+    pub warnings: Vec<String>,
+}
+
+impl From<MusicuePreview> for MusicuePreviewDto {
+    fn from(p: MusicuePreview) -> Self {
+        Self {
+            title: p.title,
+            version: p.version,
+            master_gain: p.master_gain,
+            standby_cue_id: p.standby_cue_id,
+            notes: p.notes,
+            total_cues: p.total_cues as u32,
+            audio_cues: p.audio_cues as u32,
+            group_cues: p.group_cues as u32,
+            fade_cues: p.fade_cues as u32,
+            embedded_audio_count: p.embedded_audio_count as u32,
+            missing_audio_count: p.missing_audio_count as u32,
+            total_embedded_bytes: p.total_embedded_bytes,
+            cues: p.cues.into_iter().map(Into::into).collect(),
+            warnings: p.warnings,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MusicueImportResultDto {
+    pub bundle_path: String,
+    pub warnings: Vec<String>,
+    pub extracted_audio_count: u32,
+    pub missing_audio_count: u32,
+}
+
+impl From<&MusicueImportResult> for MusicueImportResultDto {
+    fn from(r: &MusicueImportResult) -> Self {
+        Self {
+            bundle_path: r.bundle_dir.to_string_lossy().into_owned(),
+            warnings: r.warnings.clone(),
+            extracted_audio_count: r.extracted_audio_count as u32,
+            missing_audio_count: r.missing_audio_count as u32,
+        }
+    }
+}
+
+/// Reads a `.musicue` workspace archive and returns a preview without extracting audio.
+#[uniffi::export]
+pub fn preview_musicue(path: String) -> Result<MusicuePreviewDto, CoreError> {
+    model_preview_musicue(Path::new(&path))
+        .map(Into::into)
+        .map_err(fail)
+}
+
+/// Converts a `.musicue` workspace archive into a portable `.fineq` bundle without opening it.
+#[uniffi::export]
+pub fn convert_musicue_to_fineq(
+    source_path: String,
+    destination_path: String,
+) -> Result<MusicueImportResultDto, CoreError> {
+    convert_musicue(Path::new(&source_path), Path::new(&destination_path))
+        .map(|ref res| res.into())
+        .map_err(fail)
 }
 
 #[cfg(test)]

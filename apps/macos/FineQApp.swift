@@ -79,6 +79,8 @@ struct FineQApp: App {
                 Button("Open Show…") { workspace.chooseShow() }
                     .keyboardShortcut("o")
                     .disabled(workspace.showMode)
+                Button("Import MusiCue Workspace…") { workspace.chooseMusicueToImport() }
+                    .disabled(workspace.showMode)
             }
             CommandGroup(replacing: .saveItem) {
                 Button("Save") { workspace.save() }
@@ -598,6 +600,10 @@ private struct CueListView: View {
                 )
             case .settings:
                 ShowSettingsView(workspace: workspace, keyboard: keyboard)
+            case .musicueImport:
+                if let url = workspace.musicueImportURL {
+                    MusicueImportSheet(workspace: workspace, sourceURL: url)
+                }
             }
         }
         .onChange(of: workspace.snapshot.engineFaulted) { faulted in

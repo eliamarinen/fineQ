@@ -14,10 +14,11 @@ enum FileDropSource {
 /// The files in one drop, classified before anything touches the show.
 struct DroppedFiles {
     var shows: [URL] = []
+    var musicue: [URL] = []
     var audio: [URL] = []
     var unsupported: [URL] = []
 
-    var isEmpty: Bool { shows.isEmpty && audio.isEmpty && unsupported.isEmpty }
+    var isEmpty: Bool { shows.isEmpty && musicue.isEmpty && audio.isEmpty && unsupported.isEmpty }
 }
 
 /// The cue-list window presents at most one sheet at a time.
@@ -28,6 +29,7 @@ struct DroppedFiles {
 enum WorkspaceSheet: String, Identifiable {
     case warnings
     case settings
+    case musicueImport
 
     var id: String { rawValue }
 }
@@ -103,7 +105,8 @@ struct WorkspaceFailure: Equatable {
 
 @MainActor
 final class ShowWorkspace: ObservableObject {
-    private static let showType = UTType(exportedAs: "app.fineq.show", conformingTo: .package)
+    static let fineqShowType = UTType(exportedAs: "app.fineq.show", conformingTo: .package)
+    static let musicueType = UTType(filenameExtension: "musicue") ?? UTType(importedAs: "com.musicue.workspace", conformingTo: .zip)
     private static let recentShowsKey = "fineq.recentShowPaths"
     private static let showModeKey = "fineq.showMode"
     private static let maxRecentShows = 8
@@ -145,9 +148,11 @@ final class ShowWorkspace: ObservableObject {
     @Published var showMode = UserDefaults.standard.bool(forKey: ShowWorkspace.showModeKey) {
         didSet { UserDefaults.standard.set(showMode, forKey: Self.showModeKey) }
     }
-    /// The one sheet the cue-list window may present (warnings or settings). `nil` at launch
-    /// and after any show replacement, so no modal can appear without an operator action.
+    /// The one sheet the cue-list window may present (warnings, settings or MusiCue import).
+    /// `nil` at launch and after any show replacement, so no modal can appear without an operator action.
     @Published var presentedSheet: WorkspaceSheet?
+    /// Source `.musicue` archive currently being previewed in `MusicueImportSheet`.
+    @Published var musicueImportURL: URL?
     /// Uptime of the last manual GO, used to debounce external triggers.
     private(set) var lastManualGo: TimeInterval = 0
     /// Finder/Dock open events can arrive through both SwiftUI's `onOpenURL` and the app
@@ -897,13 +902,49 @@ final class ShowWorkspace: ObservableObject {
     @discardableResult
     func chooseShow() -> Bool {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [Self.showType]
+        panel.allowedContentTypes = [Self.fineqShowType, Self.musicueType]
         guard panel.runModal() == .OK, let url = panel.url else { return false }
         return openShow(url)
     }
 
     @discardableResult
+    func chooseMusicueToImport() -> Bool {
+        guard !showMode else {
+            outputError = "Exit Show Mode before importing a MusiCue workspace."
+            return false
+        }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [Self.musicueType]
+        panel.title = "Import MusiCue Workspace"
+        panel.prompt = "Preview"
+        guard panel.runModal() == .OK, let url = panel.url else { return false }
+        beginMusicueImport(url)
+        return true
+    }
+
+    func beginMusicueImport(_ url: URL) {
+        guard !showMode else {
+            outputError = "Exit Show Mode before importing a MusiCue workspace."
+            return
+        }
+        musicueImportURL = url
+        presentedSheet = .musicueImport
+    }
+
+    func didImportMusicue(_ result: MusicueImportResultDto) {
+        didReplaceShow()
+        rememberRecentShow(URL(fileURLWithPath: result.bundlePath))
+        if !result.warnings.isEmpty {
+            outputError = "Imported with \(result.warnings.count) note\(result.warnings.count == 1 ? "" : "s"): \(result.warnings[0])"
+        }
+    }
+
+    @discardableResult
     func openShow(_ url: URL, reportInline: Bool = false) -> Bool {
+        if Self.isMusicueFile(url) {
+            beginMusicueImport(url)
+            return true
+        }
         guard canReplaceShow() else { return false }
         do {
             try core.open(path: url.path)
@@ -950,13 +991,19 @@ final class ShowWorkspace: ObservableObject {
         url.isFileURL && url.pathExtension.lowercased() == "fineq"
     }
 
-    /// Splits one drop into show packages, audio files and everything else. Classification is
-    /// pure so the UI can explain rejected items before changing the show.
+    static func isMusicueFile(_ url: URL) -> Bool {
+        url.isFileURL && url.pathExtension.lowercased() == "musicue"
+    }
+
+    /// Splits one drop into show packages, MusiCue workspaces, audio files and everything else.
+    /// Classification is pure so the UI can explain rejected items before changing the show.
     static func classify(_ urls: [URL]) -> DroppedFiles {
         var dropped = DroppedFiles()
         for url in urls {
             if isShowPackage(url) {
                 dropped.shows.append(url)
+            } else if isMusicueFile(url) {
+                dropped.musicue.append(url)
             } else if isAudioFile(url) {
                 dropped.audio.append(url)
             } else {
@@ -998,12 +1045,20 @@ final class ShowWorkspace: ObservableObject {
             return false
         }
         // A show package on its own follows the same path as File > Open Show.
-        if dropped.shows.count == 1 && dropped.audio.isEmpty {
+        if dropped.shows.count == 1 && dropped.musicue.isEmpty && dropped.audio.isEmpty {
             let opened = openShow(dropped.shows[0], reportInline: true)
             if opened && !dropped.unsupported.isEmpty {
                 outputError = "Skipped \(Self.fileList(dropped.unsupported))."
             }
             return opened
+        }
+        // A MusiCue workspace opens the preview & convert sheet without altering the current show.
+        if dropped.musicue.count == 1 && dropped.shows.isEmpty && dropped.audio.isEmpty {
+            beginMusicueImport(dropped.musicue[0])
+            if !dropped.unsupported.isEmpty {
+                outputError = "Skipped \(Self.fileList(dropped.unsupported))."
+            }
+            return true
         }
 
         var audioImported = false
@@ -1078,8 +1133,15 @@ final class ShowWorkspace: ObservableObject {
         if !dropped.unsupported.isEmpty {
             parts.append(
                 "Skipped \(Self.fileList(dropped.unsupported)). "
-                    + "Drop audio files (WAV, MP3, AIFF, FLAC, M4A) or a fineQ show (.fineq)."
+                    + "Drop audio files (WAV, MP3, AIFF, FLAC, M4A), a fineQ show (.fineq), or a MusiCue workspace (.musicue)."
             )
+        }
+        if !dropped.musicue.isEmpty {
+            if dropped.musicue.count == 1 {
+                parts.append("Drop “\(dropped.musicue[0].lastPathComponent)” by itself to preview and convert it.")
+            } else {
+                parts.append("Only one MusiCue workspace can be imported at a time.")
+            }
         }
         if !dropped.shows.isEmpty && audioImported {
             if dropped.shows.count == 1 {
@@ -1104,7 +1166,7 @@ final class ShowWorkspace: ObservableObject {
         do {
             if asNewFile || snapshot.filePath == nil {
                 let panel = NSSavePanel()
-                panel.allowedContentTypes = [Self.showType]
+                panel.allowedContentTypes = [Self.fineqShowType]
                 panel.nameFieldStringValue = displayTitle
                 guard panel.runModal() == .OK, let url = panel.url else { return false }
                 let destination = url.pathExtension.lowercased() == "fineq" ? url : url.appendingPathExtension("fineq")
@@ -1155,6 +1217,7 @@ final class ShowWorkspace: ObservableObject {
         outputError = nil
         selectedCueID = nil
         presentedSheet = nil
+        musicueImportURL = nil
         refresh()
         showsWelcome = false
         // Inputs are session scoped; re-establish them for the newly opened show.

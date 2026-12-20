@@ -34,6 +34,23 @@ struct WelcomeView: View {
         } isTargeted: { targeted in
             dropTargeted = targeted
         }
+        .sheet(item: Binding<WorkspaceSheet?>(
+            get: {
+                (workspace.showsWelcome && workspace.presentedSheet == .musicueImport)
+                    ? .musicueImport
+                    : nil
+            },
+            set: { newValue in
+                if newValue == nil && workspace.presentedSheet == .musicueImport {
+                    workspace.presentedSheet = nil
+                    workspace.musicueImportURL = nil
+                }
+            }
+        )) { _ in
+            if let url = workspace.musicueImportURL {
+                MusicueImportSheet(workspace: workspace, sourceURL: url)
+            }
+        }
     }
 
     /// Non-blocking feedback for skipped files and import failures (the cue list reuses its
@@ -79,7 +96,7 @@ struct WelcomeView: View {
             if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
                 Text("Version \(version)").font(.callout).foregroundStyle(.secondary)
             }
-            Text("Drop audio files or a fineQ show (.fineq) anywhere in this window.")
+            Text("Drop audio files, a fineQ show (.fineq), or a MusiCue workspace (.musicue) anywhere in this window.")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)

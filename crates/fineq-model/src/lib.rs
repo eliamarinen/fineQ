@@ -4,12 +4,17 @@ pub mod bundle;
 pub mod cue;
 pub mod error;
 pub mod ids;
+pub mod musicue;
 pub mod patch;
 pub mod show;
 
 pub use bundle::{
     CACHE_SNAPSHOT_LIMIT, LoadedBundle, import_bundle_media, load_bundle, save_bundle,
     save_bundle_with_show,
+};
+pub use musicue::{
+    MusicueCueKind, MusicueImportResult, MusicuePreview, MusicuePreviewCue, convert_musicue,
+    preview_musicue,
 };
 pub use cue::{
     AudioCueData, AudioLevels, ContinueMode, ControlAction, ControlCueData, Cue, CueColor,

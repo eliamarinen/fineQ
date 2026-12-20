@@ -94,6 +94,41 @@ internal sealed class FineQCoreService : IDisposable
 
     public bool NewShow() => TryRun(core => core.NewShow());
 
+    public MusicuePreviewDto? PreviewMusicue(string path)
+    {
+        try
+        {
+            var preview = FineqFfiMethods.PreviewMusicue(path);
+            LastError = null;
+            return preview;
+        }
+        catch (Exception exception)
+        {
+            LastError = Describe(exception);
+            return null;
+        }
+    }
+
+    public MusicueImportResultDto? ConvertMusicueToFineq(string sourcePath, string destinationPath)
+    {
+        try
+        {
+            var result = FineqFfiMethods.ConvertMusicueToFineq(sourcePath, destinationPath);
+            LastError = null;
+            return result;
+        }
+        catch (Exception exception)
+        {
+            LastError = Describe(exception);
+            return null;
+        }
+    }
+
+    public MusicueImportResultDto? ImportMusicue(string sourcePath, string destinationPath) =>
+        TryRun(core => core.ImportMusicue(sourcePath, destinationPath), out var result)
+            ? result
+            : null;
+
     /// <summary>
     /// Adds one Audio cue per file in a single Rust edit (one undo step). Returns the first new
     /// cue id, or null when the batch was rejected.

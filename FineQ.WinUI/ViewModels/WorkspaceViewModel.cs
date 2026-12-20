@@ -1459,7 +1459,7 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            if (dropped.Shows.Count == 1 && dropped.Audio.Count == 0)
+            if (dropped.Shows.Count == 1 && dropped.Musicue.Count == 0 && dropped.Audio.Count == 0)
             {
                 var opened = await OpenShowAsync(dropped.Shows[0]).ConfigureAwait(true);
                 if (opened && dropped.Unsupported.Count > 0)
@@ -1467,6 +1467,15 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
                     OutputError = $"Skipped {FileList(dropped.Unsupported)}.";
                 }
 
+                return;
+            }
+
+            if (dropped.Musicue.Count == 1 && dropped.Shows.Count == 0 && dropped.Audio.Count == 0)
+            {
+                OutputError =
+                    $"MusiCue workspace “{Path.GetFileName(dropped.Musicue[0])}” detected. "
+                    + "Preview and conversion UI is currently available in the macOS app; "
+                    + "Windows core bindings are ready.";
                 return;
             }
 
@@ -1513,7 +1522,18 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
             {
                 messages.Add(
                     $"Skipped {FileList(dropped.Unsupported)}. "
-                    + "Drop audio files (WAV, MP3, AIFF, FLAC, M4A) or a fineQ show (.fineq).");
+                    + "Drop audio files (WAV, MP3, AIFF, FLAC, M4A), a fineQ show (.fineq), or a MusiCue workspace (.musicue).");
+            }
+
+            if (dropped.Musicue.Count > 1)
+            {
+                messages.Add("Only one MusiCue workspace can be imported at a time.");
+            }
+            else if (dropped.Musicue.Count == 1)
+            {
+                messages.Add(
+                    $"MusiCue workspace “{Path.GetFileName(dropped.Musicue[0])}” was skipped. "
+                    + "Preview and conversion UI is currently available in the macOS app.");
             }
 
             if (dropped.Shows.Count > 1)

@@ -965,6 +965,14 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1113,6 +1121,17 @@ static class _UniFFILib {
     [DllImport("fineq_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     sbyte uniffi_fineq_ffi_fn_method_core_cue_needs_delete_confirmation(ulong @ptr,RustBuffer @cueId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("fineq_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("fineq_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      void uniffi_fineq_ffi_fn_method_core_delete_cue(ulong @ptr,RustBuffer @cueId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1180,6 +1199,17 @@ static class _UniFFILib {
     public static extern
 #endif
      void uniffi_fineq_ffi_fn_method_core_hard_stop(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("fineq_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("fineq_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_fineq_ffi_fn_method_core_import_musicue(ulong @ptr,RustBuffer @sourcePath,RustBuffer @destinationPath,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -1708,6 +1738,28 @@ static class _UniFFILib {
     public static extern
 #endif
      void uniffi_fineq_ffi_fn_init_callback_vtable_outputsink(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceOutputSink*/ @vtable
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("fineq_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("fineq_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_fineq_ffi_fn_func_convert_musicue_to_fineq(RustBuffer @sourcePath,RustBuffer @destinationPath,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("fineq_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("fineq_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_fineq_ffi_fn_func_preview_musicue(RustBuffer @path,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -2290,6 +2342,28 @@ static class _UniFFILib {
     [DllImport("fineq_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_fineq_ffi_checksum_func_convert_musicue_to_fineq(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("fineq_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("fineq_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_fineq_ffi_checksum_func_preview_musicue(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("fineq_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("fineq_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_fineq_ffi_checksum_method_core_add_audio_cues(
     );
 
@@ -2378,6 +2452,17 @@ static class _UniFFILib {
     [DllImport("fineq_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_fineq_ffi_checksum_method_core_cue_needs_delete_confirmation(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("fineq_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("fineq_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_fineq_ffi_checksum_method_core_delete_cue(
     );
 
@@ -2445,6 +2530,17 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_fineq_ffi_checksum_method_core_hard_stop(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("fineq_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("fineq_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_fineq_ffi_checksum_method_core_import_musicue(
     );
 
     #if NET8_0_OR_GREATER
@@ -3018,6 +3114,18 @@ static class _UniFFILib {
     }
     static void uniffiCheckApiChecksums() {
         {
+            var checksum = _UniFFILib.uniffi_fineq_ffi_checksum_func_convert_musicue_to_fineq();
+            if (checksum != 25084) {
+                throw new UniffiContractChecksumException($"uniffi.fineq_ffi: uniffi bindings expected function `uniffi_fineq_ffi_checksum_func_convert_musicue_to_fineq` checksum `25084`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_fineq_ffi_checksum_func_preview_musicue();
+            if (checksum != 13114) {
+                throw new UniffiContractChecksumException($"uniffi.fineq_ffi: uniffi bindings expected function `uniffi_fineq_ffi_checksum_func_preview_musicue` checksum `13114`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_fineq_ffi_checksum_method_core_add_audio_cues();
             if (checksum != 62152) {
                 throw new UniffiContractChecksumException($"uniffi.fineq_ffi: uniffi bindings expected function `uniffi_fineq_ffi_checksum_method_core_add_audio_cues` checksum `62152`, library returned `{checksum}`");
@@ -3066,6 +3174,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_fineq_ffi_checksum_method_core_cue_needs_delete_confirmation();
+            if (checksum != 40365) {
+                throw new UniffiContractChecksumException($"uniffi.fineq_ffi: uniffi bindings expected function `uniffi_fineq_ffi_checksum_method_core_cue_needs_delete_confirmation` checksum `40365`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_fineq_ffi_checksum_method_core_delete_cue();
             if (checksum != 61053) {
                 throw new UniffiContractChecksumException($"uniffi.fineq_ffi: uniffi bindings expected function `uniffi_fineq_ffi_checksum_method_core_delete_cue` checksum `61053`, library returned `{checksum}`");
@@ -3105,6 +3219,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_fineq_ffi_checksum_method_core_hard_stop();
             if (checksum != 37600) {
                 throw new UniffiContractChecksumException($"uniffi.fineq_ffi: uniffi bindings expected function `uniffi_fineq_ffi_checksum_method_core_hard_stop` checksum `37600`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_fineq_ffi_checksum_method_core_import_musicue();
+            if (checksum != 49208) {
+                throw new UniffiContractChecksumException($"uniffi.fineq_ffi: uniffi bindings expected function `uniffi_fineq_ffi_checksum_method_core_import_musicue` checksum `49208`, library returned `{checksum}`");
             }
         }
         {
@@ -3385,8 +3505,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_fineq_ffi_checksum_method_core_update_cue();
-            if (checksum != 20399) {
-                throw new UniffiContractChecksumException($"uniffi.fineq_ffi: uniffi bindings expected function `uniffi_fineq_ffi_checksum_method_core_update_cue` checksum `20399`, library returned `{checksum}`");
+            if (checksum != 51937) {
+                throw new UniffiContractChecksumException($"uniffi.fineq_ffi: uniffi bindings expected function `uniffi_fineq_ffi_checksum_method_core_update_cue` checksum `51937`, library returned `{checksum}`");
             }
         }
         {
@@ -3732,6 +3852,10 @@ internal interface ICore {
     /// Dismisses the "Recovered from backup" banner.
     /// </summary>
     void ClearRecoveryNotice();
+    /// <summary>
+    /// True for a cue with non-default content or a changed cue number.
+    /// </summary>
+    bool CueNeedsDeleteConfirmation(string @cueId);
     void DeleteCue(string @cueId);
     /// <summary>
     /// Duplicates a cue subtree, regenerates IDs, remaps internal targets and returns the new
@@ -3751,6 +3875,11 @@ internal interface ICore {
     /// </summary>
     bool HandleOscPacket(byte[] @packet);
     void HardStop();
+    /// <summary>
+    /// Converts a `.musicue` workspace archive into a `.fineq` bundle and opens it in this core.
+    /// </summary>
+    /// <exception cref="CoreException"></exception>
+    MusicueImportResultDto ImportMusicue(string @sourcePath, string @destinationPath);
     /// <summary>
     /// GO from the keyboard or GO button, honoring the "require a key up" setting.
     /// Returns `true` when the GO fired.
@@ -3864,7 +3993,7 @@ internal interface ICore {
     /// <summary>
     /// Applies edited fields; a no-op (and no undo entry) when nothing changed.
     ///
-    /// Returns `false` when the requested cue number was empty or already used. The previous
+    /// Returns `false` when a changed cue number is already used. The previous
     /// number is kept in that case; the rest of the edit still applies.
     /// </summary>
     bool UpdateCue(CueDto @dto);
@@ -4055,6 +4184,17 @@ internal class Core : ICore, IDisposable {
     
     
     
+    /// <summary>
+    /// True for a cue with non-default content or a changed cue number.
+    /// </summary>
+    public bool CueNeedsDeleteConfirmation(string @cueId) {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_fineq_ffi_fn_method_core_cue_needs_delete_confirmation(thisPtr, FfiConverterString.INSTANCE.Lower(@cueId), ref _status)
+)));
+    }
+    
+    
     public void DeleteCue(string @cueId) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
@@ -4126,6 +4266,18 @@ internal class Core : ICore, IDisposable {
 ));
     }
     
+    
+    
+    /// <summary>
+    /// Converts a `.musicue` workspace archive into a `.fineq` bundle and opens it in this core.
+    /// </summary>
+    /// <exception cref="CoreException"></exception>
+    public MusicueImportResultDto ImportMusicue(string @sourcePath, string @destinationPath) {
+        return CallWithPointer(thisPtr => FfiConverterTypeMusicueImportResultDto.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_fineq_ffi_fn_method_core_import_musicue(thisPtr, FfiConverterString.INSTANCE.Lower(@sourcePath), FfiConverterString.INSTANCE.Lower(@destinationPath), ref _status)
+)));
+    }
     
     
     /// <summary>
@@ -4601,7 +4753,7 @@ internal class Core : ICore, IDisposable {
     /// <summary>
     /// Applies edited fields; a no-op (and no undo entry) when nothing changed.
     ///
-    /// Returns `false` when the requested cue number was empty or already used. The previous
+    /// Returns `false` when a changed cue number is already used. The previous
     /// number is kept in that case; the rest of the edit still applies.
     /// </summary>
     public bool UpdateCue(CueDto @dto) {
@@ -4788,11 +4940,11 @@ internal record CueDto (
     float Pan, 
     ushort Repeats, 
     bool PreservePitch, 
-    float TrimDb,
+    float TrimDb, 
     bool IntegratedFade, 
     CurveDto IntegratedFadeCurve, 
     bool IntegratedFadeLocked, 
-    FadeCurvePointDto[] IntegratedFadePoints,
+    FadeCurvePointDto[] IntegratedFadePoints, 
     string? AudioPatchId, 
     /// <summary>
     /// `matrix[input_ch][output_ch]` gain in dB.
@@ -5212,6 +5364,204 @@ class FfiConverterTypeLiveState: FfiConverterRustBuffer<LiveState> {
             FfiConverterBoolean.INSTANCE.Write(value.GoBlocked, stream);
             FfiConverterBoolean.INSTANCE.Write(value.Panicking, stream);
             FfiConverterBoolean.INSTANCE.Write(value.IsDirty, stream);
+    }
+}
+
+
+
+internal record MusicueImportResultDto (
+    string BundlePath, 
+    string[] Warnings, 
+    uint ExtractedAudioCount, 
+    uint MissingAudioCount
+) {
+}
+
+class FfiConverterTypeMusicueImportResultDto: FfiConverterRustBuffer<MusicueImportResultDto> {
+    public static FfiConverterTypeMusicueImportResultDto INSTANCE = new FfiConverterTypeMusicueImportResultDto();
+
+    public override MusicueImportResultDto Read(BigEndianStream stream) {
+        return new MusicueImportResultDto(
+            BundlePath: FfiConverterString.INSTANCE.Read(stream),
+            Warnings: FfiConverterSequenceString.INSTANCE.Read(stream),
+            ExtractedAudioCount: FfiConverterUInt32.INSTANCE.Read(stream),
+            MissingAudioCount: FfiConverterUInt32.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(MusicueImportResultDto value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.BundlePath)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.Warnings)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.ExtractedAudioCount)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.MissingAudioCount);
+    }
+
+    public override void Write(MusicueImportResultDto value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.BundlePath, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.Warnings, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.ExtractedAudioCount, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.MissingAudioCount, stream);
+    }
+}
+
+
+
+internal record MusicuePreviewCueDto (
+    int Id, 
+    uint Depth, 
+    string KindLabel, 
+    string Number, 
+    string Name, 
+    string Summary, 
+    double DurationSecs, 
+    double PreWaitSecs, 
+    double PostWaitSecs, 
+    bool Armed, 
+    bool Flagged, 
+    bool LoopEnabled, 
+    bool HasEmbeddedAudio, 
+    bool AudioMissing, 
+    string[] Warnings
+) {
+}
+
+class FfiConverterTypeMusicuePreviewCueDto: FfiConverterRustBuffer<MusicuePreviewCueDto> {
+    public static FfiConverterTypeMusicuePreviewCueDto INSTANCE = new FfiConverterTypeMusicuePreviewCueDto();
+
+    public override MusicuePreviewCueDto Read(BigEndianStream stream) {
+        return new MusicuePreviewCueDto(
+            Id: FfiConverterInt32.INSTANCE.Read(stream),
+            Depth: FfiConverterUInt32.INSTANCE.Read(stream),
+            KindLabel: FfiConverterString.INSTANCE.Read(stream),
+            Number: FfiConverterString.INSTANCE.Read(stream),
+            Name: FfiConverterString.INSTANCE.Read(stream),
+            Summary: FfiConverterString.INSTANCE.Read(stream),
+            DurationSecs: FfiConverterDouble.INSTANCE.Read(stream),
+            PreWaitSecs: FfiConverterDouble.INSTANCE.Read(stream),
+            PostWaitSecs: FfiConverterDouble.INSTANCE.Read(stream),
+            Armed: FfiConverterBoolean.INSTANCE.Read(stream),
+            Flagged: FfiConverterBoolean.INSTANCE.Read(stream),
+            LoopEnabled: FfiConverterBoolean.INSTANCE.Read(stream),
+            HasEmbeddedAudio: FfiConverterBoolean.INSTANCE.Read(stream),
+            AudioMissing: FfiConverterBoolean.INSTANCE.Read(stream),
+            Warnings: FfiConverterSequenceString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(MusicuePreviewCueDto value) {
+        return 0
+            + FfiConverterInt32.INSTANCE.AllocationSize(value.Id)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.Depth)
+            + FfiConverterString.INSTANCE.AllocationSize(value.KindLabel)
+            + FfiConverterString.INSTANCE.AllocationSize(value.Number)
+            + FfiConverterString.INSTANCE.AllocationSize(value.Name)
+            + FfiConverterString.INSTANCE.AllocationSize(value.Summary)
+            + FfiConverterDouble.INSTANCE.AllocationSize(value.DurationSecs)
+            + FfiConverterDouble.INSTANCE.AllocationSize(value.PreWaitSecs)
+            + FfiConverterDouble.INSTANCE.AllocationSize(value.PostWaitSecs)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Armed)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Flagged)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.LoopEnabled)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.HasEmbeddedAudio)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.AudioMissing)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.Warnings);
+    }
+
+    public override void Write(MusicuePreviewCueDto value, BigEndianStream stream) {
+            FfiConverterInt32.INSTANCE.Write(value.Id, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.Depth, stream);
+            FfiConverterString.INSTANCE.Write(value.KindLabel, stream);
+            FfiConverterString.INSTANCE.Write(value.Number, stream);
+            FfiConverterString.INSTANCE.Write(value.Name, stream);
+            FfiConverterString.INSTANCE.Write(value.Summary, stream);
+            FfiConverterDouble.INSTANCE.Write(value.DurationSecs, stream);
+            FfiConverterDouble.INSTANCE.Write(value.PreWaitSecs, stream);
+            FfiConverterDouble.INSTANCE.Write(value.PostWaitSecs, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Armed, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Flagged, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.LoopEnabled, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.HasEmbeddedAudio, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.AudioMissing, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.Warnings, stream);
+    }
+}
+
+
+
+internal record MusicuePreviewDto (
+    string Title, 
+    int Version, 
+    float MasterGain, 
+    int? StandbyCueId, 
+    string Notes, 
+    uint TotalCues, 
+    uint AudioCues, 
+    uint GroupCues, 
+    uint FadeCues, 
+    uint EmbeddedAudioCount, 
+    uint MissingAudioCount, 
+    ulong TotalEmbeddedBytes, 
+    MusicuePreviewCueDto[] Cues, 
+    string[] Warnings
+) {
+}
+
+class FfiConverterTypeMusicuePreviewDto: FfiConverterRustBuffer<MusicuePreviewDto> {
+    public static FfiConverterTypeMusicuePreviewDto INSTANCE = new FfiConverterTypeMusicuePreviewDto();
+
+    public override MusicuePreviewDto Read(BigEndianStream stream) {
+        return new MusicuePreviewDto(
+            Title: FfiConverterString.INSTANCE.Read(stream),
+            Version: FfiConverterInt32.INSTANCE.Read(stream),
+            MasterGain: FfiConverterFloat.INSTANCE.Read(stream),
+            StandbyCueId: FfiConverterOptionalInt32.INSTANCE.Read(stream),
+            Notes: FfiConverterString.INSTANCE.Read(stream),
+            TotalCues: FfiConverterUInt32.INSTANCE.Read(stream),
+            AudioCues: FfiConverterUInt32.INSTANCE.Read(stream),
+            GroupCues: FfiConverterUInt32.INSTANCE.Read(stream),
+            FadeCues: FfiConverterUInt32.INSTANCE.Read(stream),
+            EmbeddedAudioCount: FfiConverterUInt32.INSTANCE.Read(stream),
+            MissingAudioCount: FfiConverterUInt32.INSTANCE.Read(stream),
+            TotalEmbeddedBytes: FfiConverterUInt64.INSTANCE.Read(stream),
+            Cues: FfiConverterSequenceTypeMusicuePreviewCueDto.INSTANCE.Read(stream),
+            Warnings: FfiConverterSequenceString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(MusicuePreviewDto value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.Title)
+            + FfiConverterInt32.INSTANCE.AllocationSize(value.Version)
+            + FfiConverterFloat.INSTANCE.AllocationSize(value.MasterGain)
+            + FfiConverterOptionalInt32.INSTANCE.AllocationSize(value.StandbyCueId)
+            + FfiConverterString.INSTANCE.AllocationSize(value.Notes)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.TotalCues)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.AudioCues)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.GroupCues)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.FadeCues)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.EmbeddedAudioCount)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.MissingAudioCount)
+            + FfiConverterUInt64.INSTANCE.AllocationSize(value.TotalEmbeddedBytes)
+            + FfiConverterSequenceTypeMusicuePreviewCueDto.INSTANCE.AllocationSize(value.Cues)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.Warnings);
+    }
+
+    public override void Write(MusicuePreviewDto value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.Title, stream);
+            FfiConverterInt32.INSTANCE.Write(value.Version, stream);
+            FfiConverterFloat.INSTANCE.Write(value.MasterGain, stream);
+            FfiConverterOptionalInt32.INSTANCE.Write(value.StandbyCueId, stream);
+            FfiConverterString.INSTANCE.Write(value.Notes, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.TotalCues, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.AudioCues, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.GroupCues, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.FadeCues, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.EmbeddedAudioCount, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.MissingAudioCount, stream);
+            FfiConverterUInt64.INSTANCE.Write(value.TotalEmbeddedBytes, stream);
+            FfiConverterSequenceTypeMusicuePreviewCueDto.INSTANCE.Write(value.Cues, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.Warnings, stream);
     }
 }
 
@@ -6613,6 +6963,37 @@ class FfiConverterOptionalUInt8: FfiConverterRustBuffer<byte?> {
 
 
 
+class FfiConverterOptionalInt32: FfiConverterRustBuffer<int?> {
+    public static FfiConverterOptionalInt32 INSTANCE = new FfiConverterOptionalInt32();
+
+    public override int? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterInt32.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(int? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterInt32.INSTANCE.AllocationSize((int)value);
+        }
+    }
+
+    public override void Write(int? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterInt32.INSTANCE.Write((int)value, stream);
+        }
+    }
+}
+
+
+
+
 class FfiConverterOptionalFloat: FfiConverterRustBuffer<float?> {
     public static FfiConverterOptionalFloat INSTANCE = new FfiConverterOptionalFloat();
 
@@ -7013,6 +7394,52 @@ class FfiConverterSequenceTypeFadeCurvePointDto: FfiConverterRustBuffer<FadeCurv
 
 
 
+class FfiConverterSequenceTypeMusicuePreviewCueDto: FfiConverterRustBuffer<MusicuePreviewCueDto[]> {
+    public static FfiConverterSequenceTypeMusicuePreviewCueDto INSTANCE = new FfiConverterSequenceTypeMusicuePreviewCueDto();
+
+    public override MusicuePreviewCueDto[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new MusicuePreviewCueDto[length];
+        var readFn = FfiConverterTypeMusicuePreviewCueDto.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(MusicuePreviewCueDto[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeMusicuePreviewCueDto.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(MusicuePreviewCueDto[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterTypeMusicuePreviewCueDto.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
 class FfiConverterSequenceTypeRunningDto: FfiConverterRustBuffer<RunningDto[]> {
     public static FfiConverterSequenceTypeRunningDto INSTANCE = new FfiConverterSequenceTypeRunningDto();
 
@@ -7302,5 +7729,29 @@ class FfiConverterDictionaryStringSequenceString: FfiConverterRustBuffer<Diction
 }
 #pragma warning restore 8625
 internal static class FineqFfiMethods {
+    /// <summary>
+    /// Converts a `.musicue` workspace archive into a portable `.fineq` bundle without opening it.
+    /// </summary>
+    /// <exception cref="CoreException"></exception>
+    public static MusicueImportResultDto ConvertMusicueToFineq(string @sourcePath, string @destinationPath) {
+        return FfiConverterTypeMusicueImportResultDto.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_fineq_ffi_fn_func_convert_musicue_to_fineq(FfiConverterString.INSTANCE.Lower(@sourcePath), FfiConverterString.INSTANCE.Lower(@destinationPath), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// Reads a `.musicue` workspace archive and returns a preview without extracting audio.
+    /// </summary>
+    /// <exception cref="CoreException"></exception>
+    public static MusicuePreviewDto PreviewMusicue(string @path) {
+        return FfiConverterTypeMusicuePreviewDto.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_fineq_ffi_fn_func_preview_musicue(FfiConverterString.INSTANCE.Lower(@path), ref _status)
+));
+    }
+
+
 }
 
