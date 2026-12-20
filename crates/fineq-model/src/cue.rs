@@ -172,7 +172,220 @@ impl FadeCurve {
                 let k = 4.0_f64;
                 ((k * t).exp() - 1.0) / (k.exp() - 1.0)
             }
-            FadeCurve::SCurve => t * t * (3.0 - 2.0 * t),
+            // Cosine S-curve matches QLab's fade-in/fade-out ease envelope.
+            FadeCurve::SCurve => 0.5 - 0.5 * (t * std::f64::consts::PI).cos(),
+        }
+    }
+}
+
+/// QLab-style fade curve shape for Fade cues.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum FadeCurveShape {
+    #[default]
+    SCurve,
+    Custom,
+    Parametric,
+    Linear,
+}
+
+impl FadeCurveShape {
+    pub const ALL: [FadeCurveShape; 4] = [
+        FadeCurveShape::SCurve,
+        FadeCurveShape::Custom,
+        FadeCurveShape::Parametric,
+        FadeCurveShape::Linear,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            FadeCurveShape::SCurve => "S-Curve",
+            FadeCurveShape::Custom => "Custom Curve",
+            FadeCurveShape::Parametric => "Parametric Curve",
+            FadeCurveShape::Linear => "Linear Curve",
+        }
+    }
+}
+
+/// Mathematical domain over which audio fade levels interpolate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum FadeAudioDomain {
+    /// Emulates a console fader throw (`gain = s^3`, `s = cbrt(gain)`).
+    #[default]
+    Slider,
+    /// Linear interpolation in decibels (`-60..0`).
+    Decibel,
+    /// Linear interpolation in amplitude.
+    Linear,
+}
+
+impl FadeAudioDomain {
+    pub const ALL: [FadeAudioDomain; 3] = [
+        FadeAudioDomain::Slider,
+        FadeAudioDomain::Decibel,
+        FadeAudioDomain::Linear,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            FadeAudioDomain::Slider => "Slider",
+            FadeAudioDomain::Decibel => "Decibel",
+            FadeAudioDomain::Linear => "Linear",
+        }
+    }
+}
+
+/// Interior Bézier control point for a custom fade curve in normalized `[0, 1]` coordinates.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct FadeCurvePoint {
+    pub x: f64,
+    pub y: f64,
+}
+
+impl FadeCurvePoint {
+    pub fn clamped(self) -> Self {
+        Self {
+            x: self.x.clamp(0.0, 1.0),
+            y: self.y.clamp(0.0, 1.0),
+        }
+    }
+}
+
+/// Complete fade shaping specification matching QLab's Fade cue Curve tab.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FadeCurveSpec {
+    pub shape: FadeCurveShape,
+    pub domain: FadeAudioDomain,
+    pub intensity: f64,
+    pub mirror_curves: bool,
+    pub custom_up_points: Vec<FadeCurvePoint>,
+    pub custom_down_points: Vec<FadeCurvePoint>,
+}
+
+impl Default for FadeCurveSpec {
+    fn default() -> Self {
+        Self {
+            shape: FadeCurveShape::SCurve,
+            domain: FadeAudioDomain::Slider,
+            intensity: 1.0,
+            mirror_curves: true,
+            custom_up_points: Vec::new(),
+            custom_down_points: Vec::new(),
+        }
+    }
+}
+
+fn de_casteljau(points: &[(f64, f64)], u: f64) -> (f64, f64) {
+    let mut work: Vec<(f64, f64)> = points.to_vec();
+    let n = work.len();
+    for level in 1..n {
+        for i in 0..(n - level) {
+            work[i] = (
+                work[i].0 + (work[i + 1].0 - work[i].0) * u,
+                work[i].1 + (work[i + 1].1 - work[i].1) * u,
+            );
+        }
+    }
+    work[0]
+}
+
+/// Evaluates a Bézier curve defined by endpoints and interior control points at normalized time `t`.
+pub fn evaluate_bezier_at_time(
+    start: (f64, f64),
+    interior: &[FadeCurvePoint],
+    end: (f64, f64),
+    t: f64,
+) -> f64 {
+    let t = t.clamp(0.0, 1.0);
+    if interior.is_empty() {
+        return start.1 + (end.1 - start.1) * t;
+    }
+    let mut control = Vec::with_capacity(interior.len() + 2);
+    control.push(start);
+    for p in interior {
+        let p = p.clamped();
+        control.push((p.x, p.y));
+    }
+    control.push(end);
+
+    // Binary search parameter `u` so `B(u).x == t`, which stays exact when control x-coordinates
+    // are skewed unevenly (as QLab's control polygon allows).
+    let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
+    for _ in 0..20 {
+        let mid = 0.5 * (lo + hi);
+        if de_casteljau(&control, mid).0 < t {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    de_casteljau(&control, 0.5 * (lo + hi)).1.clamp(0.0, 1.0)
+}
+
+impl FadeCurveSpec {
+    /// Evaluates the Fade Up curve `[0 -> 1]` at normalized time `t ∈ [0, 1]`.
+    pub fn evaluate_up(&self, t: f64) -> f64 {
+        let t = t.clamp(0.0, 1.0);
+        match self.shape {
+            FadeCurveShape::Linear => t,
+            FadeCurveShape::SCurve => 0.5 - 0.5 * (t * std::f64::consts::PI).cos(),
+            FadeCurveShape::Parametric => {
+                let i = self.intensity.clamp(-20.0, 20.0);
+                if i > 0.0 {
+                    1.0 - (1.0 - t).powf(1.0 + i)
+                } else if i < 0.0 {
+                    t.powf(1.0 - i)
+                } else {
+                    t
+                }
+            }
+            FadeCurveShape::Custom => {
+                evaluate_bezier_at_time((0.0, 0.0), &self.custom_up_points, (1.0, 1.0), t)
+            }
+        }
+    }
+
+    /// Evaluates the Fade Down curve `[1 -> 0]` at normalized time `t ∈ [0, 1]`.
+    pub fn evaluate_down(&self, t: f64) -> f64 {
+        let t = t.clamp(0.0, 1.0);
+        match self.shape {
+            FadeCurveShape::Custom if !self.mirror_curves => {
+                evaluate_bezier_at_time((0.0, 1.0), &self.custom_down_points, (1.0, 0.0), t)
+            }
+            // QLab mirrors Fade Down horizontally relative to Fade Up (`down(t) = up(1 - t)`).
+            _ => self.evaluate_up(1.0 - t),
+        }
+    }
+
+    /// Interpolates linear amplitude gain from `from_gain` to `to_gain` at `t ∈ [0, 1]`.
+    pub fn interpolate_gain(&self, from_gain: f32, to_gain: f32, t: f64) -> f32 {
+        let t = t.clamp(0.0, 1.0);
+        let from_g = from_gain.max(0.0) as f64;
+        let to_g = to_gain.max(0.0) as f64;
+        let going_down = to_g < from_g;
+        let y = if going_down {
+            self.evaluate_down(t)
+        } else {
+            self.evaluate_up(t)
+        };
+        let (a, b) = if going_down { (to_g, from_g) } else { (from_g, to_g) };
+        match self.domain {
+            FadeAudioDomain::Linear => (a + (b - a) * y) as f32,
+            FadeAudioDomain::Slider => {
+                let sa = a.cbrt();
+                let sb = b.cbrt();
+                let s = sa + (sb - sa) * y;
+                (s * s * s) as f32
+            }
+            FadeAudioDomain::Decibel => {
+                const FLOOR_DB: f64 = -60.0;
+                let to_db = |g: f64| {
+                    if g <= 0.001 { FLOOR_DB } else { (20.0 * g.log10()).max(FLOOR_DB) }
+                };
+                let da = to_db(a);
+                let db = to_db(b);
+                let d = da + (db - da) * y;
+                if d <= FLOOR_DB { 0.0 } else { 10.0_f64.powf(d / 20.0) as f32 }
+            }
         }
     }
 }
@@ -336,7 +549,10 @@ pub struct AudioCueData {
     /// the current AVAudioPlayer output path applies playback rate only.
     #[serde(default)]
     pub preserve_pitch: bool,
-    /// QLab's "Integrated fade" checkbox. Envelope points are not edited yet.
+    /// Overall cue volume trim in dB (`-60..=12`). Fade cues never overwrite trim.
+    #[serde(default)]
+    pub trim_db: f32,
+    /// QLab's "Integrated fade" checkbox.
     #[serde(default)]
     pub integrated_fade: bool,
     #[serde(default = "linear_curve")]
@@ -344,6 +560,10 @@ pub struct AudioCueData {
     /// Lock the integrated fade to the cue's start/end rather than the file's natural ends.
     #[serde(default)]
     pub integrated_fade_locked: bool,
+    /// Control points `(x, y)` in normalized `[0, 1]` coordinates for the integrated fade envelope.
+    /// Empty means flat `1.0` across the whole envelope; endpoints `(0, 1)` and `(1, 1)` are implicit.
+    #[serde(default)]
+    pub integrated_fade_points: Vec<FadeCurvePoint>,
     pub levels: AudioLevels,
     pub slices: Vec<SliceMarker>,
 }
@@ -361,9 +581,11 @@ impl Default for AudioCueData {
             rate: 1.0,
             infinite_loop: false,
             preserve_pitch: false,
+            trim_db: 0.0,
             integrated_fade: false,
             integrated_fade_curve: FadeCurve::Linear,
             integrated_fade_locked: false,
+            integrated_fade_points: Vec::new(),
             levels: AudioLevels::default(),
             slices: Vec::new(),
         }
@@ -372,6 +594,14 @@ impl Default for AudioCueData {
 
 fn scurve() -> FadeCurve {
     FadeCurve::SCurve
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_intensity() -> f64 {
+    1.0
 }
 
 fn default_fade_duration() -> f64 {
@@ -392,6 +622,18 @@ pub struct FadeCueData {
     pub duration_secs: f64,
     #[serde(default = "scurve")]
     pub curve: FadeCurve,
+    #[serde(default)]
+    pub curve_shape: FadeCurveShape,
+    #[serde(default)]
+    pub audio_domain: FadeAudioDomain,
+    #[serde(default = "default_intensity")]
+    pub curve_intensity: f64,
+    #[serde(default = "default_true")]
+    pub mirror_curves: bool,
+    #[serde(default)]
+    pub custom_up_points: Vec<FadeCurvePoint>,
+    #[serde(default)]
+    pub custom_down_points: Vec<FadeCurvePoint>,
     #[serde(default = "default_fade_db")]
     pub target_master_db: Option<f32>,
     #[serde(default)]
@@ -400,12 +642,31 @@ pub struct FadeCueData {
     pub stop_target_when_done: bool,
 }
 
+impl FadeCueData {
+    pub fn curve_spec(&self) -> FadeCurveSpec {
+        FadeCurveSpec {
+            shape: self.curve_shape,
+            domain: self.audio_domain,
+            intensity: self.curve_intensity,
+            mirror_curves: self.mirror_curves,
+            custom_up_points: self.custom_up_points.clone(),
+            custom_down_points: self.custom_down_points.clone(),
+        }
+    }
+}
+
 impl Default for FadeCueData {
     fn default() -> Self {
         Self {
             target_cue_id: None,
             duration_secs: default_fade_duration(),
             curve: FadeCurve::SCurve,
+            curve_shape: FadeCurveShape::SCurve,
+            audio_domain: FadeAudioDomain::Slider,
+            curve_intensity: default_intensity(),
+            mirror_curves: true,
+            custom_up_points: Vec::new(),
+            custom_down_points: Vec::new(),
             target_master_db: default_fade_db(),
             relative: false,
             stop_target_when_done: false,
@@ -895,8 +1156,10 @@ mod tests {
             panic!("audio cue")
         };
         assert!(!audio.preserve_pitch);
+        assert_eq!(audio.trim_db, 0.0);
         assert!(!audio.integrated_fade);
         assert_eq!(audio.integrated_fade_curve, FadeCurve::Linear);
+        assert!(audio.integrated_fade_points.is_empty());
     }
 
     #[test]
@@ -932,7 +1195,48 @@ mod tests {
         };
         assert_eq!(fade.duration_secs, 3.0);
         assert_eq!(fade.curve, FadeCurve::SCurve);
+        assert_eq!(fade.curve_shape, FadeCurveShape::SCurve);
+        assert_eq!(fade.audio_domain, FadeAudioDomain::Slider);
+        assert_eq!(fade.curve_intensity, 1.0);
+        assert!(fade.mirror_curves);
+        assert!(fade.custom_up_points.is_empty());
+        assert!(fade.custom_down_points.is_empty());
         assert_eq!(fade.target_master_db, Some(0.0));
         assert!(!fade.stop_target_when_done);
+    }
+
+    #[test]
+    fn qlab_fade_curve_spec_matches_parametric_mirror_and_bezier() {
+        let mut spec = FadeCurveSpec {
+            shape: FadeCurveShape::Parametric,
+            intensity: 1.0,
+            ..Default::default()
+        };
+        assert!((spec.evaluate_up(0.5) - 0.75).abs() < 1e-6);
+        assert!((spec.evaluate_up(0.3) - 0.51).abs() < 1e-6);
+        assert!((spec.evaluate_down(0.3) - 0.91).abs() < 1e-6);
+
+        spec.intensity = 3.0;
+        assert!((spec.evaluate_up(0.3) - 0.7599).abs() < 1e-4);
+        assert!((spec.evaluate_up(0.5) - 0.9375).abs() < 1e-4);
+
+        spec.shape = FadeCurveShape::Custom;
+        spec.mirror_curves = true;
+        spec.custom_up_points = vec![FadeCurvePoint { x: 0.25, y: 0.78 }];
+        // Quadratic Bézier at u=0.5 has x=0.375, y=0.64.
+        assert!((spec.evaluate_up(0.375) - 0.64).abs() < 1e-3);
+        assert!((spec.evaluate_down(0.625) - 0.64).abs() < 1e-3);
+
+        // Unmirrored down curve stays independent.
+        spec.mirror_curves = false;
+        spec.custom_down_points = Vec::new();
+        assert!((spec.evaluate_down(0.5) - 0.5).abs() < 1e-6);
+
+        // Slider domain follows cube-law console taper.
+        spec.shape = FadeCurveShape::Linear;
+        spec.domain = FadeAudioDomain::Slider;
+        assert!((spec.interpolate_gain(0.0, 1.0, 0.5) - 0.125).abs() < 1e-4);
+        spec.domain = FadeAudioDomain::Linear;
+        assert!((spec.interpolate_gain(0.0, 1.0, 0.5) - 0.5).abs() < 1e-4);
     }
 }

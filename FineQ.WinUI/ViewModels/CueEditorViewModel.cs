@@ -9,6 +9,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using FineQ.Windows.Platform;
 using uniffi.fineq_ffi;
 
 namespace FineQ.Windows.ViewModels;
@@ -158,6 +159,24 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
             ColorDto.Cyan, ColorDto.Blue, ColorDto.Purple, ColorDto.Pink,
         };
         CurveChoices = new[] { CurveDto.Linear, CurveDto.EqualPower, CurveDto.Logarithmic, CurveDto.SCurve };
+        FadeCurveShapeChoices = new[]
+        {
+            FadeCurveShapeDto.SCurve,
+            FadeCurveShapeDto.Custom,
+            FadeCurveShapeDto.Parametric,
+            FadeCurveShapeDto.Linear,
+        };
+        FadeAudioDomainChoices = new[]
+        {
+            FadeAudioDomainDto.Slider,
+            FadeAudioDomainDto.Decibel,
+            FadeAudioDomainDto.Linear,
+        };
+        FadeModeChoices = new[]
+        {
+            new CueEditorMidiTriggerChoice(false, "Absolute"),
+            new CueEditorMidiTriggerChoice(true, "Relative"),
+        };
         ContinueChoices = new[] { ContinueDto.DoNotContinue, ContinueDto.AutoContinue, ContinueDto.AutoFollow };
         ControlActionChoices = new[]
         {
@@ -198,6 +217,17 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
         MatrixSilentCommand = new CueEditorCommand(() => SetMatrix(MatrixSilent));
         MatrixDiagonalCommand = new CueEditorCommand(() => SetMatrix(MatrixDiagonal));
         ResetPlaylistCommand = new CueEditorCommand(ResetPlaylist);
+        SetFadeLevelsFromTargetCommand = new CueEditorCommand(SetFadeLevelsFromTarget);
+        SetFadeAllSilentCommand = new CueEditorCommand(SetFadeAllSilent);
+        ClearFadeLevelCommand = new CueEditorCommand(ClearFadeLevel);
+        ClearTargetCommand = new CueEditorCommand(ClearTarget);
+        JumpToTargetCommand = new CueEditorCommand(JumpToTarget);
+        ToggleMirrorCurvesCommand = new CueEditorCommand(ToggleMirrorCurves);
+        ResetCustomCurveCommand = new CueEditorCommand(ResetCustomCurve);
+        SetDefaultLevelsCommand = new CueEditorCommand(SetDefaultLevels);
+        SetAllSilentLevelsCommand = new CueEditorCommand(SetAllSilentLevels);
+        ResetTrimCommand = new CueEditorCommand(() => TrimDb = 0);
+        ResetIntegratedFadeCommand = new CueEditorCommand(ResetIntegratedFade);
         AddChildCommand = new CueEditorCommand(() => AddChild(AddChildKind.Kind));
         AddIntegerArgumentCommand = new CueEditorCommand(() => AddArgument("int"));
         AddFloatArgumentCommand = new CueEditorCommand(() => AddArgument("float"));
@@ -303,6 +333,7 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
             {
                 KindDto.Audio => "No audio file",
                 KindDto.Group => "A child cue is broken",
+                KindDto.Fade when cue.TargetCueId is not null && !cue.FadeLevelEnabled => "No fade levels",
                 _ => "Check target",
             };
         }
@@ -605,6 +636,13 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
     public ObservableCollection<CueEditorChoice> TargetChoices { get; } = new();
 
     public bool UsesTarget => Kind is KindDto.Control or KindDto.Fade;
+
+    public bool IsFadeCue => Kind == KindDto.Fade;
+
+    public bool HasFadeTarget => Kind == KindDto.Fade && !string.IsNullOrEmpty(Current?.TargetCueId);
+
+    public string NamePlaceholder =>
+        Current is not null ? (_workspace.AutoFadeName(Current) ?? "") : "";
 
     public CueEditorChoice? SelectedTarget
     {
@@ -1191,7 +1229,82 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
         }
     }
 
-    public string MasterLevelText => $"{MasterLevel:0.0} dB";
+    public string MasterLevelText => MasterLevel <= -60 ? "-INF" : $"{MasterLevel:0.0} dB";
+
+    public double TrimDb
+    {
+        get => Current?.TrimDb ?? 0;
+        set
+        {
+            if (Blocked(nameof(TrimDb)))
+            {
+                return;
+            }
+
+            Apply(c => c with { TrimDb = (float)Math.Clamp(value, -60, 12) });
+        }
+    }
+
+    public string TrimLevelText => TrimDb <= -60
+        ? "-INF"
+        : TrimDb > 0
+            ? $"+{TrimDb:0.0} dB"
+            : $"{TrimDb:0.0} dB";
+
+    public bool CanResetTrim => CanEdit && Math.Abs(TrimDb) > 0.001;
+
+    public FadeCurvePointDto[] IntegratedFadePoints =>
+        Current?.IntegratedFadePoints ?? Array.Empty<FadeCurvePointDto>();
+
+    public bool HasIntegratedFadePoints => IntegratedFadePoints.Length > 0;
+
+    internal void UpdateIntegratedFadePoints(FadeCurvePointDto[] points)
+    {
+        if (!CanEdit)
+        {
+            return;
+        }
+
+        Apply(c => c with { IntegratedFadePoints = points });
+    }
+
+    private void ResetIntegratedFade()
+    {
+        if (!CanEdit)
+        {
+            return;
+        }
+
+        Apply(c => c with { IntegratedFadePoints = Array.Empty<FadeCurvePointDto>() });
+    }
+
+    private void SetDefaultLevels()
+    {
+        if (!CanEdit)
+        {
+            return;
+        }
+
+        Apply(c => c with
+        {
+            MasterDb = 0f,
+            LevelMatrix = MatrixDiagonal(),
+        });
+    }
+
+    private void SetAllSilentLevels()
+    {
+        if (!CanEdit)
+        {
+            return;
+        }
+
+        Apply(c => c with
+        {
+            MasterDb = -60f,
+            LevelMatrix = MatrixSilent(),
+        });
+    }
 
     public double Pan
     {
@@ -1285,6 +1398,107 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
 
     #region Fade
 
+    public IReadOnlyList<FadeCurveShapeDto> FadeCurveShapeChoices { get; }
+
+    public IReadOnlyList<FadeAudioDomainDto> FadeAudioDomainChoices { get; }
+
+    public IReadOnlyList<CueEditorMidiTriggerChoice> FadeModeChoices { get; }
+
+    public FadeCurveShapeDto FadeCurveShape
+    {
+        get => Current?.FadeCurveShape ?? FadeCurveShapeDto.SCurve;
+        set
+        {
+            if (Blocked(nameof(FadeCurveShape)))
+            {
+                return;
+            }
+
+            Apply(c => c with
+            {
+                FadeCurveShape = value,
+                FadeMirrorCurves = value == FadeCurveShapeDto.Custom ? c.FadeMirrorCurves : true,
+                Curve = value switch
+                {
+                    FadeCurveShapeDto.Parametric => CurveDto.EqualPower,
+                    FadeCurveShapeDto.Linear => CurveDto.Linear,
+                    _ => CurveDto.SCurve,
+                },
+            });
+        }
+    }
+
+    public FadeAudioDomainDto FadeAudioDomain
+    {
+        get => Current?.FadeAudioDomain ?? FadeAudioDomainDto.Slider;
+        set
+        {
+            if (Blocked(nameof(FadeAudioDomain)))
+            {
+                return;
+            }
+
+            Apply(c => c with { FadeAudioDomain = value });
+        }
+    }
+
+    public bool IsParametricFade => Kind == KindDto.Fade && FadeCurveShape == FadeCurveShapeDto.Parametric;
+
+    public bool IsCustomFade => Kind == KindDto.Fade && FadeCurveShape == FadeCurveShapeDto.Custom;
+
+    public bool CanToggleMirror => IsCustomFade && CanEdit;
+
+    public bool FadeMirrorCurves => Current?.FadeMirrorCurves ?? true;
+
+    public string MirrorGlyph =>
+        (FadeCurveShape != FadeCurveShapeDto.Custom || FadeMirrorCurves) ? "\uE72E" : "\uE785";
+
+    public string MirrorToolTip =>
+        FadeCurveShape != FadeCurveShapeDto.Custom
+            ? "Fade curve mirroring is automatically enabled for this fade shape."
+            : FadeMirrorCurves
+                ? "Disable fade curve mirroring."
+                : "Enable fade curve mirroring.";
+
+    public double FadeIntensity => Current?.FadeIntensity ?? 1.0;
+
+    public string FadeIntensityText
+    {
+        get => FadeIntensity.ToString("0.000", CultureInfo.InvariantCulture);
+        set
+        {
+            if (Blocked(nameof(FadeIntensityText)))
+            {
+                return;
+            }
+
+            var normalized = (value ?? "").Replace(',', '.').Trim();
+            if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+                && double.IsFinite(parsed))
+            {
+                Apply(c => c with { FadeIntensity = Math.Clamp(parsed, -20.0, 20.0) });
+            }
+            else
+            {
+                OnPropertyChanged(nameof(FadeIntensityText));
+            }
+        }
+    }
+
+    public FadeCurvePointDto[] FadeCustomUpPoints =>
+        Current?.FadeCustomUpPoints ?? Array.Empty<FadeCurvePointDto>();
+
+    public FadeCurvePointDto[] FadeCustomDownPoints =>
+        Current?.FadeCustomDownPoints ?? Array.Empty<FadeCurvePointDto>();
+
+    public double FadeDurationSecs => Math.Max(0, Current?.DurationSecs ?? 0);
+
+    public bool FadeLevelEnabled => Current?.FadeLevelEnabled ?? false;
+
+    public bool CanClearFadeLevel => CanEdit && FadeLevelEnabled;
+
+    public bool CanSetLevelsFromTarget => CanEdit && HasFadeTarget;
+
     public bool Relative
     {
         get => Current?.Relative ?? false;
@@ -1303,6 +1517,18 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
         }
     }
 
+    public CueEditorMidiTriggerChoice SelectedFadeMode
+    {
+        get => FadeModeChoices.First(c => c.IsCc == Relative);
+        set
+        {
+            if (value is not null)
+            {
+                Relative = value.IsCc;
+            }
+        }
+    }
+
     public double FadeCeiling => Relative ? 60 : 0;
 
     public double FadeToDb
@@ -1315,11 +1541,75 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
                 return;
             }
 
-            Apply(c => c with { FadeToDb = (float)Math.Clamp(value, -60, Relative ? 60 : 0) });
+            Apply(c => c with
+            {
+                FadeLevelEnabled = true,
+                FadeToDb = (float)Math.Clamp(value, -60, Relative ? 60 : 0),
+            });
         }
     }
 
-    public string FadeLevelText => $"{FadeToDb:0.0} dB";
+    public string FadeLevelText
+    {
+        get
+        {
+            if (!FadeLevelEnabled)
+            {
+                return "";
+            }
+
+            if (FadeToDb <= -60)
+            {
+                return "-INF";
+            }
+
+            if (Relative && FadeToDb > 0)
+            {
+                return $"+{FadeToDb:0.0}";
+            }
+
+            return $"{FadeToDb:0.0}";
+        }
+        set
+        {
+            if (Blocked(nameof(FadeLevelText)))
+            {
+                return;
+            }
+
+            var trimmed = (value ?? "").Trim().ToUpperInvariant();
+            if (trimmed.Length == 0)
+            {
+                ClearFadeLevel();
+                return;
+            }
+
+            if (trimmed is "-INF" or "INF")
+            {
+                SetFadeAllSilent();
+                return;
+            }
+
+            var cleaned = trimmed.Replace("DB", "", StringComparison.Ordinal)
+                .Replace(',', '.')
+                .Trim();
+            if (float.TryParse(cleaned, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+                && float.IsFinite(parsed))
+            {
+                FadeToDb = parsed;
+            }
+            else
+            {
+                OnPropertyChanged(nameof(FadeLevelText));
+            }
+        }
+    }
+
+    public string FadeModeHeading => Relative ? "Relative mode" : "Absolute mode";
+
+    public string FadeModeDescription => Relative
+        ? "Offsets the target's gain when the fade starts (-INF to +60 dB). Output gain is capped at 0 dB."
+        : "Fades the target's main level to the exact dB shown (-INF to 0 dB).";
 
     public bool StopTargetWhenDone
     {
@@ -1347,6 +1637,137 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
 
             Apply(c => c with { Curve = value });
         }
+    }
+
+    public bool HasCustomPoints =>
+        FadeCustomUpPoints.Length > 0 || FadeCustomDownPoints.Length > 0;
+
+    internal void UpdateCustomUpPoints(FadeCurvePointDto[] points)
+    {
+        if (!CanEdit)
+        {
+            return;
+        }
+
+        Apply(c => c with
+        {
+            FadeCustomUpPoints = points,
+            FadeCustomDownPoints = c.FadeMirrorCurves ? FadeCurveMath.Mirrored(points) : c.FadeCustomDownPoints,
+        });
+    }
+
+    internal void UpdateCustomDownPoints(FadeCurvePointDto[] points)
+    {
+        if (!CanEdit)
+        {
+            return;
+        }
+
+        Apply(c => c with
+        {
+            FadeCustomUpPoints = c.FadeMirrorCurves ? FadeCurveMath.Mirrored(points) : c.FadeCustomUpPoints,
+            FadeCustomDownPoints = points,
+        });
+    }
+
+    private void SetFadeLevelsFromTarget()
+    {
+        var cue = Current;
+        if (cue is null || !CanEdit)
+        {
+            return;
+        }
+
+        var targetId = _workspace.Snapshot?.TargetOverrides is not null
+            && _workspace.Snapshot.TargetOverrides.TryGetValue(cue.Id, out var overridden)
+                ? overridden
+                : cue.TargetCueId;
+        var audio = _workspace.FirstAudioDescendant(targetId);
+        if (audio is null)
+        {
+            return;
+        }
+
+        Apply(c => c with
+        {
+            FadeLevelEnabled = true,
+            FadeToDb = Math.Clamp(audio.MasterDb, -60f, c.Relative ? 60f : 0f),
+        });
+    }
+
+    private void SetFadeAllSilent()
+    {
+        if (!CanEdit)
+        {
+            return;
+        }
+
+        Apply(c => c with
+        {
+            FadeLevelEnabled = true,
+            FadeToDb = -60f,
+        });
+    }
+
+    private void ClearFadeLevel()
+    {
+        if (!CanEdit)
+        {
+            return;
+        }
+
+        Apply(c => c with { FadeLevelEnabled = false });
+    }
+
+    private void ClearTarget()
+    {
+        if (!CanEdit)
+        {
+            return;
+        }
+
+        Apply(c => c with { TargetCueId = null });
+    }
+
+    private void JumpToTarget()
+    {
+        var targetId = Current?.TargetCueId;
+        if (!string.IsNullOrEmpty(targetId))
+        {
+            _workspace.SelectCueById(targetId);
+        }
+    }
+
+    private void ToggleMirrorCurves()
+    {
+        if (!CanEdit || FadeCurveShape != FadeCurveShapeDto.Custom)
+        {
+            return;
+        }
+
+        Apply(c =>
+        {
+            var mirror = !c.FadeMirrorCurves;
+            return c with
+            {
+                FadeMirrorCurves = mirror,
+                FadeCustomDownPoints = mirror ? FadeCurveMath.Mirrored(c.FadeCustomUpPoints) : c.FadeCustomDownPoints,
+            };
+        });
+    }
+
+    private void ResetCustomCurve()
+    {
+        if (!CanEdit)
+        {
+            return;
+        }
+
+        Apply(c => c with
+        {
+            FadeCustomUpPoints = Array.Empty<FadeCurvePointDto>(),
+            FadeCustomDownPoints = Array.Empty<FadeCurvePointDto>(),
+        });
     }
 
     #endregion
@@ -1787,6 +2208,17 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
     public CueEditorCommand MatrixSilentCommand { get; }
     public CueEditorCommand MatrixDiagonalCommand { get; }
     public CueEditorCommand ResetPlaylistCommand { get; }
+    public CueEditorCommand SetFadeLevelsFromTargetCommand { get; }
+    public CueEditorCommand SetFadeAllSilentCommand { get; }
+    public CueEditorCommand ClearFadeLevelCommand { get; }
+    public CueEditorCommand ClearTargetCommand { get; }
+    public CueEditorCommand JumpToTargetCommand { get; }
+    public CueEditorCommand ToggleMirrorCurvesCommand { get; }
+    public CueEditorCommand ResetCustomCurveCommand { get; }
+    public CueEditorCommand SetDefaultLevelsCommand { get; }
+    public CueEditorCommand SetAllSilentLevelsCommand { get; }
+    public CueEditorCommand ResetTrimCommand { get; }
+    public CueEditorCommand ResetIntegratedFadeCommand { get; }
     public CueEditorCommand AddChildCommand { get; }
     public CueEditorCommand AddIntegerArgumentCommand { get; }
     public CueEditorCommand AddFloatArgumentCommand { get; }

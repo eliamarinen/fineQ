@@ -5,7 +5,7 @@
 
 pub mod dsp;
 
-use fineq_model::{AudioCueData, AudioPatch, CueId, FadeCurve};
+use fineq_model::{AudioCueData, AudioPatch, CueId, FadeCurve, FadeCurveSpec};
 use std::collections::HashMap;
 use thiserror::Error;
 use tracing::debug;
@@ -62,6 +62,8 @@ pub enum AudioCommand {
         stop_on_complete: bool,
         /// Seeds the fade from a known gain (used for crossfade fade-in).
         from_master_db: Option<f32>,
+        /// Optional QLab-style curve shape, audio domain, parametric intensity, and Bézier points.
+        spec: Option<FadeCurveSpec>,
     },
     PanicFadeAll {
         duration_secs: f64,

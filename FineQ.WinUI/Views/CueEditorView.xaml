@@ -248,6 +248,7 @@
                     <SelectorBarItem x:Name="AudioIoTab" Text="I/O" />
                     <SelectorBarItem x:Name="AudioTimeTab" Text="Time &amp; Loops" />
                     <SelectorBarItem x:Name="AudioLevelsTab" Text="Levels" />
+                    <SelectorBarItem x:Name="AudioTrimTab" Text="Trim" />
                     <SelectorBarItem x:Name="FadeCurveTab" Text="Curve" />
                     <SelectorBarItem x:Name="FadeLevelsTab" Text="Levels" />
                     <SelectorBarItem x:Name="GroupModeTab" Text="Mode" />
@@ -371,6 +372,7 @@
                                 Grid.Column="1"
                                 x:Name="NameBox"
                                 Text="{Binding Name, Mode=TwoWay}"
+                                PlaceholderText="{Binding NamePlaceholder}"
                                 Style="{StaticResource EditorTextBox}" />
                         </Grid>
 
@@ -382,14 +384,39 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="Target:" Style="{StaticResource FieldLabel}" />
-                            <ComboBox
-                                Grid.Column="1"
-                                x:Name="TargetBox"
-                                HorizontalAlignment="Stretch"
-                                ItemsSource="{Binding TargetChoices}"
-                                SelectedItem="{Binding SelectedTarget, Mode=TwoWay}"
-                                DisplayMemberPath="Label"
-                                Style="{StaticResource EditorCombo}" />
+                            <Grid Grid.Column="1" ColumnSpacing="4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ComboBox
+                                     x:Name="TargetBox"
+                                    Grid.Column="0"
+                                    HorizontalAlignment="Stretch"
+                                    ItemsSource="{Binding TargetChoices}"
+                                    SelectedItem="{Binding SelectedTarget, Mode=TwoWay}"
+                                    DisplayMemberPath="Label"
+                                    Style="{StaticResource EditorCombo}" />
+                                <Button
+                                    Grid.Column="1"
+                                    Command="{Binding ClearTargetCommand}"
+                                    Visibility="{Binding HasFadeTarget, Converter={StaticResource BoolToVis}}"
+                                    Style="{StaticResource SmallButton}"
+                                    ToolTipService.ToolTip="Clear target cue."
+                                    Content="&#xE711;"
+                                    FontFamily="Segoe MDL2 Assets"
+                                    Padding="6,4" />
+                                <Button
+                                    Grid.Column="2"
+                                    Command="{Binding JumpToTargetCommand}"
+                                    Visibility="{Binding HasFadeTarget, Converter={StaticResource BoolToVis}}"
+                                    Style="{StaticResource SmallButton}"
+                                    ToolTipService.ToolTip="Jump to target cue."
+                                    Content="&#xE721;"
+                                    FontFamily="Segoe MDL2 Assets"
+                                    Padding="6,4" />
+                            </Grid>
                         </Grid>
 
                         <StackPanel Spacing="4">
@@ -680,12 +707,27 @@
                 HorizontalScrollBarVisibility="Auto"
                 VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="18,14" Spacing="10" IsHitTestVisible="{Binding CanEdit}">
-                        <controls:WaveformControl
-                            FilePath="{Binding FilePath}"
-                            StartSeconds="{Binding WaveformStart, Mode=TwoWay}"
-                            EndSeconds="{Binding WaveformEnd, Mode=TwoWay}"
-                            IsReadOnly="{Binding IsReadOnly}"
-                            Height="112" />
+                        <Grid Height="112">
+                            <controls:WaveformControl
+                                x:Name="AudioWaveformControl"
+                                FilePath="{Binding FilePath}"
+                                StartSeconds="{Binding WaveformStart, Mode=TwoWay}"
+                                EndSeconds="{Binding WaveformEnd, Mode=TwoWay}"
+                                IsReadOnly="{Binding IsReadOnly}"
+                                Height="112" />
+                            <Canvas
+                                x:Name="IntegratedFadeCanvas"
+                                Background="Transparent"
+                                Visibility="{Binding IntegratedFade, Converter={StaticResource BoolToVis}}"
+                                IsTabStop="True"
+                                Margin="12,30,12,6"
+                                SizeChanged="IntegratedFadeCanvas_SizeChanged"
+                                PointerPressed="IntegratedFadeCanvas_PointerPressed"
+                                PointerMoved="IntegratedFadeCanvas_PointerMoved"
+                                PointerReleased="IntegratedFadeCanvas_PointerReleased"
+                                PointerCaptureLost="IntegratedFadeCanvas_PointerCaptureLost"
+                                KeyDown="IntegratedFadeCanvas_KeyDown" />
+                        </Grid>
 
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -772,7 +814,20 @@
                                             Style="{StaticResource EditorCombo}" />
                                     </StackPanel>
                                     <CheckBox Content="Lock fade to start/end" IsChecked="{Binding IntegratedFadeLocked, Mode=TwoWay}" />
-                                    <TextBlock Text="Envelope points not editable yet; settings save with the cue." Style="{StaticResource Hint}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Button
+                                            x:Name="EnvelopeDeletePointButton"
+                                            Content="Delete Point"
+                                            Click="EnvelopeDeletePointButton_Click"
+                                            IsEnabled="False"
+                                            Style="{StaticResource SmallButton}" />
+                                        <Button
+                                            Content="Reset Envelope"
+                                            Command="{Binding ResetIntegratedFadeCommand}"
+                                            IsEnabled="{Binding HasIntegratedFadePoints}"
+                                            Style="{StaticResource SmallButton}" />
+                                    </StackPanel>
+                                    <TextBlock Text="Click the yellow line on the waveform to add envelope points; drag to shape." Style="{StaticResource Hint}" />
                                 </StackPanel>
                             </StackPanel>
                         </Grid>
@@ -801,6 +856,10 @@
                                     Foreground="{ThemeResource TextSecondaryBrush}"
                                     VerticalAlignment="Center"
                                     FontFamily="{StaticResource MonoFontFamily}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="72,0,0,0">
+                                <Button Content="Set Default Levels" Command="{Binding SetDefaultLevelsCommand}" Style="{StaticResource SmallButton}" />
+                                <Button Content="Set All Silent Levels" Command="{Binding SetAllSilentLevelsCommand}" Style="{StaticResource SmallButton}" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock Text="Pan:" Style="{StaticResource FieldLabel}" Width="64" />
@@ -908,9 +967,9 @@
                     </Grid>
                 </ScrollViewer>
 
-            <!-- Fade curve -->
+            <!-- Audio Trim (independent of Fade cues) -->
             <ScrollViewer
-                x:Name="FadeCurvePanel"
+                x:Name="AudioTrimPanel"
                 Visibility="Collapsed"
                 HorizontalScrollBarVisibility="Auto"
                 VerticalScrollBarVisibility="Auto">
@@ -923,78 +982,313 @@
 
                         <StackPanel Grid.Column="0" Spacing="10">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="Duration:" Style="{StaticResource FieldLabel}" Width="72" />
-                                <TextBox Text="{Binding DurationText, Mode=TwoWay}" Width="120" Style="{StaticResource EditorTextBox}" />
+                                <TextBlock Text="Trim:" Style="{StaticResource FieldLabel}" Width="64" />
+                                <Slider Value="{Binding TrimDb, Mode=TwoWay}" Minimum="-60" Maximum="12" Width="210" VerticalAlignment="Center" />
+                                <TextBlock
+                                    Text="{Binding TrimLevelText}"
+                                    Foreground="{ThemeResource TextSecondaryBrush}"
+                                    VerticalAlignment="Center"
+                                    FontFamily="{StaticResource MonoFontFamily}" />
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="Curve:" Style="{StaticResource FieldLabel}" Width="72" />
-                                <ComboBox
-                                    ItemsSource="{Binding CurveChoices}"
-                                    SelectedItem="{Binding Curve, Mode=TwoWay}"
-                                    ItemTemplate="{StaticResource EnumItem}"
-                                    Width="180"
-                                    Style="{StaticResource EditorCombo}" />
-                            </StackPanel>
-                            <CheckBox
-                                Content="Stop target when done"
-                                IsChecked="{Binding StopTargetWhenDone, Mode=TwoWay}"
-                                Margin="80,0,0,0" />
+                            <Button
+                                Content="Reset Trim"
+                                Command="{Binding ResetTrimCommand}"
+                                IsEnabled="{Binding CanResetTrim}"
+                                HorizontalAlignment="Left"
+                                Margin="72,0,0,0"
+                                Style="{StaticResource SmallButton}" />
                         </StackPanel>
 
                         <Border Grid.Column="1" Style="{StaticResource ColumnDivider}" />
 
                         <StackPanel Grid.Column="2" Spacing="6">
-                            <TextBlock Text="Fade curve" Foreground="{ThemeResource TextSecondaryBrush}" FontWeight="SemiBold" />
+                            <TextBlock Text="Trim" Foreground="{ThemeResource TextSecondaryBrush}" FontWeight="SemiBold" />
                             <TextBlock
-                                Text="Changes the interpolation shape used between the target's starting level and the fade target."
-                                Style="{StaticResource Hint}" />
+                                Text="Trim is an overall adjustment to the volume of the cue. Trim can not be changed by Fade cues."
+                                Style="{StaticResource Hint}"
+                                TextWrapping="Wrap" />
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>
 
-            <!-- Fade levels -->
+            <!-- Fade curve (QLab-style dual editable yellow graphs) -->
+            <ScrollViewer
+                x:Name="FadeCurvePanel"
+                Visibility="Collapsed"
+                HorizontalScrollBarVisibility="Auto"
+                VerticalScrollBarVisibility="Auto">
+                    <Grid Margin="18,14" ColumnSpacing="14" IsHitTestVisible="{Binding CanEdit}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="196" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" MinWidth="220" />
+                            <ColumnDefinition Width="26" />
+                            <ColumnDefinition Width="*" MinWidth="220" />
+                        </Grid.ColumnDefinitions>
+
+                        <Grid Grid.Column="0" RowSpacing="10">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <StackPanel Grid.Row="0" Spacing="8">
+                                <ComboBox
+                                    HorizontalAlignment="Stretch"
+                                    ItemsSource="{Binding FadeCurveShapeChoices}"
+                                    SelectedItem="{Binding FadeCurveShape, Mode=TwoWay}"
+                                    ItemTemplate="{StaticResource EnumItem}"
+                                    Style="{StaticResource EditorCombo}"
+                                    AutomationProperties.Name="Fade curve type" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="84" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Audio Domain:" Style="{StaticResource FieldLabel}" />
+                                    <ComboBox
+                                        Grid.Column="1"
+                                        HorizontalAlignment="Stretch"
+                                        ItemsSource="{Binding FadeAudioDomainChoices}"
+                                        SelectedItem="{Binding FadeAudioDomain, Mode=TwoWay}"
+                                        ItemTemplate="{StaticResource EnumItem}"
+                                        Style="{StaticResource EditorCombo}"
+                                        ToolTipService.ToolTip="The domain over which audio volume levels fade." />
+                                </Grid>
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="84" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Duration:" Style="{StaticResource FieldLabel}" />
+                                    <TextBox
+                                        Grid.Column="1"
+                                        Text="{Binding DurationText, Mode=TwoWay}"
+                                        Style="{StaticResource EditorTextBox}"
+                                        FontFamily="{StaticResource MonoFontFamily}" />
+                                </Grid>
+                                <Grid
+                                    ColumnSpacing="8"
+                                    Visibility="{Binding IsParametricFade, Converter={StaticResource BoolToVis}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="84" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Intensity:" Style="{StaticResource FieldLabel}" />
+                                    <TextBox
+                                        Grid.Column="1"
+                                        Text="{Binding FadeIntensityText, Mode=TwoWay}"
+                                        Style="{StaticResource EditorTextBox}"
+                                        FontFamily="{StaticResource MonoFontFamily}"
+                                        ToolTipService.ToolTip="Controls parametric curve steepness (0 = linear, 1.0 = default)." />
+                                </Grid>
+                                <StackPanel
+                                    Orientation="Horizontal"
+                                    Spacing="6"
+                                    Visibility="{Binding IsCustomFade, Converter={StaticResource BoolToVis}}">
+                                    <Button
+                                        x:Name="FadeDeletePointButton"
+                                        Content="Delete Point"
+                                        Click="FadeDeletePointButton_Click"
+                                        IsEnabled="False"
+                                        Style="{StaticResource SmallButton}" />
+                                    <Button
+                                        Content="Reset"
+                                        Command="{Binding ResetCustomCurveCommand}"
+                                        IsEnabled="{Binding HasCustomPoints}"
+                                        Style="{StaticResource SmallButton}" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="2" Spacing="8">
+                                <CheckBox
+                                    Content="Stop target when done"
+                                    IsChecked="{Binding StopTargetWhenDone, Mode=TwoWay}" />
+                                <Button
+                                    Content="{Binding PreviewLabel}"
+                                    Command="{Binding PreviewCommand}"
+                                    IsEnabled="{Binding CanPreview}"
+                                    HorizontalAlignment="Stretch"
+                                    Style="{StaticResource SmallButton}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Grid.Column="1" Style="{StaticResource ColumnDivider}" />
+
+                        <Border
+                            Grid.Column="2"
+                            Background="#FF1A1A1A"
+                            BorderBrush="#33FFFFFF"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            MinHeight="196">
+                            <Canvas
+                                x:Name="FadeUpCanvas"
+                                Background="Transparent"
+                                SizeChanged="FadeGraphCanvas_SizeChanged"
+                                PointerPressed="FadeUpCanvas_PointerPressed"
+                                PointerMoved="FadeGraphCanvas_PointerMoved"
+                                PointerReleased="FadeGraphCanvas_PointerReleased"
+                                PointerCaptureLost="FadeGraphCanvas_PointerCaptureLost"
+                                IsTabStop="True"
+                                KeyDown="FadeGraphCanvas_KeyDown" />
+                        </Border>
+
+                        <Grid Grid.Column="3">
+                            <Button
+                                Command="{Binding ToggleMirrorCurvesCommand}"
+                                IsEnabled="{Binding CanToggleMirror}"
+                                Content="{Binding MirrorGlyph}"
+                                FontFamily="Segoe MDL2 Assets"
+                                FontSize="11"
+                                Width="24"
+                                Height="24"
+                                Padding="0"
+                                CornerRadius="12"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                ToolTipService.ToolTip="{Binding MirrorToolTip}" />
+                            <Border
+                                Width="18"
+                                Height="18"
+                                CornerRadius="9"
+                                Background="#26FFFFFF"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Bottom"
+                                Margin="0,0,0,4"
+                                ToolTipService.ToolTip="In Custom Curve mode, click anywhere on a graph to add a Bézier control point, drag to shape, or press Delete to remove the selected point.">
+                                <TextBlock Text="?" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#B3FFFFFF" />
+                            </Border>
+                        </Grid>
+
+                        <Border
+                            Grid.Column="4"
+                            Background="#FF1A1A1A"
+                            BorderBrush="#33FFFFFF"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            MinHeight="196">
+                            <Canvas
+                                x:Name="FadeDownCanvas"
+                                Background="Transparent"
+                                SizeChanged="FadeGraphCanvas_SizeChanged"
+                                PointerPressed="FadeDownCanvas_PointerPressed"
+                                PointerMoved="FadeGraphCanvas_PointerMoved"
+                                PointerReleased="FadeDownCanvas_PointerReleased"
+                                PointerCaptureLost="FadeGraphCanvas_PointerCaptureLost"
+                                IsTabStop="True"
+                                KeyDown="FadeGraphCanvas_KeyDown" />
+                        </Border>
+                    </Grid>
+                </ScrollViewer>
+
+            <!-- Fade levels (QLab-style main fader + active pill) -->
             <ScrollViewer
                 x:Name="FadeLevelsPanel"
                 Visibility="Collapsed"
                 HorizontalScrollBarVisibility="Auto"
                 VerticalScrollBarVisibility="Auto">
-                    <Grid Margin="18,14" IsHitTestVisible="{Binding CanEdit}">
+                    <Grid Margin="18,14" ColumnSpacing="18" IsHitTestVisible="{Binding CanEdit}">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="196" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
 
-                        <StackPanel Grid.Column="0" Spacing="10">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="Target:" Style="{StaticResource FieldLabel}" Width="60" />
-                                <Slider
-                                    Value="{Binding FadeToDb, Mode=TwoWay}"
-                                    Minimum="-60"
-                                    Maximum="{Binding FadeCeiling}"
-                                    Width="220"
-                                    VerticalAlignment="Center" />
-                                <TextBlock
-                                    Text="{Binding FadeLevelText}"
-                                    Foreground="{ThemeResource TextSecondaryBrush}"
-                                    VerticalAlignment="Center"
-                                    FontFamily="{StaticResource MonoFontFamily}" />
+                        <Grid Grid.Column="0" RowSpacing="8">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <StackPanel Grid.Row="0" Spacing="6">
+                                <Button
+                                    Content="Set Levels from Target"
+                                    Command="{Binding SetFadeLevelsFromTargetCommand}"
+                                    IsEnabled="{Binding CanSetLevelsFromTarget}"
+                                    HorizontalAlignment="Stretch"
+                                    Style="{StaticResource SmallButton}" />
+                                <Button
+                                    Content="Set All Silent Levels"
+                                    Command="{Binding SetFadeAllSilentCommand}"
+                                    HorizontalAlignment="Stretch"
+                                    Style="{StaticResource SmallButton}" />
+                                <Button
+                                    Content="Clear Level"
+                                    Command="{Binding ClearFadeLevelCommand}"
+                                    IsEnabled="{Binding CanClearFadeLevel}"
+                                    HorizontalAlignment="Stretch"
+                                    Style="{StaticResource SmallButton}" />
                             </StackPanel>
-                            <CheckBox
-                                Content="Relative to current level"
-                                IsChecked="{Binding Relative, Mode=TwoWay}"
-                                Margin="68,0,0,0" />
-                        </StackPanel>
+
+                            <StackPanel Grid.Row="2" Spacing="8">
+                                <CheckBox
+                                    Content="Stop target when done"
+                                    IsChecked="{Binding StopTargetWhenDone, Mode=TwoWay}" />
+                                <ComboBox
+                                    HorizontalAlignment="Stretch"
+                                    ItemsSource="{Binding FadeModeChoices}"
+                                    SelectedItem="{Binding SelectedFadeMode, Mode=TwoWay}"
+                                    DisplayMemberPath="Label"
+                                    Style="{StaticResource EditorCombo}"
+                                    AutomationProperties.Name="Fading mode" />
+                                <Button
+                                    Content="{Binding PreviewLabel}"
+                                    Command="{Binding PreviewCommand}"
+                                    IsEnabled="{Binding CanPreview}"
+                                    HorizontalAlignment="Stretch"
+                                    Style="{StaticResource SmallButton}" />
+                            </StackPanel>
+                        </Grid>
 
                         <Border Grid.Column="1" Style="{StaticResource ColumnDivider}" />
 
-                        <StackPanel Grid.Column="2" Spacing="8">
-                            <CheckBox
-                                Content="Stop target when done"
-                                IsChecked="{Binding StopTargetWhenDone, Mode=TwoWay}" />
-                            <TextBlock
-                                Text="Relative fades offset the target's level at the moment the fade starts."
-                                Style="{StaticResource Hint}" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="28" VerticalAlignment="Top">
+                            <StackPanel Spacing="6" HorizontalAlignment="Center">
+                                <Canvas
+                                    x:Name="FadeMainFaderCanvas"
+                                    Width="38"
+                                    Height="160"
+                                    Background="Transparent"
+                                    SizeChanged="FadeMainFaderCanvas_SizeChanged"
+                                    PointerPressed="FadeMainFaderCanvas_PointerPressed"
+                                    PointerMoved="FadeMainFaderCanvas_PointerMoved"
+                                    PointerReleased="FadeMainFaderCanvas_PointerReleased"
+                                    PointerCaptureLost="FadeMainFaderCanvas_PointerCaptureLost" />
+                                <TextBox
+                                    x:Name="FadeLevelPillBox"
+                                    Text="{Binding FadeLevelText, Mode=TwoWay}"
+                                    Width="60"
+                                    Height="24"
+                                    Padding="2,1"
+                                    FontSize="11"
+                                    FontWeight="SemiBold"
+                                    FontFamily="{StaticResource MonoFontFamily}"
+                                    TextAlignment="Center"
+                                    HorizontalContentAlignment="Center"
+                                    VerticalContentAlignment="Center"
+                                    BorderBrush="#26FFFFFF"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    PointerPressed="FadeLevelPillBox_PointerPressed"
+                                    AutomationProperties.Name="Target main level" />
+                                <TextBlock
+                                    Text="main"
+                                    FontSize="11"
+                                    Foreground="{ThemeResource TextSecondaryBrush}"
+                                    HorizontalAlignment="Center" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="6" MaxWidth="280" Margin="0,10,0,0">
+                                <TextBlock Text="{Binding FadeModeHeading}" Foreground="{ThemeResource TextSecondaryBrush}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding FadeModeDescription}" Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                                <TextBlock
+                                    Text="Active main level is highlighted yellow. Click Clear Level to leave it untouched."
+                                    Style="{StaticResource Hint}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>

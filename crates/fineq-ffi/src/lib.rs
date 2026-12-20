@@ -7,9 +7,10 @@
 
 use fineq_engine::{Engine, Phase, RunningCue};
 use fineq_model::{
-    ContinueMode, ControlAction, Cue, CueColor, CueId, CueKind, CueList, CuePayload, FadeCurve,
-    GroupMode, MidiMessageSpec, OscArg, SecondTriggerAction, Show, import_bundle_media,
-    load_bundle, save_bundle,
+    ContinueMode, ControlAction, Cue, CueColor, CueId, CueKind, CueList, CuePayload,
+    FadeAudioDomain, FadeCurve, FadeCurvePoint, FadeCurveShape, FadeCurveSpec, GroupMode,
+    MidiMessageSpec, OscArg, SecondTriggerAction, Show, import_bundle_media, load_bundle,
+    save_bundle,
 };
 use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -50,6 +51,49 @@ macro_rules! mirror_enum {
 mirror_enum!(ColorDto <=> CueColor { None, Red, Orange, Yellow, Green, Cyan, Blue, Purple, Pink });
 mirror_enum!(ContinueDto <=> ContinueMode { DoNotContinue, AutoContinue, AutoFollow });
 mirror_enum!(CurveDto <=> FadeCurve { Linear, EqualPower, Logarithmic, SCurve });
+mirror_enum!(FadeCurveShapeDto <=> FadeCurveShape { SCurve, Custom, Parametric, Linear });
+mirror_enum!(FadeAudioDomainDto <=> FadeAudioDomain { Slider, Decibel, Linear });
+
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct FadeCurvePointDto {
+    pub x: f64,
+    pub y: f64,
+}
+
+impl From<FadeCurvePoint> for FadeCurvePointDto {
+    fn from(p: FadeCurvePoint) -> Self {
+        Self { x: p.x, y: p.y }
+    }
+}
+
+impl From<FadeCurvePointDto> for FadeCurvePoint {
+    fn from(p: FadeCurvePointDto) -> Self {
+        Self { x: p.x, y: p.y }.clamped()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FadeCurveSpecDto {
+    pub shape: FadeCurveShapeDto,
+    pub domain: FadeAudioDomainDto,
+    pub intensity: f64,
+    pub mirror_curves: bool,
+    pub custom_up_points: Vec<FadeCurvePointDto>,
+    pub custom_down_points: Vec<FadeCurvePointDto>,
+}
+
+impl From<FadeCurveSpec> for FadeCurveSpecDto {
+    fn from(s: FadeCurveSpec) -> Self {
+        Self {
+            shape: s.shape.into(),
+            domain: s.domain.into(),
+            intensity: s.intensity,
+            mirror_curves: s.mirror_curves,
+            custom_up_points: s.custom_up_points.into_iter().map(Into::into).collect(),
+            custom_down_points: s.custom_down_points.into_iter().map(Into::into).collect(),
+        }
+    }
+}
 mirror_enum!(GroupModeDto <=> GroupMode {
     Timeline, StartFirstAndEnter, StartFirstAndGoToNext, Playlist, Random
 });
@@ -145,9 +189,11 @@ pub struct CueDto {
     pub pan: f32,
     pub repeats: u16,
     pub preserve_pitch: bool,
+    pub trim_db: f32,
     pub integrated_fade: bool,
     pub integrated_fade_curve: CurveDto,
     pub integrated_fade_locked: bool,
+    pub integrated_fade_points: Vec<FadeCurvePointDto>,
     pub audio_patch_id: Option<String>,
     /// `matrix[input_ch][output_ch]` gain in dB.
     pub level_matrix: Vec<Vec<f32>>,
@@ -157,6 +203,13 @@ pub struct CueDto {
     pub duration_secs: f64,
     pub curve: CurveDto,
     pub fade_to_db: f32,
+    pub fade_level_enabled: bool,
+    pub fade_curve_shape: FadeCurveShapeDto,
+    pub fade_audio_domain: FadeAudioDomainDto,
+    pub fade_intensity: f64,
+    pub fade_mirror_curves: bool,
+    pub fade_custom_up_points: Vec<FadeCurvePointDto>,
+    pub fade_custom_down_points: Vec<FadeCurvePointDto>,
     pub relative: bool,
     pub stop_target_when_done: bool,
     // Group
@@ -341,15 +394,24 @@ fn cue_to_dto(cue: &Cue, depth: usize, parent: Option<CueId>, show: &Show) -> Cu
         pan: 0.0,
         repeats: 0,
         preserve_pitch: false,
+        trim_db: 0.0,
         integrated_fade: false,
         integrated_fade_curve: CurveDto::Linear,
         integrated_fade_locked: false,
+        integrated_fade_points: Vec::new(),
         audio_patch_id: None,
         level_matrix: Vec::new(),
         target_cue_id: None,
         duration_secs: 0.0,
         curve: CurveDto::EqualPower,
         fade_to_db: FADE_TO_DB_UNSET,
+        fade_level_enabled: false,
+        fade_curve_shape: FadeCurveShapeDto::SCurve,
+        fade_audio_domain: FadeAudioDomainDto::Slider,
+        fade_intensity: 1.0,
+        fade_mirror_curves: true,
+        fade_custom_up_points: Vec::new(),
+        fade_custom_down_points: Vec::new(),
         relative: false,
         stop_target_when_done: true,
         group_mode: GroupModeDto::Timeline,
@@ -388,9 +450,16 @@ fn cue_to_dto(cue: &Cue, depth: usize, parent: Option<CueId>, show: &Show) -> Cu
             d.device_uid = a.device_uid.clone();
             d.repeats = a.repeats;
             d.preserve_pitch = a.preserve_pitch;
+            d.trim_db = a.trim_db;
             d.integrated_fade = a.integrated_fade;
             d.integrated_fade_curve = a.integrated_fade_curve.into();
             d.integrated_fade_locked = a.integrated_fade_locked;
+            d.integrated_fade_points = a
+                .integrated_fade_points
+                .iter()
+                .copied()
+                .map(Into::into)
+                .collect();
             d.audio_patch_id = a.patch_id.map(|id| id.to_string());
             d.level_matrix = a.levels.matrix.clone();
             d.duration_secs = cue.action_duration_secs().unwrap_or_default();
@@ -400,9 +469,17 @@ fn cue_to_dto(cue: &Cue, depth: usize, parent: Option<CueId>, show: &Show) -> Cu
             d.duration_secs = f.duration_secs;
             d.curve = f.curve.into();
             d.relative = f.relative;
+            d.fade_level_enabled = f.target_master_db.is_some();
             d.fade_to_db = f.target_master_db.unwrap_or(FADE_TO_DB_UNSET);
+            d.fade_curve_shape = f.curve_shape.into();
+            d.fade_audio_domain = f.audio_domain.into();
+            d.fade_intensity = f.curve_intensity;
+            d.fade_mirror_curves = f.mirror_curves;
+            d.fade_custom_up_points = f.custom_up_points.iter().copied().map(Into::into).collect();
+            d.fade_custom_down_points =
+                f.custom_down_points.iter().copied().map(Into::into).collect();
             d.stop_target_when_done = f.stop_target_when_done;
-            d.broken = f.target_cue_id.is_none();
+            d.broken = f.target_cue_id.is_none() || f.target_master_db.is_none();
         }
         CuePayload::Group(g) => {
             d.group_mode = g.mode.into();
@@ -693,9 +770,20 @@ fn apply_dto(cue: &mut Cue, d: &CueDto, list: &CueList) -> bool {
                 .map(str::to_owned);
             a.repeats = d.repeats;
             a.preserve_pitch = d.preserve_pitch;
+            a.trim_db = if d.trim_db.is_finite() {
+                d.trim_db.clamp(-60.0, 12.0)
+            } else {
+                0.0
+            };
             a.integrated_fade = d.integrated_fade;
             a.integrated_fade_curve = d.integrated_fade_curve.into();
             a.integrated_fade_locked = d.integrated_fade_locked;
+            a.integrated_fade_points = d
+                .integrated_fade_points
+                .iter()
+                .copied()
+                .map(Into::into)
+                .collect();
             a.patch_id = d.audio_patch_id.as_deref().and_then(parse_patch_id);
             a.levels.matrix = d.level_matrix.clone();
         }
@@ -703,12 +791,26 @@ fn apply_dto(cue: &mut Cue, d: &CueDto, list: &CueList) -> bool {
             f.target_cue_id = target;
             f.duration_secs = d.duration_secs.max(0.0);
             f.curve = d.curve.into();
+            f.curve_shape = d.fade_curve_shape.into();
+            f.audio_domain = d.fade_audio_domain.into();
+            f.curve_intensity = if d.fade_intensity.is_finite() {
+                d.fade_intensity.clamp(-20.0, 20.0)
+            } else {
+                1.0
+            };
+            f.mirror_curves = d.fade_mirror_curves;
+            f.custom_up_points = d.fade_custom_up_points.iter().copied().map(Into::into).collect();
+            f.custom_down_points =
+                d.fade_custom_down_points.iter().copied().map(Into::into).collect();
             f.relative = d.relative;
-            // `fade_to_db` is lossy for an unset level: the snapshot shows the sentinel value.
-            // Only write a level when it is already set or the caller changed the displayed value,
-            // so a live-inspector roundtrip does not turn "no target" into "fade to -60 dB".
-            if f.target_master_db.is_some() || d.fade_to_db != FADE_TO_DB_UNSET {
-                f.target_master_db = Some(d.fade_to_db);
+            if !d.fade_level_enabled {
+                f.target_master_db = None;
+            } else {
+                f.target_master_db = Some(if d.relative {
+                    d.fade_to_db.clamp(-60.0, 60.0)
+                } else {
+                    d.fade_to_db.clamp(-60.0, 0.0)
+                });
             }
             f.stop_target_when_done = d.stop_target_when_done;
         }
@@ -2232,9 +2334,10 @@ mod tests {
         assert!(f.relative, "roundtrip must not mutate fields absent from the DTO");
         assert!(!f.stop_target_when_done);
 
-        // An explicit level change from the inspector is still applied.
+        // An explicit level enable + change from the inspector is applied.
         drop(e);
         let mut dto = core.snapshot().cues.into_iter().find(|c| c.id == id).unwrap();
+        dto.fade_level_enabled = true;
         dto.fade_to_db = -12.0;
         core.update_cue(dto);
         let e = lock(&core.engine);
@@ -2242,6 +2345,17 @@ mod tests {
             panic!("fade cue")
         };
         assert_eq!(f.target_master_db, Some(-12.0));
+        drop(e);
+
+        // Clearing fade_level_enabled removes the level target again.
+        let mut dto = core.snapshot().cues.into_iter().find(|c| c.id == id).unwrap();
+        dto.fade_level_enabled = false;
+        core.update_cue(dto);
+        let e = lock(&core.engine);
+        let CuePayload::Fade(f) = &e.cue(cue_id).unwrap().payload else {
+            panic!("fade cue")
+        };
+        assert_eq!(f.target_master_db, None);
     }
 
     #[test]
@@ -2944,6 +3058,7 @@ mod tests {
             core.snapshot().cues.into_iter().find(|c| c.id == fade).unwrap().broken,
             "no fade parameter is broken"
         );
+        cue.fade_level_enabled = true;
         cue.fade_to_db = -12.0;
         core.update_cue(cue);
         assert!(!core.snapshot().cues.into_iter().find(|c| c.id == fade).unwrap().broken);

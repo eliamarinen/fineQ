@@ -20,6 +20,7 @@ internal sealed class CueRowViewModel : ObservableObject
 {
     private readonly Func<CueDto, string> _targetResolver;
     private readonly Func<CueDto, double> _durationResolver;
+    private readonly Func<CueDto, string>? _nameResolver;
 
     private CueDto _cue;
     private RunningDto? _running;
@@ -27,28 +28,32 @@ internal sealed class CueRowViewModel : ObservableObject
     private string _target;
     private bool _isGroupExpanded = true;
     private int _groupChildCount;
+    private string? _resolvedName;
 
     public CueRowViewModel(CueDto cue)
-        : this(cue, static value => value.Summary, static value => value.ScheduledDurationSecs)
+        : this(cue, static value => value.Summary, static value => value.ScheduledDurationSecs, null)
     {
     }
 
     public CueRowViewModel(
         CueDto cue,
         Func<CueDto, string> targetResolver,
-        Func<CueDto, double> durationResolver)
+        Func<CueDto, double> durationResolver,
+        Func<CueDto, string>? nameResolver = null)
     {
         _cue = cue ?? throw new ArgumentNullException(nameof(cue));
         _targetResolver = targetResolver ?? throw new ArgumentNullException(nameof(targetResolver));
         _durationResolver = durationResolver ?? throw new ArgumentNullException(nameof(durationResolver));
+        _nameResolver = nameResolver;
         _target = _targetResolver(cue);
+        _resolvedName = _nameResolver?.Invoke(cue);
     }
 
     public CueDto Cue => _cue;
 
     public string Number => _cue.Number;
 
-    public string Name => string.IsNullOrEmpty(_cue.Name) ? "Untitled cue" : _cue.Name;
+    public string Name => _resolvedName ?? (string.IsNullOrEmpty(_cue.Name) ? "Untitled cue" : _cue.Name);
 
     public string Target => _target;
 
@@ -237,12 +242,14 @@ internal sealed class CueRowViewModel : ObservableObject
         CueDto cue,
         string? playheadId,
         RunningDto? running,
-        string? target = null)
+        string? target = null,
+        string? resolvedName = null)
     {
         _cue = cue ?? throw new ArgumentNullException(nameof(cue));
         _playheadId = playheadId;
         _running = running;
         _target = target ?? _targetResolver(cue);
+        _resolvedName = resolvedName ?? _nameResolver?.Invoke(cue);
 
         OnPropertyChanged(
             nameof(Cue),

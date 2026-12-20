@@ -300,6 +300,13 @@ struct CueListTable: View {
 
     private func nameCell(_ cue: CueDto) -> some View {
         let icon = cue.kind.icon
+        let symbol = cue.kind == .fade && cue.relative ? "curlybraces" : icon.symbol
+        let iconTitle = cue.kind == .fade && cue.relative ? "Relative Fade" : icon.title
+        let brokenLabel: String = switch cue.kind {
+        case .group: "Child cue is broken"
+        case .fade where cue.targetCueId != nil && !cue.fadeLevelEnabled: "No fade levels"
+        default: "Missing target"
+        }
         let collapsed = cue.isGroup && workspace.isGroupCollapsed(cue.id)
         let children = cue.isGroup ? workspace.childCount(for: cue.id) : 0
         return HStack(spacing: 6) {
@@ -317,16 +324,16 @@ struct CueListTable: View {
                 .accessibilityLabel(collapsed ? "Expand group" : "Collapse group")
                 .help(collapsed ? "Expand group" : "Collapse group")
             }
-            Image(systemName: icon.symbol)
+            Image(systemName: symbol)
                 .foregroundStyle(cue.color.tint)
                 .frame(width: 16)
-                .accessibilityLabel(icon.title)
-                .help(icon.title)
+                .accessibilityLabel(iconTitle)
+                .help(iconTitle)
             if cue.flagged { Image(systemName: "flag.fill").accessibilityLabel("Flagged") }
             if cue.broken {
                 Image(systemName: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
-                    .accessibilityLabel(cue.kind == .group ? "Child cue is broken" : "Missing target")
+                    .accessibilityLabel(brokenLabel)
             } else if !cue.warnings.isEmpty {
                 Image(systemName: "wrench.and.screwdriver")
                     .foregroundStyle(.yellow)
@@ -341,7 +348,7 @@ struct CueListTable: View {
                     .font(.caption2.monospaced())
                     .foregroundStyle(.secondary)
             }
-            Text(cue.displayName)
+            Text(workspace.displayName(for: cue))
                 .foregroundStyle(workspace.armed(cue) ? Color.primary : Color.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -396,8 +403,9 @@ struct CueListTable: View {
             return cue.summary
         case .fade, .control:
             guard let targetID = workspace.snapshot.targetOverrides[cue.id] ?? cue.targetCueId else { return "No target" }
-            let name = workspace.snapshot.cues.first { $0.id == targetID }?.displayName ?? "Missing cue"
-            return cue.kind == .control ? "\(String(describing: cue.controlAction).capitalized) → \(name)" : name
+            guard let targetCue = workspace.snapshot.cues.first(where: { $0.id == targetID }) else { return "Missing cue" }
+            if cue.kind == .fade { return targetCue.number }
+            return "\(String(describing: cue.controlAction).capitalized) → \(targetCue.displayName)"
         case .group: return cue.summary
         case .wait, .memo:
             return ""

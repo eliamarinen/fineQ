@@ -31,12 +31,18 @@ struct AudioWaveform: View {
     let url: URL?
     @Binding var start: Double
     @Binding var end: Double
-    var height: CGFloat = 56
+    var integratedFade: Bool = false
+    var integratedFadeCurve: CurveDto = .linear
+    var integratedFadeLocked: Bool = false
+    var integratedFadePoints: Binding<[FadeCurvePointDto]> = .constant([])
+    var selectedEnvelopeIndex: Binding<Int?> = .constant(nil)
+    var height: CGFloat = 72
     var showsHeader: Bool = true
 
     @State private var preview: PreviewData?
     @State private var loadError: String?
     @State private var isLoading = false
+    @State private var draggingEnvelopeIndex: Int?
 
     private nonisolated static let bucketCount = 512
     private nonisolated static let windowFrames: AVAudioFrameCount = 4096
@@ -105,6 +111,10 @@ struct AudioWaveform: View {
                         .frame(width: max(0, width - endX), height: geometry.size.height)
                         .offset(x: endX)
 
+                    if integratedFade {
+                        envelopeOverlay(size: geometry.size, duration: duration)
+                    }
+
                     handle(isStart: true, x: startX, size: geometry.size, duration: duration)
                     handle(isStart: false, x: endX, size: geometry.size, duration: duration)
                 } else {
@@ -162,6 +172,107 @@ struct AudioWaveform: View {
         if isLoading { return "Reading waveform…" }
         if url == nil { return "Choose an audio file to see its waveform." }
         return "No waveform available."
+    }
+
+    private static let envelopeYellow = Color(red: 0.96, green: 0.87, blue: 0.16)
+
+    private func envelopeOverlay(size: CGSize, duration: Double) -> some View {
+        let origin = integratedFadeLocked ? displayStart(duration) : 0
+        let limit = integratedFadeLocked ? displayEnd(duration) : duration
+        let span = max(0.001, limit - origin)
+        let originX = x(for: origin, duration: duration, width: size.width)
+        let limitX = x(for: limit, duration: duration, width: size.width)
+        let envWidth = max(1, limitX - originX)
+        let padY: CGFloat = 6
+        let innerH = max(1, size.height - padY * 2)
+        let points = integratedFadePoints.wrappedValue
+
+        return ZStack(alignment: .topLeading) {
+            Canvas { context, _ in
+                var path = Path()
+                let samples = 80
+                for i in 0...samples {
+                    let t = Double(i) / Double(samples)
+                    let y = FadeCurveMath.evaluateIntegratedFade(points: points, curve: integratedFadeCurve, t: t)
+                    let pt = CGPoint(x: originX + CGFloat(t) * envWidth, y: padY + CGFloat(1 - y) * innerH)
+                    if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+                }
+                context.stroke(path, with: .color(Self.envelopeYellow), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+
+                // Draw endpoint circles matching QLab's yellow envelope handles.
+                for ex in [originX, limitX] {
+                    let rect = CGRect(x: ex - 4, y: padY - 4, width: 8, height: 8)
+                    context.stroke(Path(ellipseIn: rect), with: .color(Self.envelopeYellow), lineWidth: 1.5)
+                }
+
+                for (idx, pt) in points.enumerated() {
+                    let cx = originX + CGFloat(FadeCurveMath.clamp01(pt.x)) * envWidth
+                    let cy = padY + CGFloat(1 - FadeCurveMath.clamp01(pt.y)) * innerH
+                    let rect = CGRect(x: cx - 4.5, y: cy - 4.5, width: 9, height: 9)
+                    let circle = Path(ellipseIn: rect)
+                    if idx == selectedEnvelopeIndex.wrappedValue {
+                        context.fill(circle, with: .color(Self.envelopeYellow))
+                    } else {
+                        context.fill(circle, with: .color(Color.black.opacity(0.65)))
+                        context.stroke(circle, with: .color(Self.envelopeYellow), lineWidth: 1.5)
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .named("waveform"))
+                    .onChanged { value in
+                        let nx = FadeCurveMath.clamp01(Double((value.location.x - originX) / envWidth))
+                        let ny = FadeCurveMath.clamp01(Double(1 - (value.location.y - padY) / innerH))
+                        var current = integratedFadePoints.wrappedValue
+                        if let dragIdx = draggingEnvelopeIndex, current.indices.contains(dragIdx) {
+                            current[dragIdx] = FadeCurvePointDto(x: nx, y: ny)
+                            integratedFadePoints.wrappedValue = current
+                            return
+                        }
+                        if let existing = current.enumerated().first(where: { (_, pt) in
+                            let cx = originX + CGFloat(pt.x) * envWidth
+                            let cy = padY + CGFloat(1 - pt.y) * innerH
+                            return hypot(cx - value.startLocation.x, cy - value.startLocation.y) <= 12
+                        })?.offset {
+                            draggingEnvelopeIndex = existing
+                            selectedEnvelopeIndex.wrappedValue = existing
+                            current[existing] = FadeCurvePointDto(x: nx, y: ny)
+                            integratedFadePoints.wrappedValue = current
+                        } else {
+                            let insertIdx = current.firstIndex(where: { $0.x > nx }) ?? current.count
+                            current.insert(FadeCurvePointDto(x: nx, y: ny), at: insertIdx)
+                            draggingEnvelopeIndex = insertIdx
+                            selectedEnvelopeIndex.wrappedValue = insertIdx
+                            integratedFadePoints.wrappedValue = current
+                        }
+                    }
+                    .onEnded { _ in draggingEnvelopeIndex = nil }
+            )
+            .contextMenu {
+                if let idx = selectedEnvelopeIndex.wrappedValue, points.indices.contains(idx) {
+                    Button("Delete Selected Envelope Point") {
+                        var current = integratedFadePoints.wrappedValue
+                        current.remove(at: idx)
+                        selectedEnvelopeIndex.wrappedValue = nil
+                        integratedFadePoints.wrappedValue = current
+                    }
+                }
+                Button("Reset Envelope") {
+                    selectedEnvelopeIndex.wrappedValue = nil
+                    integratedFadePoints.wrappedValue = []
+                }
+            }
+            .onDeleteCommand {
+                guard let idx = selectedEnvelopeIndex.wrappedValue else { return }
+                var current = integratedFadePoints.wrappedValue
+                guard current.indices.contains(idx) else { return }
+                current.remove(at: idx)
+                selectedEnvelopeIndex.wrappedValue = nil
+                integratedFadePoints.wrappedValue = current
+            }
+            .help("Integrated fade envelope (\(String(format: "%.1f", span)) s): click to add a point, drag to shape, or press Delete to remove.")
+        }
     }
 
     private func handle(isStart: Bool, x: CGFloat, size: CGSize, duration: Double) -> some View {

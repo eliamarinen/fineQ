@@ -873,15 +873,24 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
                && left.Pan == right.Pan
                && left.Repeats == right.Repeats
                && left.PreservePitch == right.PreservePitch
+               && left.TrimDb == right.TrimDb
                && left.IntegratedFade == right.IntegratedFade
                && left.IntegratedFadeCurve == right.IntegratedFadeCurve
                && left.IntegratedFadeLocked == right.IntegratedFadeLocked
+               && left.IntegratedFadePoints.SequenceEqual(right.IntegratedFadePoints)
                && left.AudioPatchId == right.AudioPatchId
                && MatrixEquals(left.LevelMatrix, right.LevelMatrix)
                && left.TargetCueId == right.TargetCueId
                && audioDurationMatches
                && left.Curve == right.Curve
                && left.FadeToDb == right.FadeToDb
+               && left.FadeLevelEnabled == right.FadeLevelEnabled
+               && left.FadeCurveShape == right.FadeCurveShape
+               && left.FadeAudioDomain == right.FadeAudioDomain
+               && left.FadeIntensity == right.FadeIntensity
+               && left.FadeMirrorCurves == right.FadeMirrorCurves
+               && left.FadeCustomUpPoints.SequenceEqual(right.FadeCustomUpPoints)
+               && left.FadeCustomDownPoints.SequenceEqual(right.FadeCustomDownPoints)
                && left.Relative == right.Relative
                && left.StopTargetWhenDone == right.StopTargetWhenDone
                && left.GroupMode == right.GroupMode
@@ -951,6 +960,13 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
                 if (string.IsNullOrEmpty(targetId))
                 {
                     return "No target";
+                }
+
+                if (cue.Kind == KindDto.Fade)
+                {
+                    return _cueById.TryGetValue(targetId, out var fadeTarget)
+                        ? fadeTarget.Number
+                        : "Missing cue";
                 }
 
                 var name = _cueById.TryGetValue(targetId, out var target)

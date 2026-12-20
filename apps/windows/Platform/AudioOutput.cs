@@ -194,7 +194,17 @@ namespace FineQ.Windows.Platform
                 }
 
                 chain = new StereoPanSampleProvider(chain, e.Pan);
-                var gain = new GainSampleProvider(chain, Gain(e.Level));
+                var baseLevel = Gain(e.Level);
+                var trimGain = float.IsNaN(e.TrimDb) || e.TrimDb <= -60f
+                    ? 0f
+                    : (float)Math.Pow(10.0, Math.Min(12f, e.TrimDb) / 20.0);
+                IntegratedFadeEnvelope? envelope = e.IntegratedFade
+                    ? new IntegratedFadeEnvelope(e.IntegratedFadeCurve, e.IntegratedFadeLocked, e.IntegratedFadePoints)
+                    : null;
+                var initialEnv = envelope is null
+                    ? 1f
+                    : (float)FadeCurveMath.EvaluateIntegratedFade(envelope.Points, envelope.Curve, 0);
+                var gain = new GainSampleProvider(chain, Math.Min(1f, baseLevel * trimGain * initialEnv));
                 var meter = new MeterSampleProvider(gain);
 
                 var output = new WaveOutEvent
@@ -203,7 +213,13 @@ namespace FineQ.Windows.Platform
                     DesiredLatency = 100,
                     NumberOfBuffers = 3
                 };
-                voice = new Voice(e.Id, e.Token, output, reader, range, gain, meter);
+                var fileDuration = reader.TotalTime.TotalSeconds;
+                var endBound = e.End.HasValue && e.End.Value > e.Start
+                    ? Math.Min(e.End.Value, fileDuration)
+                    : fileDuration;
+                voice = new Voice(
+                    e.Id, e.Token, output, reader, range, gain, meter,
+                    e.Start, endBound, fileDuration, baseLevel, trimGain, envelope);
                 reader = null; // the voice owns the reader from here
 
                 var captured = voice!;
@@ -232,15 +248,16 @@ namespace FineQ.Windows.Platform
                 return;
             }
 
-            // A crossfade fade-in is seeded from a known level instead of the current gain.
-            var from = e.FromDb.HasValue ? Gain(e.FromDb.Value) : voice.Gain.Value;
+            // Fade cues act on LevelGain only so Trim remains immutable across fades.
+            var from = e.FromDb.HasValue ? Gain(e.FromDb.Value) : voice.LevelGain;
             if (e.FromDb.HasValue)
             {
-                voice.Gain.Value = from;
+                voice.LevelGain = from;
+                voice.Gain.Value = Math.Min(1f, from * voice.TrimGain);
             }
 
             var to = e.Relative
-                ? Math.Min(1f, from * (float)Math.Pow(10, e.Db / 20.0))
+                ? (e.Db <= -60f ? 0f : Math.Min(1f, from * (float)Math.Pow(10, e.Db / 20.0)))
                 : Gain(e.Db);
 
             _fades[e.Target] = new Fade
@@ -250,6 +267,7 @@ namespace FineQ.Windows.Platform
                 To = to,
                 Duration = Math.Max(0, e.Duration),
                 Curve = e.Curve,
+                Spec = e.Spec,
                 Stop = e.StopAtEnd,
                 Paused = voice.Paused
             };
@@ -386,25 +404,40 @@ namespace FineQ.Windows.Platform
                     continue;
                 }
 
-                if (!_fades.TryGetValue(id, out var fade) || fade.Paused)
+                var hasFade = _fades.TryGetValue(id, out var fade) && !fade.Paused;
+                if (hasFade && fade is not null)
                 {
-                    continue;
-                }
-
-                fade.Elapsed += delta;
-                if (fade.Elapsed >= fade.Duration || fade.Duration <= 0)
-                {
-                    voice.Gain.Value = fade.To;
-                    _fades.Remove(id);
-                    if (fade.Stop)
+                    fade.Elapsed += delta;
+                    if (fade.Elapsed >= fade.Duration || fade.Duration <= 0)
                     {
-                        FinishVoice(id);
-                        continue;
+                        voice.LevelGain = fade.To;
+                        _fades.Remove(id);
+                        if (fade.Stop)
+                        {
+                            voice.Gain.Value = Math.Min(1f, voice.LevelGain * voice.TrimGain);
+                            FinishVoice(id);
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        voice.LevelGain = fade.Value();
                     }
                 }
-                else
+
+                if (hasFade || voice.Envelope is not null)
                 {
-                    voice.Gain.Value = fade.Value();
+                    var envGain = 1f;
+                    if (voice.Envelope is { } env)
+                    {
+                        var origin = env.Locked ? voice.Start : 0.0;
+                        var endBound = env.Locked ? voice.End : voice.FileDuration;
+                        var span = Math.Max(0.001, endBound - origin);
+                        var t = Math.Clamp((voice.Reader.CurrentTime.TotalSeconds - origin) / span, 0.0, 1.0);
+                        envGain = (float)FadeCurveMath.EvaluateIntegratedFade(env.Points, env.Curve, t);
+                    }
+
+                    voice.Gain.Value = Math.Min(1f, voice.LevelGain * voice.TrimGain * envGain);
                 }
             }
 
@@ -562,6 +595,11 @@ namespace FineQ.Windows.Platform
         private static float Gain(float db) =>
             float.IsNaN(db) ? 0f : db <= -60f ? 0f : Math.Min(1f, (float)Math.Pow(10, db / 20.0));
 
+        private sealed record IntegratedFadeEnvelope(
+            CurveDto Curve,
+            bool Locked,
+            FadeCurvePointDto[] Points);
+
         private sealed class Voice : IDisposable
         {
             internal Voice(
@@ -571,7 +609,13 @@ namespace FineQ.Windows.Platform
                 AudioFileReader reader,
                 LoopingRangeSampleProvider range,
                 GainSampleProvider gain,
-                MeterSampleProvider meter)
+                MeterSampleProvider meter,
+                double start,
+                double end,
+                double fileDuration,
+                float levelGain,
+                float trimGain,
+                IntegratedFadeEnvelope? envelope)
             {
                 Id = id;
                 Token = token;
@@ -580,6 +624,12 @@ namespace FineQ.Windows.Platform
                 Range = range;
                 Gain = gain;
                 Meter = meter;
+                Start = start;
+                End = end;
+                FileDuration = fileDuration;
+                LevelGain = levelGain;
+                TrimGain = trimGain;
+                Envelope = envelope;
             }
 
             internal string Id { get; }
@@ -589,6 +639,12 @@ namespace FineQ.Windows.Platform
             internal LoopingRangeSampleProvider Range { get; }
             internal GainSampleProvider Gain { get; }
             internal MeterSampleProvider Meter { get; }
+            internal double Start { get; }
+            internal double End { get; }
+            internal double FileDuration { get; }
+            internal float LevelGain { get; set; }
+            internal float TrimGain { get; }
+            internal IntegratedFadeEnvelope? Envelope { get; }
             internal bool Paused { get; set; }
             internal bool StopRequested { get; set; }
 
@@ -614,6 +670,7 @@ namespace FineQ.Windows.Platform
             internal float To { get; init; }
             internal double Duration { get; init; }
             internal CurveDto Curve { get; init; }
+            internal FadeCurveSpecDto? Spec { get; init; }
             internal bool Stop { get; init; }
             internal bool Paused { get; set; }
             internal double Elapsed { get; set; }
@@ -621,6 +678,11 @@ namespace FineQ.Windows.Platform
             internal float Value()
             {
                 var t = Duration > 0 ? Math.Min(1, Elapsed / Duration) : 1;
+                if (Spec is not null)
+                {
+                    return FadeCurveMath.InterpolateGain(From, To, Spec, t);
+                }
+
                 double position;
                 switch (Curve)
                 {
@@ -631,7 +693,7 @@ namespace FineQ.Windows.Platform
                         position = (Math.Exp(4 * t) - 1) / (Math.Exp(4) - 1);
                         break;
                     case CurveDto.SCurve:
-                        position = t * t * (3 - 2 * t);
+                        position = 0.5 - 0.5 * Math.Cos(t * Math.PI);
                         break;
                     default:
                         position = t;

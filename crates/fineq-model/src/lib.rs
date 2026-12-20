@@ -12,9 +12,10 @@ pub use bundle::{
 };
 pub use cue::{
     AudioCueData, AudioLevels, ContinueMode, ControlAction, ControlCueData, Cue, CueColor,
-    CueKind, CuePayload, FadeCueData, FadeCurve, GroupCueData, GroupMode, LoopCount,
-    MidiCueData, MidiMessageSpec, MidiTriggerSpec, NetworkCueData, OscArg, SecondTriggerAction,
-    SliceMarker, TriggerConfig, WaitCueData,
+    CueKind, CuePayload, FadeAudioDomain, FadeCueData, FadeCurve, FadeCurvePoint, FadeCurveShape,
+    FadeCurveSpec, GroupCueData, GroupMode, LoopCount, MidiCueData, MidiMessageSpec,
+    MidiTriggerSpec, NetworkCueData, OscArg, SecondTriggerAction, SliceMarker, TriggerConfig,
+    WaitCueData,
 };
 pub use error::ModelError;
 pub use ids::{CueId, CueListId, PatchId};

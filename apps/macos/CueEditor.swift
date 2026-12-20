@@ -89,6 +89,7 @@ struct CueEditor: View {
     @Environment(\.openWindow) private var openWindow
     @FocusState private var focusedField: CueEditorField?
     @State private var selectedPage = "Basics"
+    @State private var selectedEnvelopeIndex: Int?
     @State private var devices: [String: String] = [:]
 
     private var page: String {
@@ -98,7 +99,7 @@ struct CueEditor: View {
 
     private var pages: [String] {
         switch cue.kind {
-        case .audio: ["I/O", "Time & Loops", "Levels"]
+        case .audio: ["I/O", "Time & Loops", "Levels", "Trim"]
         case .fade: ["Curve", "Levels"]
         case .group:
             ["Mode", cue.groupMode == .timeline ? "Timeline" : cue.groupMode == .playlist ? "Playlist" : "Children"]
@@ -113,6 +114,17 @@ struct CueEditor: View {
             choices += [.playNext, .playPrevious]
         }
         return choices
+    }
+
+    private func updateCurrent(_ change: (inout CueDto) -> Void) {
+        guard workspace.selectedCueID == cue.id,
+              var current = workspace.snapshot.cues.first(where: { $0.id == cue.id }) else { return }
+        change(&current)
+        guard current != workspace.snapshot.cues.first(where: { $0.id == cue.id }) else { return }
+        if !workspace.core.updateCue(dto: current) {
+            workspace.outputError = "Cue numbers must be non-empty and unique."
+        }
+        workspace.refresh()
     }
 
     private func field<T: Equatable>(_ key: WritableKeyPath<CueDto, T>) -> Binding<T> {
@@ -169,6 +181,7 @@ struct CueEditor: View {
                     let message: String = switch cue.kind {
                     case .audio: "No audio file"
                     case .group: "A child cue is broken"
+                    case .fade where cue.targetCueId != nil && !cue.fadeLevelEnabled: "No fade levels"
                     default: "Check target"
                     }
                     Label(message, systemImage: "exclamationmark.triangle")
@@ -236,6 +249,7 @@ struct CueEditor: View {
         .onReceive(NotificationCenter.default.publisher(for: .fineQEditorPreviousTab)) { _ in
             cycleTab(-1)
         }
+        .onChange(of: cue.id) { _ in selectedEnvelopeIndex = nil }
     }
 
     private func cycleTab(_ delta: Int) {
@@ -334,7 +348,7 @@ struct CueEditor: View {
     private var content: some View {
         VStack(spacing: 10) {
             row("Name", width: 48) {
-                TextField(cue.kind.icon.title, text: field(\.name))
+                TextField(workspace.autoFadeName(for: cue) ?? cue.kind.icon.title, text: field(\.name))
                     .focused($focusedField, equals: .name)
                     .accessibilityLabel("Name")
             }
@@ -398,13 +412,27 @@ struct CueEditor: View {
             TextField("OSC address", text: field(\.oscAddress))
         default:
             VStack(alignment: .leading, spacing: 2) {
-                TargetCuePicker(
-                    selection: field(\.targetCueId),
-                    choices: targetChoices,
-                    help: cue.kind == .fade
-                        ? "Fades can target audio cues and groups."
-                        : "Choose the cue this control operates on."
-                )
+                HStack(spacing: 4) {
+                    TargetCuePicker(
+                        selection: field(\.targetCueId),
+                        choices: targetChoices,
+                        help: cue.kind == .fade
+                            ? "Fades can target audio cues and groups."
+                            : "Choose the cue this control operates on."
+                    )
+                    if cue.kind == .fade, let targetID = cue.targetCueId {
+                        Button { field(\.targetCueId).wrappedValue = nil } label: {
+                            Label("Clear target", systemImage: "xmark.circle")
+                        }
+                        .help("Clear target cue.")
+                        Button { workspace.selectedCueID = targetID } label: {
+                            Label("Jump to target", systemImage: "magnifyingglass.circle")
+                        }
+                        .help("Jump to target cue.")
+                        .disabled(!workspace.snapshot.cues.contains(where: { $0.id == targetID }))
+                    }
+                }
+                .labelStyle(.iconOnly)
                 if cue.kind == .fade {
                     Text("Audio and group cues only")
                         .font(.caption2)
@@ -873,6 +901,9 @@ struct CueEditor: View {
         case .audio where page == "I/O":
             QLabTwoColumn {
                 VStack(alignment: .leading, spacing: 10) {
+                    qlabRow("File Target", width: 92) {
+                        target
+                    }
                     qlabRow("Audio Patch", width: 92) {
                         Picker("Audio output patch", selection: field(\.audioPatchId)) {
                             Text("No patch").tag(String?.none)
@@ -931,7 +962,12 @@ struct CueEditor: View {
                     end: Binding(
                         get: { cue.endSecs ?? 0 },
                         set: { field(\.endSecs).wrappedValue = $0 > 0 ? $0 : nil }
-                    )
+                    ),
+                    integratedFade: cue.integratedFade,
+                    integratedFadeCurve: cue.integratedFadeCurve,
+                    integratedFadeLocked: cue.integratedFadeLocked,
+                    integratedFadePoints: field(\.integratedFadePoints),
+                    selectedEnvelopeIndex: $selectedEnvelopeIndex
                 )
                 QLabTwoColumn {
                     VStack(alignment: .leading, spacing: 9) {
@@ -1005,12 +1041,54 @@ struct CueEditor: View {
                             }
                             Toggle("Lock fade to start/end", isOn: field(\.integratedFadeLocked))
                                 .padding(.leading, 72)
-                            Text("Envelope points not editable yet; settings save with the cue.")
+                            HStack(spacing: 6) {
+                                Button("Delete Point") {
+                                    guard let idx = selectedEnvelopeIndex,
+                                          cue.integratedFadePoints.indices.contains(idx) else { return }
+                                    updateCurrent { $0.integratedFadePoints.remove(at: idx) }
+                                    selectedEnvelopeIndex = nil
+                                }
+                                .disabled(selectedEnvelopeIndex == nil)
+                                Button("Reset Envelope") {
+                                    updateCurrent { $0.integratedFadePoints = [] }
+                                    selectedEnvelopeIndex = nil
+                                }
+                                .disabled(cue.integratedFadePoints.isEmpty)
+                            }
+                            .padding(.leading, 72)
+                            Text("Click the yellow line on the waveform to add envelope points; drag to shape.")
                                 .font(.caption)
                                 .foregroundStyle(.tertiary)
                                 .padding(.leading, 72)
                         }
                     }
+                }
+            }
+
+        case .audio where page == "Trim":
+            QLabTwoColumn {
+                VStack(alignment: .leading, spacing: 10) {
+                    qlabRow("Trim", width: 54) {
+                        HStack(spacing: 8) {
+                            Slider(value: field(\.trimDb), in: -60...12)
+                            Text(cue.trimDb <= -60 ? "-INF" : (cue.trimDb > 0 ? String(format: "+%.1f dB", cue.trimDb) : String(format: "%.1f dB", cue.trimDb)))
+                                .monospacedDigit()
+                                .frame(width: 62, alignment: .trailing)
+                        }
+                    }
+                    Button("Reset Trim") { field(\.trimDb).wrappedValue = 0 }
+                        .padding(.leading, 62)
+                        .disabled(cue.trimDb == 0)
+                }
+            } right: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Trim")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text("Trim is an overall adjustment to the volume of the cue.\n\nTrim can not be changed by Fade cues.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -1020,11 +1098,26 @@ struct CueEditor: View {
                     qlabRow("Master", width: 54) {
                         HStack(spacing: 8) {
                             Slider(value: field(\.masterDb), in: -60...0)
-                            Text("\(cue.masterDb, specifier: "%.1f") dB")
+                            Text(cue.masterDb <= -60 ? "-INF" : String(format: "%.1f dB", cue.masterDb))
                                 .monospacedDigit()
-                                .frame(width: 56, alignment: .trailing)
+                                .frame(width: 60, alignment: .trailing)
                         }
                     }
+                    HStack(spacing: 6) {
+                        Button("Set Default Levels") {
+                            updateCurrent {
+                                $0.masterDb = 0
+                                $0.levelMatrix = diagonalMatrix()
+                            }
+                        }
+                        Button("Set All Silent Levels") {
+                            updateCurrent {
+                                $0.masterDb = -60
+                                $0.levelMatrix = silentMatrix()
+                            }
+                        }
+                    }
+                    .padding(.leading, 62)
                     qlabRow("Pan", width: 54) {
                         HStack(spacing: 8) {
                             Text("L").font(.caption2).foregroundStyle(.secondary)
@@ -1133,57 +1226,42 @@ struct CueEditor: View {
             }
 
         case .fade where page == "Levels":
-            QLabTwoColumn {
-                VStack(alignment: .leading, spacing: 10) {
-                    qlabRow("Target", width: 64) {
-                        HStack(spacing: 8) {
-                            Slider(value: field(\.fadeToDb), in: -60...(cue.relative ? 60 : 0))
-                            Text("\(cue.fadeToDb, specifier: "%.1f") dB")
-                                .monospacedDigit()
-                                .frame(width: 58, alignment: .trailing)
-                        }
+            let active = workspace.snapshot.running.contains { $0.cueId == cue.id }
+            FadeLevelsEditor(
+                workspace: workspace,
+                cue: cue,
+                previewAction: {
+                    if active {
+                        workspace.core.stopCue(cueId: cue.id)
+                    } else {
+                        workspace.preview(cue.id)
                     }
-                    Toggle("Relative to current level", isOn: field(\.relative))
-                        .padding(.leading, 72)
-                }
-            } right: {
-                VStack(alignment: .leading, spacing: 10) {
-                    Toggle("Stop target when done", isOn: field(\.stopTargetWhenDone))
-                    Text("Relative fades offset the target's level at the moment the fade starts.")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                }
-            }
+                    workspace.refresh()
+                },
+                previewLabel: active ? "Stop" : "Preview",
+                previewActive: active,
+                previewDisabled: !active && (!workspace.armed(cue) || cue.broken || workspace.snapshot.panicking),
+                update: updateCurrent
+            )
 
         case .fade:
-            QLabTwoColumn {
-                VStack(alignment: .leading, spacing: 10) {
-                    qlabRow("Duration", width: 64) {
-                        TimeField(label: "Duration", seconds: field(\.durationSecs))
-                            .frame(width: 110)
+            let active = workspace.snapshot.running.contains { $0.cueId == cue.id }
+            FadeCurveEditor(
+                workspace: workspace,
+                cue: cue,
+                previewAction: {
+                    if active {
+                        workspace.core.stopCue(cueId: cue.id)
+                    } else {
+                        workspace.preview(cue.id)
                     }
-                    qlabRow("Curve", width: 64) {
-                        Picker("Curve", selection: field(\.curve)) {
-                            Text("Linear").tag(CurveDto.linear)
-                            Text("Equal power").tag(CurveDto.equalPower)
-                            Text("Logarithmic").tag(CurveDto.logarithmic)
-                            Text("S-curve").tag(CurveDto.sCurve)
-                        }
-                        .labelsHidden()
-                        .frame(maxWidth: 180)
-                    }
-                    Toggle("Stop target when done", isOn: field(\.stopTargetWhenDone))
-                        .padding(.leading, 72)
-                }
-            } right: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Curve preview")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    FadeCurvePreview(curve: cue.curve)
-                        .frame(maxWidth: 260, minHeight: 88, maxHeight: 100)
-                }
-            }
+                    workspace.refresh()
+                },
+                previewLabel: active ? "Stop" : "Preview",
+                previewActive: active,
+                previewDisabled: !active && (!workspace.armed(cue) || cue.broken || workspace.snapshot.panicking),
+                update: updateCurrent
+            )
 
         case .control:
             QLabTwoColumn {
@@ -1252,58 +1330,6 @@ struct CueEditor: View {
     }
 }
 
-private struct FadeCurvePreview: View {
-    let curve: CurveDto
-
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            let pad: CGFloat = 10
-            let innerW = max(1, w - pad * 2)
-            let innerH = max(1, h - pad * 2)
-
-            ZStack {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color.primary.opacity(0.05))
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
-
-                Path { path in
-                    path.move(to: CGPoint(x: pad, y: pad + innerH / 2))
-                    path.addLine(to: CGPoint(x: w - pad, y: pad + innerH / 2))
-                }
-                .stroke(Color.primary.opacity(0.08), style: StrokeStyle(lineWidth: 1, dash: [3]))
-
-                Path { path in
-                    let steps = 48
-                    for i in 0...steps {
-                        let t = Double(i) / Double(steps)
-                        let yNorm = evaluate(t)
-                        let pt = CGPoint(x: pad + CGFloat(t) * innerW, y: pad + (1 - CGFloat(yNorm)) * innerH)
-                        if i == 0 {
-                            path.move(to: pt)
-                        } else {
-                            path.addLine(to: pt)
-                        }
-                    }
-                }
-                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
-    private func evaluate(_ t: Double) -> Double {
-        switch curve {
-        case .linear: t
-        case .equalPower: sin(t * .pi / 2)
-        case .logarithmic: log10(1 + 9 * t)
-        case .sCurve: 0.5 - 0.5 * cos(t * .pi)
-        }
-    }
-}
-
 extension SecondTriggerDto {
     var title: String {
         switch self {
@@ -1356,7 +1382,7 @@ extension CurveDto {
     }
 }
 
-private struct TimeField: View {
+struct TimeField: View {
     let label: String
     @Binding var seconds: Double
     @State private var input: String?

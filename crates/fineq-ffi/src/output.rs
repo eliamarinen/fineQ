@@ -17,6 +17,12 @@ pub enum OutputEvent {
         rate: f64,
         looping: bool,
         level: f32,
+        /// Independent cue volume trim in dB; Fade cues never modify this gain.
+        trim_db: f32,
+        integrated_fade: bool,
+        integrated_fade_curve: CurveDto,
+        integrated_fade_locked: bool,
+        integrated_fade_points: Vec<FadeCurvePointDto>,
         load_only: bool,
         device: Option<String>,
         pan: f32,
@@ -36,6 +42,8 @@ pub enum OutputEvent {
         stop_at_end: bool,
         /// When set, the fade starts from this gain instead of the voice's current level.
         from_db: Option<f32>,
+        /// Optional QLab-style shaping spec for Fade cues.
+        spec: Option<FadeCurveSpecDto>,
     },
     Pause {
         id: String,
@@ -104,6 +112,16 @@ impl AudioBackend for Audio {
                     rate: data.rate,
                     looping: data.infinite_loop,
                     level: data.levels.master_db,
+                    trim_db: data.trim_db,
+                    integrated_fade: data.integrated_fade,
+                    integrated_fade_curve: data.integrated_fade_curve.into(),
+                    integrated_fade_locked: data.integrated_fade_locked,
+                    integrated_fade_points: data
+                        .integrated_fade_points
+                        .iter()
+                        .copied()
+                        .map(Into::into)
+                        .collect(),
                     device,
                     pan: data.pan,
                     repeats: data.repeats,
@@ -131,6 +149,16 @@ impl AudioBackend for Audio {
                     rate: data.rate,
                     looping: data.infinite_loop,
                     level: data.levels.master_db,
+                    trim_db: data.trim_db,
+                    integrated_fade: data.integrated_fade,
+                    integrated_fade_curve: data.integrated_fade_curve.into(),
+                    integrated_fade_locked: data.integrated_fade_locked,
+                    integrated_fade_points: data
+                        .integrated_fade_points
+                        .iter()
+                        .copied()
+                        .map(Into::into)
+                        .collect(),
                     device,
                     pan: data.pan,
                     repeats: data.repeats,
@@ -157,6 +185,7 @@ impl AudioBackend for Audio {
                 relative,
                 stop_on_complete,
                 from_master_db,
+                spec,
             } => OutputEvent::Fade {
                 id: fade_id.to_string(),
                 target: cue_id.to_string(),
@@ -166,6 +195,7 @@ impl AudioBackend for Audio {
                 relative,
                 stop_at_end: stop_on_complete,
                 from_db: from_master_db,
+                spec: spec.map(Into::into),
             },
             AudioCommand::PanicFadeAll { duration_secs } => OutputEvent::Panic {
                 duration: duration_secs,

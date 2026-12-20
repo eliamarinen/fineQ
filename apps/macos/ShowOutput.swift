@@ -355,11 +355,21 @@ final class ShowOutput: OutputSink {
         }
     }
 
+    private struct IntegratedFade {
+        let curve: CurveDto
+        let locked: Bool
+        let points: [FadeCurvePointDto]
+    }
+
     private struct Voice {
         let player: Player
         let token: UInt64
         let start: Double
         let end: Double
+        let fileDuration: Double
+        var levelGain: Float
+        let trimGain: Float
+        let integratedFade: IntegratedFade?
         var repeats: Int
         var paused = false
     }
@@ -370,18 +380,22 @@ final class ShowOutput: OutputSink {
         let to: Float
         let duration: Double
         let curve: CurveDto
+        let spec: FadeCurveSpecDto?
         let stop: Bool
         var elapsed = 0.0
         var paused = false
 
         var gain: Float {
             let t = duration > 0 ? min(1, elapsed / duration) : 1
+            if let spec {
+                return FadeCurveMath.interpolateGain(from: from, to: to, spec: spec, t: t)
+            }
             let position: Double
             switch curve {
             case .linear: position = t
             case .equalPower: position = from > to ? 1 - cos(t * .pi / 2) : sin(t * .pi / 2)
             case .logarithmic: position = (exp(4 * t) - 1) / (exp(4) - 1)
-            case .sCurve: position = t * t * (3 - 2 * t)
+            case .sCurve: position = 0.5 - 0.5 * cos(t * .pi)
             }
             return from + (to - from) * Float(position)
         }
@@ -426,10 +440,16 @@ final class ShowOutput: OutputSink {
         case let .devamp(id):
             voices[id]?.player.devamp()
             voices[id]?.repeats = 0
-        case let .audio(id, token, path, start, end, rate, looping, level, loadOnly, device, pan, repeats, preservePitch, _):
+        case let .audio(id, token, path, start, end, rate, looping, level, trimDb, integratedFade, integratedFadeCurve, integratedFadeLocked, integratedFadePoints, loadOnly, device, pan, repeats, preservePitch, _):
             do {
                 guard !path.isEmpty else { throw OutputError.missingFile }
                 let url = URL(fileURLWithPath: path)
+                let baseLevel = Self.gain(level)
+                let trimGain: Float = trimDb <= -60 ? 0 : pow(10, min(12, trimDb) / 20)
+                let env: IntegratedFade? = integratedFade
+                    ? IntegratedFade(curve: integratedFadeCurve, locked: integratedFadeLocked, points: integratedFadePoints)
+                    : nil
+                let initialEnv = Float(env.map { FadeCurveMath.evaluateIntegratedFade(points: $0.points, curve: $0.curve, t: 0) } ?? 1.0)
                 let limit: Double
                 if preservePitch && !loadOnly {
                     do {
@@ -442,7 +462,7 @@ final class ShowOutput: OutputSink {
                             repeats: Int(repeats),
                             device: device
                         )
-                        pitch.volume = Self.gain(level)
+                        pitch.volume = min(1, baseLevel * trimGain * initialEnv)
                         pitch.pan = pan
                         guard pitch.start() else { throw OutputError.playback }
                         voices[id] = Voice(
@@ -450,6 +470,10 @@ final class ShowOutput: OutputSink {
                             token: token,
                             start: start,
                             end: .infinity,
+                            fileDuration: end ?? 0,
+                            levelGain: baseLevel,
+                            trimGain: trimGain,
+                            integratedFade: env,
                             repeats: 0
                         )
                         startClock()
@@ -480,7 +504,7 @@ final class ShowOutput: OutputSink {
                 player.enableRate = true
                 player.rate = Float(rate)
                 player.currentTime = start
-                player.volume = Self.gain(level)
+                player.volume = min(1, baseLevel * trimGain * initialEnv)
                 let nativeLoop = start == 0 && end == nil
                 let count = looping ? -1 : Int(repeats)
                 player.numberOfLoops = nativeLoop ? count : 0
@@ -490,27 +514,41 @@ final class ShowOutput: OutputSink {
                     return
                 }
                 guard player.play() else { throw OutputError.playback }
-                voices[id] = Voice(player: .system(player), token: token, start: start,
-                                   end: nativeLoop ? .infinity : limit, repeats: nativeLoop ? 0 : count)
+                voices[id] = Voice(
+                    player: .system(player),
+                    token: token,
+                    start: start,
+                    end: nativeLoop ? .infinity : limit,
+                    fileDuration: player.duration,
+                    levelGain: baseLevel,
+                    trimGain: trimGain,
+                    integratedFade: env,
+                    repeats: nativeLoop ? 0 : count
+                )
                 meterFiles[id] = try? FileMeter(url: url)
                 startClock()
             } catch {
                 report(id, error.localizedDescription)
                 if !loadOnly { workspace?.core.audioFinished(id: id, token: token) }
             }
-        case let .fade(id, target, db, duration, curve, relative, stop, fromDb):
+        case let .fade(id, target, db, duration, curve, relative, stop, fromDb, spec):
             guard let voice = voices[target] else { return }
-            // A fade seeded from a known level (crossfade fade-in) starts there, not at the
-            // voice's current gain.
-            let from = fromDb.map(Self.gain) ?? voice.player.volume
-            if fromDb != nil { voice.player.setVolume(from) }
-            let to = relative ? min(1, from * pow(10, db / 20)) : Self.gain(db)
+            // Fade cues act on `levelGain` only so Trim remains immutable across fades.
+            let from = fromDb.map(Self.gain) ?? voice.levelGain
+            if fromDb != nil {
+                voices[target]?.levelGain = from
+                voice.player.setVolume(min(1, from * voice.trimGain))
+            }
+            let to = relative
+                ? (db <= -60 ? 0 : min(1, from * pow(10, db / 20)))
+                : Self.gain(db)
             fades[target] = Fade(
                 id: id,
                 from: from,
                 to: to,
                 duration: duration,
                 curve: curve,
+                spec: spec,
                 stop: stop,
                 paused: voice.paused
             )
@@ -664,11 +702,13 @@ final class ShowOutput: OutputSink {
         lastTick = now
         for (id, voice) in voices {
             let player = voice.player
+            var levelGain = voice.levelGain
             // A fade never advances while its target cue is paused, so pausing a cue pauses its
             // fade and a fade-stop cannot cut off a paused cue.
             if var fade = fades[id], !fade.paused, !voice.paused {
                 fade.elapsed += delta
-                player.setVolume(fade.gain)
+                levelGain = fade.gain
+                voices[id]?.levelGain = levelGain
                 if fade.elapsed >= fade.duration {
                     fades[id] = nil
                     if fade.stop {
@@ -678,6 +718,17 @@ final class ShowOutput: OutputSink {
                 } else {
                     fades[id] = fade
                 }
+            }
+            var envGain: Float = 1.0
+            if let env = voice.integratedFade {
+                let endBound = voice.end.isFinite ? voice.end : voice.fileDuration
+                let origin = env.locked ? voice.start : 0.0
+                let span = max(0.001, endBound - origin)
+                let t = min(1, max(0, (player.position - origin) / span))
+                envGain = Float(FadeCurveMath.evaluateIntegratedFade(points: env.points, curve: env.curve, t: t))
+            }
+            if fades[id] != nil || voice.integratedFade != nil {
+                player.setVolume(min(1, levelGain * voice.trimGain * envGain))
             }
             // Trimmed regions end before the file does; AVAudioPlayer reports `isPlaying`
             // until the whole file stops, so compare the playhead with the trim point too.

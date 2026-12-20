@@ -1,7 +1,11 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
+using System.ComponentModel;
 using System.Globalization;
+using System.Linq;
+using FineQ.Windows.Platform;
 using FineQ.Windows.ViewModels;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
@@ -9,7 +13,9 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
 using uniffi.fineq_ffi;
+using Windows.Foundation;
 using Windows.System;
 using Windows.UI;
 using Windows.UI.Core;
@@ -31,6 +37,26 @@ public sealed partial class CueEditorView : UserControl
 {
     private WorkspaceViewModel? _workspace;
     private CueEditorViewModel? _editor;
+    private bool _selectedDownGraph;
+    private int? _selectedPointIndex;
+    private int? _draggingPointIndex;
+    private bool _draggingDownGraph;
+    private bool _draggingFader;
+    private int? _selectedEnvelopeIndex;
+    private int? _draggingEnvelopeIndex;
+
+    private static readonly SolidColorBrush FadeYellowBrush = new(Color.FromArgb(255, 245, 222, 41));
+    private static readonly SolidColorBrush FadePolygonBrush = new(Color.FromArgb(215, 143, 158, 235));
+    private static readonly SolidColorBrush FadeGridBrush = new(Color.FromArgb(22, 255, 255, 255));
+    private static readonly SolidColorBrush FadeGridBgBrush = new(Color.FromArgb(255, 26, 26, 26));
+    private static readonly SolidColorBrush FadeLabelBrush = new(Color.FromArgb(165, 255, 255, 255));
+    private static readonly SolidColorBrush FadeActivePillBrush = new(Color.FromArgb(255, 158, 153, 64));
+    private static readonly SolidColorBrush FadeInactivePillBrush = new(Color.FromArgb(255, 36, 36, 36));
+    private static readonly SolidColorBrush FadeTrackBrush = new(Color.FromArgb(62, 255, 255, 255));
+    private static readonly SolidColorBrush FadeThumbInactiveBrush = new(Color.FromArgb(190, 255, 255, 255));
+    private static readonly SolidColorBrush FadeBadgeBgBrush = new(Color.FromArgb(195, 0, 0, 0));
+    private static readonly SolidColorBrush WhiteBrush = new(Color.FromArgb(255, 255, 255, 255));
+    private static readonly SolidColorBrush MutedBrush = new(Color.FromArgb(170, 255, 255, 255));
 
     public CueEditorView()
     {
@@ -254,14 +280,21 @@ public sealed partial class CueEditorView : UserControl
         {
             _editor.ReloadFrom(cue);
             _editor.IsReadOnly = IsReadOnly;
+            RenderFadeVisuals();
             return;
         }
 
         DetachEditor();
+        _selectedPointIndex = null;
+        _draggingPointIndex = null;
+        _selectedEnvelopeIndex = null;
+        _draggingEnvelopeIndex = null;
         _editor = new CueEditorViewModel(_workspace, cue, IsReadOnly);
         _editor.TabsChanged += Editor_TabsChanged;
+        _editor.PropertyChanged += Editor_PropertyChanged;
         ContentRoot.DataContext = _editor;
         ApplyTabs();
+        RenderFadeVisuals();
     }
 
     private void DetachEditor()
@@ -272,6 +305,7 @@ public sealed partial class CueEditorView : UserControl
         }
 
         _editor.TabsChanged -= Editor_TabsChanged;
+        _editor.PropertyChanged -= Editor_PropertyChanged;
         _editor.Detach();
         _editor = null;
         if (ContentRoot is not null)
@@ -281,6 +315,53 @@ public sealed partial class CueEditorView : UserControl
     }
 
     private void Editor_TabsChanged(object? sender, EventArgs e) => ApplyTabs();
+
+    private void Editor_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_editor is null)
+        {
+            return;
+        }
+
+        if (_editor.Kind == KindDto.Audio)
+        {
+            if (e.PropertyName is "" or null
+                or nameof(CueEditorViewModel.IntegratedFade)
+                or nameof(CueEditorViewModel.IntegratedFadeCurve)
+                or nameof(CueEditorViewModel.IntegratedFadeLocked)
+                or nameof(CueEditorViewModel.IntegratedFadePoints))
+            {
+                RenderIntegratedFadeCanvas();
+            }
+            return;
+        }
+
+        if (_editor.Kind != KindDto.Fade)
+        {
+            return;
+        }
+
+        if (e.PropertyName is "" or null
+            or nameof(CueEditorViewModel.FadeCurveShape)
+            or nameof(CueEditorViewModel.FadeAudioDomain)
+            or nameof(CueEditorViewModel.FadeIntensity)
+            or nameof(CueEditorViewModel.FadeMirrorCurves)
+            or nameof(CueEditorViewModel.FadeCustomUpPoints)
+            or nameof(CueEditorViewModel.FadeCustomDownPoints)
+            or nameof(CueEditorViewModel.FadeDurationSecs)
+            or nameof(CueEditorViewModel.DurationText)
+            or nameof(CueEditorViewModel.FadeLevelEnabled)
+            or nameof(CueEditorViewModel.FadeToDb)
+            or nameof(CueEditorViewModel.Relative))
+        {
+            if (_editor.FadeCurveShape != FadeCurveShapeDto.Custom)
+            {
+                _selectedPointIndex = null;
+                _draggingPointIndex = null;
+            }
+            RenderFadeVisuals();
+        }
+    }
 
     private void ApplyTabs()
     {
@@ -301,6 +382,7 @@ public sealed partial class CueEditorView : UserControl
         AudioIoTab.Visibility = isAudio ? Visibility.Visible : Visibility.Collapsed;
         AudioTimeTab.Visibility = isAudio ? Visibility.Visible : Visibility.Collapsed;
         AudioLevelsTab.Visibility = isAudio ? Visibility.Visible : Visibility.Collapsed;
+        AudioTrimTab.Visibility = isAudio ? Visibility.Visible : Visibility.Collapsed;
         FadeCurveTab.Visibility = isFade ? Visibility.Visible : Visibility.Collapsed;
         FadeLevelsTab.Visibility = isFade ? Visibility.Visible : Visibility.Collapsed;
         GroupModeTab.Visibility = isGroup ? Visibility.Visible : Visibility.Collapsed;
@@ -349,8 +431,17 @@ public sealed partial class CueEditorView : UserControl
         AudioIoPanel.Visibility = selected == AudioIoTab ? Visibility.Visible : Visibility.Collapsed;
         AudioTimePanel.Visibility = selected == AudioTimeTab ? Visibility.Visible : Visibility.Collapsed;
         AudioLevelsPanel.Visibility = selected == AudioLevelsTab ? Visibility.Visible : Visibility.Collapsed;
+        AudioTrimPanel.Visibility = selected == AudioTrimTab ? Visibility.Visible : Visibility.Collapsed;
+        if (selected == AudioTimeTab)
+        {
+            RenderIntegratedFadeCanvas();
+        }
         FadeCurvePanel.Visibility = selected == FadeCurveTab ? Visibility.Visible : Visibility.Collapsed;
         FadeLevelsPanel.Visibility = selected == FadeLevelsTab ? Visibility.Visible : Visibility.Collapsed;
+        if (selected == FadeCurveTab || selected == FadeLevelsTab)
+        {
+            RenderFadeVisuals();
+        }
         GroupModePanel.Visibility = selected == GroupModeTab ? Visibility.Visible : Visibility.Collapsed;
         GroupPlaylistPanel.Visibility = selected == GroupPlaylistTab ? Visibility.Visible : Visibility.Collapsed;
         GroupTimelinePanel.Visibility = selected == GroupTimelineTab ? Visibility.Visible : Visibility.Collapsed;
@@ -456,6 +547,735 @@ public sealed partial class CueEditorView : UserControl
     }
 
     #endregion
+
+    #region Fade visuals (QLab-style dual curve editor & main fader)
+
+    private void RenderFadeVisuals()
+    {
+        if (_editor is null || _editor.Kind != KindDto.Fade)
+        {
+            return;
+        }
+
+        if (FadeUpCanvas is not null)
+        {
+            RenderCurveCanvas(FadeUpCanvas, isDown: false);
+        }
+        if (FadeDownCanvas is not null)
+        {
+            RenderCurveCanvas(FadeDownCanvas, isDown: true);
+        }
+        if (FadeDeletePointButton is not null)
+        {
+            FadeDeletePointButton.IsEnabled = _editor.CanEdit
+                && _editor.FadeCurveShape == FadeCurveShapeDto.Custom
+                && _selectedPointIndex.HasValue;
+        }
+        if (FadeMainFaderCanvas is not null)
+        {
+            RenderMainFader();
+        }
+        if (FadeLevelPillBox is not null)
+        {
+            FadeLevelPillBox.Background = _editor.FadeLevelEnabled ? FadeActivePillBrush : FadeInactivePillBrush;
+            FadeLevelPillBox.Foreground = _editor.FadeLevelEnabled ? WhiteBrush : MutedBrush;
+        }
+    }
+
+    private FadeCurvePointDto[] EditablePoints(bool isDown)
+    {
+        if (_editor is null)
+        {
+            return Array.Empty<FadeCurvePointDto>();
+        }
+
+        if (isDown)
+        {
+            return _editor.FadeMirrorCurves
+                ? FadeCurveMath.Mirrored(_editor.FadeCustomUpPoints)
+                : _editor.FadeCustomDownPoints;
+        }
+
+        return _editor.FadeCustomUpPoints;
+    }
+
+    private void RenderCurveCanvas(Canvas canvas, bool isDown)
+    {
+        canvas.Children.Clear();
+        if (_editor is null)
+        {
+            return;
+        }
+
+        var w = canvas.ActualWidth;
+        var h = canvas.ActualHeight;
+        if (w < 16 || h < 16)
+        {
+            return;
+        }
+
+        const double padX = 4;
+        const double padY = 6;
+        var innerW = Math.Max(1, w - padX * 2);
+        var innerH = Math.Max(1, h - padY * 2);
+
+        Point ToScreen(double x, double y) =>
+            new(padX + x * innerW, padY + (1.0 - y) * innerH);
+
+        for (var step = 1; step < 10; step++)
+        {
+            var x = padX + innerW * step / 10.0;
+            canvas.Children.Add(new Line
+            {
+                X1 = x,
+                Y1 = padY,
+                X2 = x,
+                Y2 = padY + innerH,
+                Stroke = FadeGridBrush,
+                StrokeThickness = 1,
+            });
+        }
+        for (var row = 1; row < 4; row++)
+        {
+            var y = padY + innerH * row / 4.0;
+            canvas.Children.Add(new Line
+            {
+                X1 = padX,
+                Y1 = y,
+                X2 = padX + innerW,
+                Y2 = y,
+                Stroke = FadeGridBrush,
+                StrokeThickness = 1,
+            });
+        }
+
+        var duration = _editor.FadeDurationSecs;
+        for (var step = 0; step < 10; step++)
+        {
+            var label = new TextBlock
+            {
+                Text = (duration * step / 10.0).ToString("0.0", CultureInfo.InvariantCulture),
+                FontSize = 9,
+                Foreground = FadeLabelBrush,
+                IsHitTestVisible = false,
+            };
+            Canvas.SetLeft(label, padX + innerW * step / 10.0 + 3);
+            Canvas.SetTop(label, 3);
+            canvas.Children.Add(label);
+        }
+
+        var shape = _editor.FadeCurveShape;
+        var points = EditablePoints(isDown);
+        var start = (0.0, isDown ? 1.0 : 0.0);
+        var end = (1.0, isDown ? 0.0 : 1.0);
+
+        if (shape == FadeCurveShapeDto.Custom)
+        {
+            var polygon = FadeCurveMath.ControlPolygon(start, points, end);
+            var poly = new Polyline
+            {
+                Stroke = FadePolygonBrush,
+                StrokeThickness = 1,
+                StrokeDashArray = new DoubleCollection { 3, 3 },
+                IsHitTestVisible = false,
+            };
+            foreach (var pt in polygon)
+            {
+                poly.Points.Add(ToScreen(pt.X, pt.Y));
+            }
+            canvas.Children.Add(poly);
+        }
+
+        var curveLine = new Polyline
+        {
+            Stroke = FadeYellowBrush,
+            StrokeThickness = 2,
+            StrokeLineJoin = PenLineJoin.Round,
+            IsHitTestVisible = false,
+        };
+        const int samples = 72;
+        if (shape == FadeCurveShapeDto.Custom && points.Length > 0)
+        {
+            var polygon = FadeCurveMath.ControlPolygon(start, points, end);
+            for (var i = 0; i <= samples; i++)
+            {
+                var p = FadeCurveMath.DeCasteljau(polygon, i / (double)samples);
+                curveLine.Points.Add(ToScreen(p.X, p.Y));
+            }
+        }
+        else
+        {
+            for (var i = 0; i <= samples; i++)
+            {
+                var t = i / (double)samples;
+                var y = isDown
+                    ? FadeCurveMath.EvaluateDown(
+                        shape, _editor.FadeIntensity, _editor.FadeMirrorCurves,
+                        _editor.FadeCustomUpPoints, _editor.FadeCustomDownPoints, t)
+                    : FadeCurveMath.EvaluateUp(shape, _editor.FadeIntensity, _editor.FadeCustomUpPoints, t);
+                curveLine.Points.Add(ToScreen(t, y));
+            }
+        }
+        canvas.Children.Add(curveLine);
+
+        if (shape != FadeCurveShapeDto.Custom)
+        {
+            return;
+        }
+
+        for (var i = 0; i < points.Length; i++)
+        {
+            var selected = _selectedDownGraph == isDown && _selectedPointIndex == i;
+            var center = ToScreen(points[i].X, points[i].Y);
+            const double radius = 4.5;
+            var dot = new Ellipse
+            {
+                Width = radius * 2,
+                Height = radius * 2,
+                Fill = selected ? FadeYellowBrush : FadeGridBgBrush,
+                Stroke = FadeYellowBrush,
+                StrokeThickness = 1.5,
+                IsHitTestVisible = false,
+            };
+            Canvas.SetLeft(dot, center.X - radius);
+            Canvas.SetTop(dot, center.Y - radius);
+            canvas.Children.Add(dot);
+        }
+
+        if (_selectedDownGraph == isDown && _selectedPointIndex is int idx && idx >= 0 && idx < points.Length)
+        {
+            var pt = points[idx];
+            var time = duration * pt.X;
+            var mins = (int)(time / 60);
+            var secs = time % 60;
+            var badge = new Border
+            {
+                Background = FadeBadgeBgBrush,
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(6, 2, 6, 2),
+                IsHitTestVisible = false,
+                Child = new TextBlock
+                {
+                    Text = $"{pt.Y * 100:0.0}% @ {mins:00}:{secs:00.0}",
+                    FontSize = 10,
+                    Foreground = FadeYellowBrush,
+                },
+            };
+            Canvas.SetLeft(badge, Math.Max(4, w / 2 - 48));
+            Canvas.SetTop(badge, Math.Max(4, h - 26));
+            canvas.Children.Add(badge);
+        }
+    }
+
+    private void FadeGraphCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is Canvas canvas)
+        {
+            RenderCurveCanvas(canvas, ReferenceEquals(canvas, FadeDownCanvas));
+        }
+    }
+
+    private void FadeUpCanvas_PointerPressed(object sender, PointerRoutedEventArgs e) =>
+        HandleGraphPointerPressed(FadeUpCanvas, isDown: false, e);
+
+    private void FadeDownCanvas_PointerPressed(object sender, PointerRoutedEventArgs e) =>
+        HandleGraphPointerPressed(FadeDownCanvas, isDown: true, e);
+
+    private void HandleGraphPointerPressed(Canvas canvas, bool isDown, PointerRoutedEventArgs e)
+    {
+        if (_editor is null || !_editor.CanEdit || _editor.FadeCurveShape != FadeCurveShapeDto.Custom)
+        {
+            return;
+        }
+
+        canvas.Focus(FocusState.Pointer);
+        var pos = e.GetCurrentPoint(canvas).Position;
+        var norm = CanvasToNorm(canvas, pos);
+        var current = EditablePoints(isDown).ToList();
+        const double hitRadius = 12;
+        var existing = -1;
+        for (var i = 0; i < current.Count; i++)
+        {
+            var sp = NormToCanvas(canvas, current[i].X, current[i].Y);
+            var dx = sp.X - pos.X;
+            var dy = sp.Y - pos.Y;
+            if (dx * dx + dy * dy <= hitRadius * hitRadius)
+            {
+                existing = i;
+                break;
+            }
+        }
+
+        if (existing >= 0)
+        {
+            _selectedPointIndex = existing;
+            _draggingPointIndex = existing;
+            current[existing] = norm;
+        }
+        else
+        {
+            var insertIdx = current.FindIndex(p => p.X > norm.X);
+            if (insertIdx < 0)
+            {
+                insertIdx = current.Count;
+            }
+            current.Insert(insertIdx, norm);
+            _selectedPointIndex = insertIdx;
+            _draggingPointIndex = insertIdx;
+        }
+
+        _selectedDownGraph = isDown;
+        _draggingDownGraph = isDown;
+        canvas.CapturePointer(e.Pointer);
+        CommitPoints(isDown, current.ToArray());
+        e.Handled = true;
+    }
+
+    private void FadeGraphCanvas_PointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (_editor is null || _draggingPointIndex is not int idx || sender is not Canvas canvas)
+        {
+            return;
+        }
+
+        var isDown = _draggingDownGraph;
+        var current = EditablePoints(isDown).ToList();
+        if (idx < 0 || idx >= current.Count)
+        {
+            return;
+        }
+
+        current[idx] = CanvasToNorm(canvas, e.GetCurrentPoint(canvas).Position);
+        CommitPoints(isDown, current.ToArray());
+        e.Handled = true;
+    }
+
+    private void FadeGraphCanvas_PointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is Canvas canvas)
+        {
+            canvas.ReleasePointerCapture(e.Pointer);
+        }
+        _draggingPointIndex = null;
+    }
+
+    private void FadeGraphCanvas_PointerCaptureLost(object sender, PointerRoutedEventArgs e) =>
+        _draggingPointIndex = null;
+
+    private void FadeGraphCanvas_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key is VirtualKey.Delete or VirtualKey.Back)
+        {
+            DeleteSelectedCurvePoint();
+            e.Handled = true;
+        }
+    }
+
+    private void FadeDeletePointButton_Click(object sender, RoutedEventArgs e) =>
+        DeleteSelectedCurvePoint();
+
+    private void DeleteSelectedCurvePoint()
+    {
+        if (_editor is null || !_editor.CanEdit || _editor.FadeCurveShape != FadeCurveShapeDto.Custom
+            || _selectedPointIndex is not int idx)
+        {
+            return;
+        }
+
+        var isDown = _selectedDownGraph;
+        var current = EditablePoints(isDown).ToList();
+        if (idx < 0 || idx >= current.Count)
+        {
+            return;
+        }
+
+        current.RemoveAt(idx);
+        _selectedPointIndex = null;
+        CommitPoints(isDown, current.ToArray());
+    }
+
+    private void CommitPoints(bool isDown, FadeCurvePointDto[] points)
+    {
+        if (_editor is null)
+        {
+            return;
+        }
+
+        if (isDown)
+        {
+            _editor.UpdateCustomDownPoints(points);
+        }
+        else
+        {
+            _editor.UpdateCustomUpPoints(points);
+        }
+        RenderFadeVisuals();
+    }
+
+    private static FadeCurvePointDto CanvasToNorm(Canvas canvas, Point pos)
+    {
+        const double padX = 4;
+        const double padY = 6;
+        var innerW = Math.Max(1, canvas.ActualWidth - padX * 2);
+        var innerH = Math.Max(1, canvas.ActualHeight - padY * 2);
+        return new FadeCurvePointDto(
+            FadeCurveMath.Clamp01((pos.X - padX) / innerW),
+            FadeCurveMath.Clamp01(1.0 - (pos.Y - padY) / innerH));
+    }
+
+    private static Point NormToCanvas(Canvas canvas, double x, double y)
+    {
+        const double padX = 4;
+        const double padY = 6;
+        var innerW = Math.Max(1, canvas.ActualWidth - padX * 2);
+        var innerH = Math.Max(1, canvas.ActualHeight - padY * 2);
+        return new Point(padX + x * innerW, padY + (1.0 - y) * innerH);
+    }
+
+    private void RenderMainFader()
+    {
+        FadeMainFaderCanvas.Children.Clear();
+        if (_editor is null)
+        {
+            return;
+        }
+
+        var w = FadeMainFaderCanvas.Width;
+        var h = FadeMainFaderCanvas.Height;
+        var cx = w / 2.0;
+
+        if (_editor.Relative)
+        {
+            // Hourglass track highlights 0 dB offset at center, matching QLab's Relative mode.
+            var track = new Polygon
+            {
+                Fill = FadeTrackBrush,
+                Points = new PointCollection
+                {
+                    new(cx - 6, 4),
+                    new(cx + 6, 4),
+                    new(cx + 2, h / 2),
+                    new(cx + 6, h - 4),
+                    new(cx - 6, h - 4),
+                    new(cx - 2, h / 2),
+                },
+            };
+            FadeMainFaderCanvas.Children.Add(track);
+        }
+        else
+        {
+            var track = new Border
+            {
+                Width = 9,
+                Height = h - 8,
+                CornerRadius = new CornerRadius(4.5),
+                Background = FadeTrackBrush,
+            };
+            Canvas.SetLeft(track, cx - 4.5);
+            Canvas.SetTop(track, 4);
+            FadeMainFaderCanvas.Children.Add(track);
+        }
+
+        var ceiling = _editor.FadeCeiling;
+        var range = ceiling - (-60.0);
+        var norm = _editor.FadeLevelEnabled
+            ? Math.Clamp((_editor.FadeToDb - (-60.0)) / range, 0, 1)
+            : (_editor.Relative ? 0.5 : 0.0);
+        var thumbY = (1.0 - norm) * (h - 14) + 7;
+        var thumb = new Border
+        {
+            Width = 20,
+            Height = 6,
+            CornerRadius = new CornerRadius(3),
+            Background = _editor.FadeLevelEnabled ? FadeYellowBrush : FadeThumbInactiveBrush,
+        };
+        Canvas.SetLeft(thumb, cx - 10);
+        Canvas.SetTop(thumb, thumbY - 3);
+        FadeMainFaderCanvas.Children.Add(thumb);
+    }
+
+    private void FadeMainFaderCanvas_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        RenderMainFader();
+
+    private void FadeMainFaderCanvas_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (_editor is null || !_editor.CanEdit)
+        {
+            return;
+        }
+
+        _draggingFader = true;
+        FadeMainFaderCanvas.CapturePointer(e.Pointer);
+        ApplyFaderPointer(e.GetCurrentPoint(FadeMainFaderCanvas).Position.Y);
+        e.Handled = true;
+    }
+
+    private void FadeMainFaderCanvas_PointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_draggingFader || _editor is null)
+        {
+            return;
+        }
+
+        ApplyFaderPointer(e.GetCurrentPoint(FadeMainFaderCanvas).Position.Y);
+        e.Handled = true;
+    }
+
+    private void FadeMainFaderCanvas_PointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        FadeMainFaderCanvas.ReleasePointerCapture(e.Pointer);
+        _draggingFader = false;
+    }
+
+    private void FadeMainFaderCanvas_PointerCaptureLost(object sender, PointerRoutedEventArgs e) =>
+        _draggingFader = false;
+
+    private void ApplyFaderPointer(double y)
+    {
+        if (_editor is null)
+        {
+            return;
+        }
+
+        var h = FadeMainFaderCanvas.Height;
+        var frac = Math.Clamp(1.0 - (y - 7) / Math.Max(1, h - 14), 0, 1);
+        var range = _editor.FadeCeiling - (-60.0);
+        _editor.FadeToDb = -60.0 + frac * range;
+        RenderFadeVisuals();
+    }
+
+    private void FadeLevelPillBox_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (_editor is not null && _editor.CanEdit && !_editor.FadeLevelEnabled)
+        {
+            _editor.FadeToDb = 0;
+            RenderFadeVisuals();
+        }
+    }
+
+    #endregion
+
+    #region Integrated fade envelope (Audio Time & Loops)
+
+    private void RenderIntegratedFadeCanvas()
+    {
+        if (IntegratedFadeCanvas is null)
+        {
+            return;
+        }
+
+        IntegratedFadeCanvas.Children.Clear();
+        if (_editor is null || _editor.Kind != KindDto.Audio || !_editor.IntegratedFade)
+        {
+            if (EnvelopeDeletePointButton is not null)
+            {
+                EnvelopeDeletePointButton.IsEnabled = false;
+            }
+            return;
+        }
+
+        var w = IntegratedFadeCanvas.ActualWidth;
+        var h = IntegratedFadeCanvas.ActualHeight;
+        if (w < 16 || h < 16)
+        {
+            return;
+        }
+
+        const double padY = 6;
+        var innerH = Math.Max(1, h - padY * 2);
+        var points = _editor.IntegratedFadePoints;
+        var curve = _editor.IntegratedFadeCurve;
+
+        var line = new Polyline
+        {
+            Stroke = FadeYellowBrush,
+            StrokeThickness = 2,
+            StrokeLineJoin = PenLineJoin.Round,
+            IsHitTestVisible = false,
+        };
+        const int samples = 80;
+        for (var i = 0; i <= samples; i++)
+        {
+            var t = i / (double)samples;
+            var y = FadeCurveMath.EvaluateIntegratedFade(points, curve, t);
+            line.Points.Add(new Point(t * w, padY + (1.0 - y) * innerH));
+        }
+        IntegratedFadeCanvas.Children.Add(line);
+
+        foreach (var ex in new[] { 0.0, w })
+        {
+            var ep = new Ellipse
+            {
+                Width = 8,
+                Height = 8,
+                Stroke = FadeYellowBrush,
+                StrokeThickness = 1.5,
+                IsHitTestVisible = false,
+            };
+            Canvas.SetLeft(ep, ex - 4);
+            Canvas.SetTop(ep, padY - 4);
+            IntegratedFadeCanvas.Children.Add(ep);
+        }
+
+        for (var i = 0; i < points.Length; i++)
+        {
+            var selected = _selectedEnvelopeIndex == i;
+            var cx = FadeCurveMath.Clamp01(points[i].X) * w;
+            var cy = padY + (1.0 - FadeCurveMath.Clamp01(points[i].Y)) * innerH;
+            const double radius = 4.5;
+            var dot = new Ellipse
+            {
+                Width = radius * 2,
+                Height = radius * 2,
+                Fill = selected ? FadeYellowBrush : FadeGridBgBrush,
+                Stroke = FadeYellowBrush,
+                StrokeThickness = 1.5,
+                IsHitTestVisible = false,
+            };
+            Canvas.SetLeft(dot, cx - radius);
+            Canvas.SetTop(dot, cy - radius);
+            IntegratedFadeCanvas.Children.Add(dot);
+        }
+
+        if (EnvelopeDeletePointButton is not null)
+        {
+            EnvelopeDeletePointButton.IsEnabled = _editor.CanEdit
+                && _selectedEnvelopeIndex.HasValue
+                && _selectedEnvelopeIndex.Value >= 0
+                && _selectedEnvelopeIndex.Value < points.Length;
+        }
+    }
+
+    private void IntegratedFadeCanvas_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        RenderIntegratedFadeCanvas();
+
+    private void IntegratedFadeCanvas_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (_editor is null || !_editor.CanEdit || !_editor.IntegratedFade)
+        {
+            return;
+        }
+
+        IntegratedFadeCanvas.Focus(FocusState.Pointer);
+        var pos = e.GetCurrentPoint(IntegratedFadeCanvas).Position;
+        var norm = EnvelopeCanvasToNorm(pos);
+        var current = _editor.IntegratedFadePoints.ToList();
+        const double hitRadius = 12;
+        var existing = -1;
+        for (var i = 0; i < current.Count; i++)
+        {
+            var pt = EnvelopeNormToCanvas(current[i]);
+            var dx = pt.X - pos.X;
+            var dy = pt.Y - pos.Y;
+            if (dx * dx + dy * dy <= hitRadius * hitRadius)
+            {
+                existing = i;
+                break;
+            }
+        }
+
+        if (existing >= 0)
+        {
+            _selectedEnvelopeIndex = existing;
+            _draggingEnvelopeIndex = existing;
+            current[existing] = norm;
+        }
+        else
+        {
+            var insertIdx = current.FindIndex(p => p.X > norm.X);
+            if (insertIdx < 0)
+            {
+                insertIdx = current.Count;
+            }
+            current.Insert(insertIdx, norm);
+            _selectedEnvelopeIndex = insertIdx;
+            _draggingEnvelopeIndex = insertIdx;
+        }
+
+        IntegratedFadeCanvas.CapturePointer(e.Pointer);
+        _editor.UpdateIntegratedFadePoints(current.ToArray());
+        RenderIntegratedFadeCanvas();
+        e.Handled = true;
+    }
+
+    private void IntegratedFadeCanvas_PointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (_editor is null || _draggingEnvelopeIndex is not int idx)
+        {
+            return;
+        }
+
+        var current = _editor.IntegratedFadePoints.ToList();
+        if (idx < 0 || idx >= current.Count)
+        {
+            return;
+        }
+
+        current[idx] = EnvelopeCanvasToNorm(e.GetCurrentPoint(IntegratedFadeCanvas).Position);
+        _editor.UpdateIntegratedFadePoints(current.ToArray());
+        RenderIntegratedFadeCanvas();
+        e.Handled = true;
+    }
+
+    private void IntegratedFadeCanvas_PointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        IntegratedFadeCanvas.ReleasePointerCapture(e.Pointer);
+        _draggingEnvelopeIndex = null;
+    }
+
+    private void IntegratedFadeCanvas_PointerCaptureLost(object sender, PointerRoutedEventArgs e) =>
+        _draggingEnvelopeIndex = null;
+
+    private void IntegratedFadeCanvas_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key is VirtualKey.Delete or VirtualKey.Back)
+        {
+            DeleteSelectedEnvelopePoint();
+            e.Handled = true;
+        }
+    }
+
+    private void EnvelopeDeletePointButton_Click(object sender, RoutedEventArgs e) =>
+        DeleteSelectedEnvelopePoint();
+
+    private void DeleteSelectedEnvelopePoint()
+    {
+        if (_editor is null || !_editor.CanEdit || _selectedEnvelopeIndex is not int idx)
+        {
+            return;
+        }
+
+        var current = _editor.IntegratedFadePoints.ToList();
+        if (idx < 0 || idx >= current.Count)
+        {
+            return;
+        }
+
+        current.RemoveAt(idx);
+        _selectedEnvelopeIndex = null;
+        _editor.UpdateIntegratedFadePoints(current.ToArray());
+        RenderIntegratedFadeCanvas();
+    }
+
+    private FadeCurvePointDto EnvelopeCanvasToNorm(Point pos)
+    {
+        const double padY = 6;
+        var w = Math.Max(1, IntegratedFadeCanvas.ActualWidth);
+        var innerH = Math.Max(1, IntegratedFadeCanvas.ActualHeight - padY * 2);
+        return new FadeCurvePointDto(
+            FadeCurveMath.Clamp01(pos.X / w),
+            FadeCurveMath.Clamp01(1.0 - (pos.Y - padY) / innerH));
+    }
+
+    private Point EnvelopeNormToCanvas(FadeCurvePointDto pt)
+    {
+        const double padY = 6;
+        var w = Math.Max(1, IntegratedFadeCanvas.ActualWidth);
+        var innerH = Math.Max(1, IntegratedFadeCanvas.ActualHeight - padY * 2);
+        return new Point(FadeCurveMath.Clamp01(pt.X) * w, padY + (1.0 - FadeCurveMath.Clamp01(pt.Y)) * innerH);
+    }
+
+    #endregion
 }
 
 #region Converters
@@ -500,6 +1320,21 @@ public sealed class CueEditorEnumDisplayConverter : IValueConverter
             CurveDto.Logarithmic => "Logarithmic",
             CurveDto.SCurve => "S-curve",
             _ => c.ToString(),
+        },
+        FadeCurveShapeDto s => s switch
+        {
+            FadeCurveShapeDto.SCurve => "S-Curve",
+            FadeCurveShapeDto.Custom => "Custom Curve",
+            FadeCurveShapeDto.Parametric => "Parametric Curve",
+            FadeCurveShapeDto.Linear => "Linear Curve",
+            _ => s.ToString(),
+        },
+        FadeAudioDomainDto d => d switch
+        {
+            FadeAudioDomainDto.Slider => "Slider",
+            FadeAudioDomainDto.Decibel => "Decibel",
+            FadeAudioDomainDto.Linear => "Linear",
+            _ => d.ToString(),
         },
         ControlActionDto c => c switch
         {

@@ -5,7 +5,7 @@
 use fineq_audio::{AudioBackend, AudioCommand, StubAudioBackend};
 use fineq_io::{InboundTriggerEvent, IoTransport, OutboundControl, StubIoTransport};
 use fineq_model::{
-    ContinueMode, ControlAction, Cue, CueId, CuePayload, FadeCurve, GroupMode,
+    ContinueMode, ControlAction, Cue, CueId, CuePayload, FadeCurve, FadeCurveSpec, GroupMode,
     SecondTriggerAction, Show,
 };
 use std::collections::{HashMap, HashSet};
@@ -546,7 +546,7 @@ impl Engine {
         fading.sort();
         fading.dedup();
         for id in &fading {
-            self.send_fade_to(*id, *id, false, -60.0, duration, FadeCurve::SCurve, true, None);
+            self.send_fade_to(*id, *id, false, -60.0, duration, FadeCurve::SCurve, true, None, None);
         }
         if self.running.is_empty() {
             return;
@@ -589,7 +589,7 @@ impl Engine {
             return;
         }
         for audio in fading {
-            self.send_fade_to(id, audio, false, -60.0, duration, FadeCurve::SCurve, true, None);
+            self.send_fade_to(id, audio, false, -60.0, duration, FadeCurve::SCurve, true, None, None);
         }
     }
 
@@ -810,7 +810,7 @@ impl Engine {
             return;
         }
         for audio in audios {
-            self.send_fade_to(id, audio, false, -60.0, STOP_FADE_SECS, FadeCurve::SCurve, true, None);
+            self.send_fade_to(id, audio, false, -60.0, STOP_FADE_SECS, FadeCurve::SCurve, true, None, None);
         }
     }
 
@@ -1340,6 +1340,7 @@ impl Engine {
         let Some(db) = f.target_master_db else {
             return;
         };
+        let spec = f.curve_spec();
         for audio in self.audio_descendants(target) {
             self.send_fade_to(
                 fade_id,
@@ -1350,6 +1351,7 @@ impl Engine {
                 f.curve,
                 f.stop_target_when_done,
                 None,
+                Some(spec.clone()),
             );
         }
     }
@@ -1367,6 +1369,7 @@ impl Engine {
         curve: FadeCurve,
         stop_on_complete: bool,
         from_master_db: Option<f32>,
+        spec: Option<FadeCurveSpec>,
     ) {
         let _ = self.audio.send(AudioCommand::FadeCue {
             fade_id,
@@ -1377,6 +1380,7 @@ impl Engine {
             curve,
             stop_on_complete,
             from_master_db,
+            spec,
         });
     }
 
@@ -1437,7 +1441,7 @@ impl Engine {
         };
         for audio in self.audio_descendants(current) {
             if self.running_state(audio).is_some() {
-                self.send_fade_to(group_id, audio, false, -60.0, secs, out_curve, true, None);
+                self.send_fade_to(group_id, audio, false, -60.0, secs, out_curve, true, None, None);
             }
         }
         self.start_cue(next);
@@ -1451,7 +1455,7 @@ impl Engine {
             .collect();
         for (audio, db) in levels {
             if self.running_state(audio).is_some() {
-                self.send_fade_to(group_id, audio, false, db, secs, in_curve, false, Some(-60.0));
+                self.send_fade_to(group_id, audio, false, db, secs, in_curve, false, Some(-60.0), None);
             }
         }
     }

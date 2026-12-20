@@ -778,7 +778,7 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
 
             if (!existing.TryGetValue(cue.Id, out var row))
             {
-                row = new CueRowViewModel(cue, TargetText, Duration);
+                row = new CueRowViewModel(cue, TargetText, Duration, DisplayName);
             }
             else
             {
@@ -786,7 +786,8 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
                     cue,
                     snapshot.Playhead,
                     _runningById.TryGetValue(cue.Id, out var running) ? running : null,
-                    TargetText(cue));
+                    TargetText(cue),
+                    DisplayName(cue));
             }
 
             var childCount = _childrenByParent.TryGetValue(cue.Id, out var children)
@@ -958,15 +959,24 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
                && left.Pan == right.Pan
                && left.Repeats == right.Repeats
                && left.PreservePitch == right.PreservePitch
+               && left.TrimDb == right.TrimDb
                && left.IntegratedFade == right.IntegratedFade
                && left.IntegratedFadeCurve == right.IntegratedFadeCurve
                && left.IntegratedFadeLocked == right.IntegratedFadeLocked
+               && left.IntegratedFadePoints.SequenceEqual(right.IntegratedFadePoints)
                && left.AudioPatchId == right.AudioPatchId
                && MatrixEquals(left.LevelMatrix, right.LevelMatrix)
                && left.TargetCueId == right.TargetCueId
                && audioDurationMatches
                && left.Curve == right.Curve
                && left.FadeToDb == right.FadeToDb
+               && left.FadeLevelEnabled == right.FadeLevelEnabled
+               && left.FadeCurveShape == right.FadeCurveShape
+               && left.FadeAudioDomain == right.FadeAudioDomain
+               && left.FadeIntensity == right.FadeIntensity
+               && left.FadeMirrorCurves == right.FadeMirrorCurves
+               && left.FadeCustomUpPoints.SequenceEqual(right.FadeCustomUpPoints)
+               && left.FadeCustomDownPoints.SequenceEqual(right.FadeCustomDownPoints)
                && left.Relative == right.Relative
                && left.StopTargetWhenDone == right.StopTargetWhenDone
                && left.GroupMode == right.GroupMode
@@ -1036,6 +1046,13 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
                 if (string.IsNullOrEmpty(targetId))
                 {
                     return "No target";
+                }
+
+                if (cue.Kind == KindDto.Fade)
+                {
+                    return _cueById.TryGetValue(targetId, out var fadeTarget)
+                        ? fadeTarget.Number
+                        : "Missing cue";
                 }
 
                 var name = _cueById.TryGetValue(targetId, out var target)
@@ -3274,7 +3291,58 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void SelectCueById(string? cueId)
+    /// <summary>QLab displays unnamed Fade cues as <c>fade &lt;target name&gt;</c>.</summary>
+    internal string? AutoFadeName(CueDto cue)
+    {
+        if (cue.Kind != KindDto.Fade)
+        {
+            return null;
+        }
+
+        var targetId = _snapshot.TargetOverrides.TryGetValue(cue.Id, out var overridden)
+            ? overridden
+            : cue.TargetCueId;
+        if (string.IsNullOrEmpty(targetId) || !_cueById.TryGetValue(targetId, out var target))
+        {
+            return null;
+        }
+
+        var targetName = string.IsNullOrEmpty(target.Name) ? "Untitled cue" : target.Name;
+        return $"fade {targetName}";
+    }
+
+    internal string DisplayName(CueDto cue) =>
+        string.IsNullOrEmpty(cue.Name) ? (AutoFadeName(cue) ?? "Untitled cue") : cue.Name;
+
+    /// <summary>First audio cue contained in <paramref name="targetId"/> (inclusive).</summary>
+    internal CueDto? FirstAudioDescendant(string? targetId)
+    {
+        if (string.IsNullOrEmpty(targetId) || !_cueById.TryGetValue(targetId, out var target))
+        {
+            return null;
+        }
+
+        if (target.Kind == KindDto.Audio)
+        {
+            return target;
+        }
+
+        foreach (var child in _snapshot.Cues)
+        {
+            if (string.Equals(child.ParentId, targetId, StringComparison.Ordinal))
+            {
+                var found = FirstAudioDescendant(child.Id);
+                if (found is not null)
+                {
+                    return found;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    internal void SelectCueById(string? cueId)
     {
         if (string.IsNullOrEmpty(cueId))
         {

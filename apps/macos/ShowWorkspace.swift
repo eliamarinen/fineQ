@@ -724,6 +724,31 @@ final class ShowWorkspace: ObservableObject {
         }
     }
 
+    /// QLab displays unnamed Fade cues as `fade <target name>`.
+    func autoFadeName(for cue: CueDto) -> String? {
+        guard cue.kind == .fade,
+              let targetID = snapshot.targetOverrides[cue.id] ?? cue.targetCueId,
+              let target = snapshot.cues.first(where: { $0.id == targetID }) else { return nil }
+        return "fade \(target.displayName)"
+    }
+
+    func displayName(for cue: CueDto) -> String {
+        if cue.name.isEmpty, let auto = autoFadeName(for: cue) {
+            return auto
+        }
+        return cue.displayName
+    }
+
+    /// First audio cue inside a target cue (inclusive), used by "Set Levels from Target".
+    func firstAudioDescendant(of targetID: String) -> CueDto? {
+        guard let target = snapshot.cues.first(where: { $0.id == targetID }) else { return nil }
+        if target.kind == .audio { return target }
+        for child in snapshot.cues where child.parentId == targetID {
+            if let found = firstAudioDescendant(of: child.id) { return found }
+        }
+        return nil
+    }
+
     /// Applies one coherent edit through the existing Core API and refreshes on return.
     @discardableResult
     func updateEditable(_ id: String, _ change: (inout CueDto) -> Void) -> Bool {
@@ -845,7 +870,9 @@ final class ShowWorkspace: ObservableObject {
         guard !showMode, let cue = snapshot.cues.first(where: { $0.id == cueID }) else { return }
         let candidates = targetCandidates(for: cue)
         guard !candidates.isEmpty else {
-            outputError = "Add an audio or group cue before choosing a target."
+            outputError = cue.kind == .fade
+                ? "Add an audio or group cue before choosing a target."
+                : "Add another cue before choosing a target."
             return
         }
         let alert = NSAlert()

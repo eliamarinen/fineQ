@@ -268,6 +268,9 @@ struct WarningsSheet: View {
             }
         case .fade:
             addTargetReason(cue, verb: "fade", cuesByID: cuesByID, reasons: &reasons)
+            if !cue.fadeLevelEnabled {
+                reasons.append("No fade parameters are enabled.")
+            }
         case .control:
             addTargetReason(cue, verb: "control", cuesByID: cuesByID, reasons: &reasons)
         case .network:
