@@ -18,6 +18,7 @@ final class ShowOutput: OutputSink {
         private let timePitch = AVAudioUnitTimePitch()
         private let mixer = AVAudioMixerNode()
         private let file: AVAudioFile
+        let fileDuration: Double
         private let startFrame: AVAudioFramePosition
         private let framesPerPass: AVAudioFrameCount
         private var looping: Bool
@@ -43,6 +44,7 @@ final class ShowOutput: OutputSink {
             file = try AVAudioFile(forReading: url)
             let sampleRate = file.processingFormat.sampleRate
             let fileSeconds = sampleRate > 0 ? Double(file.length) / sampleRate : 0
+            fileDuration = fileSeconds
             startSeconds = start
             startFrame = AVAudioFramePosition((max(0, start) * sampleRate).rounded())
             let endSeconds = min(end ?? fileSeconds, fileSeconds)
@@ -383,7 +385,7 @@ final class ShowOutput: OutputSink {
         let spec: FadeCurveSpecDto?
         let stop: Bool
         var elapsed = 0.0
-        var paused = false
+        var ownerPaused = false
 
         var gain: Float {
             let t = duration > 0 ? min(1, elapsed / duration) : 1
@@ -405,7 +407,8 @@ final class ShowOutput: OutputSink {
     private var loaded: [String: AVAudioPlayer] = [:]
     /// Decoded-sample meters for `AVAudioPlayer` voices (engine taps are used for pitch voices).
     private var meterFiles: [String: FileMeter] = [:]
-    /// Fades are keyed by the *target cue* so pausing/resuming a cue can pause its fade.
+    /// Fades are keyed by the *target cue* so target pauses can freeze their fade while the
+    /// owning Fade cue keeps independent pause state.
     private var fades: [String: Fade] = [:]
     private var timer: Timer?
     private var lastTick = 0.0
@@ -470,7 +473,7 @@ final class ShowOutput: OutputSink {
                             token: token,
                             start: start,
                             end: .infinity,
-                            fileDuration: end ?? 0,
+                            fileDuration: min(end ?? pitch.fileDuration, pitch.fileDuration),
                             levelGain: baseLevel,
                             trimGain: trimGain,
                             integratedFade: env,
@@ -559,8 +562,7 @@ final class ShowOutput: OutputSink {
                 duration: duration,
                 curve: curve,
                 spec: spec,
-                stop: stop,
-                paused: voice.paused
+                stop: stop
             )
         case let .pause(id, paused):
             if let voice = voices[id] {
@@ -571,10 +573,10 @@ final class ShowOutput: OutputSink {
                     report(id, "Couldn’t resume audio", code: ErrorCode.audioOutputFailed)
                 }
             }
-            // Pause/resume every fade acting on this cue (keyed by target), plus any fade cue
-            // that happens to share the id.
-            for key in fades.keys where key == id || fades[key]?.id == id {
-                fades[key]?.paused = paused
+            // Target pauses freeze the voice (and its fades) in tick. Only the owning Fade cue
+            // toggles ownerPaused, so pausing one does not overwrite the other's state.
+            for key in fades.keys where fades[key]?.id == id {
+                fades[key]?.ownerPaused = paused
             }
         case let .stop(id):
             voices.removeValue(forKey: id)?.player.stop()
@@ -731,9 +733,11 @@ final class ShowOutput: OutputSink {
         for (id, voice) in voices {
             let player = voice.player
             var levelGain = voice.levelGain
-            // A fade never advances while its target cue is paused, so pausing a cue pauses its
-            // fade and a fade-stop cannot cut off a paused cue.
-            if var fade = fades[id], !fade.paused, !voice.paused {
+            var fadeAdvanced = false
+            // A target pause freezes the voice and its fades without overwriting a paused Fade
+            // cue's owner state, so a fade-stop cannot cut off a paused cue or resume early.
+            if var fade = fades[id], !fade.ownerPaused, !voice.paused {
+                fadeAdvanced = true
                 fade.elapsed += delta
                 levelGain = fade.gain
                 voices[id]?.levelGain = levelGain
@@ -755,7 +759,7 @@ final class ShowOutput: OutputSink {
                 let t = min(1, max(0, (player.position - origin) / span))
                 envGain = Float(FadeCurveMath.evaluateIntegratedFade(points: env.points, curve: env.curve, t: t))
             }
-            if fades[id] != nil || voice.integratedFade != nil {
+            if fadeAdvanced || fades[id] != nil || voice.integratedFade != nil {
                 player.setVolume(min(1, levelGain * voice.trimGain * envGain))
             }
             // Trimmed regions end before the file does; AVAudioPlayer reports `isPlaying`

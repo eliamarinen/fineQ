@@ -546,6 +546,7 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     public ICommand AddCueCommand { get; private set; } = null!;
     public ICommand AddTransportCueCommand { get; private set; } = null!;
     public ICommand SaveCommand { get; private set; } = null!;
+    public ICommand SaveAsCommand { get; private set; } = null!;
     public ICommand OpenCommand { get; private set; } = null!;
     public ICommand NewCommand { get; private set; } = null!;
     public ICommand ShowSettingsCommand { get; private set; } = null!;
@@ -1300,10 +1301,10 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task SaveAsync()
+    private async Task SaveAsync(bool saveAs = false)
     {
         var path = _snapshot.FilePath;
-        if (string.IsNullOrWhiteSpace(path))
+        if (saveAs || string.IsNullOrWhiteSpace(path))
         {
             path = await _files.ChooseShowToSaveAsync(Title, CurrentShowDirectory)
                 .ConfigureAwait(true);
@@ -1558,7 +1559,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _service.TryRun(core => { core.KeyGoIfOnStandby(playhead); });
+        // The GO button is not a key release, so it uses the non-key core path and keeps the
+        // stale-standby guard. Keyboard GO goes through KeyGo and the key-up re-arm gate.
+        _service.TryRun(core => { core.GoIfOnStandby(playhead); });
         Refresh();
     }
 
@@ -1856,18 +1859,18 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     /// running; the inspector uses this instead of calling <c>Core.AddChild</c> directly so the
     /// cue list, selection and guards stay coherent.
     /// </summary>
-    public void AddChild(string parentId, KindDto kind)
+    public bool AddChild(string parentId, KindDto kind)
     {
         if (ShowMode)
         {
             OutputError = "Exit Show Mode before adding cues.";
-            return;
+            return false;
         }
 
         if (RunningCount > 0)
         {
             OutputError = "Stop all cues before adding a child cue.";
-            return;
+            return false;
         }
 
         if (string.IsNullOrEmpty(parentId)
@@ -1875,7 +1878,7 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
             || !parent.IsGroup)
         {
             OutputError = "Choose a Group cue for the new child.";
-            return;
+            return false;
         }
 
         if (!_service.TryRun(core => core.AddChild(parentId, kind), out var newId)
@@ -1884,12 +1887,13 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
             ReportFailure(
                 "Couldn’t add the child cue: " + (_service.LastError ?? "unknown error"),
                 "INVALID_OPERATION");
-            return;
+            return false;
         }
 
         _collapsedGroupIds.Remove(parentId);
         Refresh();
         SelectCueById(newId);
+        return true;
     }
 
     /// <summary>Applies one coherent inspector edit and refreshes on return.</summary>
@@ -1910,7 +1914,10 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
 
         if (!accepted)
         {
-            OutputError = "Cue numbers must be non-empty and unique.";
+            var previous = _snapshot.Cues.FirstOrDefault(cue => cue.Id == dto.Id);
+            OutputError = previous is not null && previous.Number != dto.Number.Trim()
+                ? "That cue number is already in use."
+                : "The cue could not be updated.";
         }
 
         Refresh();
@@ -2805,7 +2812,7 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     /// </summary>
     public bool KeyGo(string? cueId)
     {
-        if (string.IsNullOrEmpty(cueId) || IsPanicking)
+        if (string.IsNullOrEmpty(cueId) || IsPanicking || _snapshot.EngineFaulted)
         {
             return false;
         }
@@ -2936,7 +2943,10 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
                 }
             },
             _ => !ShowMode));
-        SaveCommand = Track(new AsyncRelayCommand(SaveAsync, onError: ReportCommandError));
+        SaveCommand = Track(new AsyncRelayCommand(
+            () => SaveAsync(), () => !ShowsWelcome && !_snapshot.EngineFaulted, onError: ReportCommandError));
+        SaveAsCommand = Track(new AsyncRelayCommand(
+            () => SaveAsync(saveAs: true), () => !ShowsWelcome && !_snapshot.EngineFaulted, onError: ReportCommandError));
         OpenCommand = Track(new AsyncRelayCommand(OpenAsync, onError: ReportCommandError));
         NewCommand = Track(new AsyncRelayCommand(
             async () =>

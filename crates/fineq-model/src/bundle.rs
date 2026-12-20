@@ -1,7 +1,7 @@
 use crate::error::ModelError;
-use crate::show::{CURRENT_SCHEMA_VERSION, Show, bundle_relative_path};
+use crate::show::{CURRENT_SCHEMA_VERSION, Show, resolve_media_path};
 use std::fs::{self, File};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -66,6 +66,9 @@ pub fn save_bundle_with_show(
     bundle_dir: &Path,
     show: &Show,
 ) -> Result<(PathBuf, Show), ModelError> {
+    if bundle_dir.as_os_str().is_empty() {
+        return Err(ModelError::InvalidPath(bundle_dir.to_path_buf()));
+    }
     // Refuse to write documents from a newer schema, and never keep a stale version number.
     if show.schema_version > CURRENT_SCHEMA_VERSION {
         return Err(ModelError::UnsupportedSchemaVersion(show.schema_version));
@@ -75,17 +78,41 @@ pub fn save_bundle_with_show(
     current.validate()?;
 
     let dir = resolve_bundle_dir_for_save(bundle_dir);
+    let show_path = dir.join(SHOW_JSON_NAME);
+    let rotate_backup = match load_show_document(&show_path) {
+        Ok(_) => true,
+        Err(error @ ModelError::UnsupportedSchemaVersion(_)) => return Err(error),
+        Err(ModelError::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error @ ModelError::Io { .. }) => return Err(error),
+        Err(_) => false,
+    };
     let audio_dir = dir.join("audio");
-    for sub in [&dir, &audio_dir, &dir.join(CACHE_DIR_NAME)] {
+    for sub in [&dir, &audio_dir] {
         fs::create_dir_all(sub).map_err(|source| ModelError::Io {
             path: sub.clone(),
             source,
         })?;
     }
     import_bundle_media(&mut current, &dir)?;
+    if let Some(source) = current.bundle_dir.as_deref() {
+        let attachments = source.join("attachments");
+        if attachments.exists() && source.canonicalize().ok() != dir.canonicalize().ok() {
+            let destination = dir.canonicalize().map_err(|source| ModelError::Io {
+                path: dir.clone(),
+                source,
+            })?;
+            let source = attachments.canonicalize().map_err(|source| ModelError::Io {
+                path: attachments.clone(),
+                source,
+            })?;
+            if destination.starts_with(source) {
+                return Err(ModelError::InvalidPath(dir));
+            }
+            copy_attachments(&attachments, &destination.join("attachments"))?;
+        }
+    }
     current.bundle_dir = Some(dir.clone());
 
-    let show_path = dir.join(SHOW_JSON_NAME);
     let tmp_path = dir.join(SHOW_TMP_NAME);
     let bak_path = dir.join(SHOW_BAK_NAME);
 
@@ -106,8 +133,9 @@ pub fn save_bundle_with_show(
     }
 
     // 2. Rotate the previous document into .bak. Unlike a best-effort copy, a failure here is
-    //    surfaced because losing the only previous version is a data-integrity problem.
-    if show_path.exists() {
+    //    surfaced because losing the only previous version is a data-integrity problem. Never
+    //    replace a good backup with a corrupt, invalid, or future-schema primary.
+    if rotate_backup {
         if let Err(source) = fs::copy(&show_path, &bak_path) {
             let _ = fs::remove_file(&tmp_path);
             return Err(ModelError::Io {
@@ -115,7 +143,7 @@ pub fn save_bundle_with_show(
                 source,
             });
         }
-        let bak = match File::open(&bak_path) {
+        let bak = match fs::OpenOptions::new().write(true).open(&bak_path) {
             Ok(bak) => bak,
             Err(source) => {
                 let _ = fs::remove_file(&tmp_path);
@@ -145,54 +173,42 @@ pub fn save_bundle_with_show(
     })?;
     sync_dir(&dir)?;
 
-    // 4. Record a rotated crash-recovery snapshot.
-    write_cache_snapshot(&dir, &json)?;
+    // 4. Record a rotated crash-recovery snapshot. The primary document is already durable,
+    //    so a cache failure must not report Save as failed and leave the show dirty.
+    let _ = write_cache_snapshot(&dir, &json);
 
     Ok((dir, current))
 }
 
 /// Loads a `Show` from a `.fineq` bundle directory or a direct path to `show.json`.
 ///
-/// If `show.json` cannot be read or parsed, the newest valid `.bak`/cache snapshot is used and
-/// [`LoadedBundle::recovered_from`] is set. A future schema version is never recovered around:
-/// it is refused so an older build cannot overwrite a newer document.
+/// If `show.json` cannot be read, parsed, migrated, or validated, the newest valid `.bak`/cache
+/// snapshot is used and [`LoadedBundle::recovered_from`] is set. A future schema version is
+/// never recovered around: it is refused so an older build cannot overwrite a newer document.
 pub fn load_bundle(path: &Path) -> Result<LoadedBundle, ModelError> {
     let (bundle_dir, show_path) = resolve_bundle_dir_for_load(path)?;
 
-    let first_error: ModelError;
-    match fs::read_to_string(&show_path) {
-        Ok(raw) => match serde_json::from_str::<Show>(&raw) {
-            Ok(mut show) => {
-                show.migrate()?;
-                show.validate()?;
-                show.bundle_dir = Some(bundle_dir.clone());
-                return Ok(LoadedBundle {
-                    show,
-                    bundle_dir,
-                    recovered_from: None,
-                });
-            }
-            Err(error) => first_error = ModelError::Json(error),
-        },
-        Err(source) => {
-            first_error = ModelError::Io {
-                path: show_path.clone(),
-                source,
-            }
+    let first_error: ModelError = match load_show_document(&show_path) {
+        Ok(mut show) => {
+            show.bundle_dir = Some(bundle_dir.clone());
+            return Ok(LoadedBundle {
+                show,
+                bundle_dir,
+                recovered_from: None,
+            });
         }
-    }
+        // A future schema is never recovered around: refuse it so an older build cannot
+        // overwrite a newer document.
+        Err(error @ ModelError::UnsupportedSchemaVersion(_)) => return Err(error),
+        Err(error) => error,
+    };
 
     for candidate in recovery_candidates(&bundle_dir) {
-        let Ok(raw) = fs::read_to_string(&candidate) else {
+        // Skip candidates that cannot be read, parsed, migrated, or validated, including
+        // future-schema documents this build cannot interpret.
+        let Ok(mut show) = load_show_document(&candidate) else {
             continue;
         };
-        let Ok(mut show) = serde_json::from_str::<Show>(&raw) else {
-            continue;
-        };
-        // Skip candidates from a newer schema; they cannot be interpreted by this build.
-        if show.migrate().is_err() || show.validate().is_err() {
-            continue;
-        }
         show.bundle_dir = Some(bundle_dir.clone());
         return Ok(LoadedBundle {
             show,
@@ -202,6 +218,18 @@ pub fn load_bundle(path: &Path) -> Result<LoadedBundle, ModelError> {
     }
 
     Err(first_error)
+}
+
+/// Reads, parses, migrates, and validates a show document.
+fn load_show_document(path: &Path) -> Result<Show, ModelError> {
+    let raw = fs::read_to_string(path).map_err(|source| ModelError::Io {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    let mut show: Show = serde_json::from_str(&raw)?;
+    show.migrate()?;
+    show.validate()?;
+    Ok(show)
 }
 
 fn resolve_bundle_dir_for_load(path: &Path) -> Result<(PathBuf, PathBuf), ModelError> {
@@ -218,7 +246,7 @@ fn resolve_bundle_dir_for_load(path: &Path) -> Result<(PathBuf, PathBuf), ModelE
 }
 
 fn resolve_bundle_dir_for_save(path: &Path) -> PathBuf {
-    if path.extension().and_then(|e| e.to_str()) == Some("fineq") {
+    if path.extension().and_then(|e| e.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("fineq")) {
         path.to_path_buf()
     } else if path.file_name().and_then(|n| n.to_str()) == Some(SHOW_JSON_NAME) {
         path.parent().unwrap_or(path).to_path_buf()
@@ -228,53 +256,50 @@ fn resolve_bundle_dir_for_save(path: &Path) -> PathBuf {
 }
 
 /// Copies referenced audio into `<bundle_dir>/audio/` and rewrites the show's cue paths to be
-/// bundle-relative. Used by `save_bundle` and by the app after a save so the in-memory model
-/// matches the portable document and playback uses the bundle copy.
+/// bundle-relative. Existing relative paths are resolved against the original show location.
 pub fn import_bundle_media(show: &mut Show, bundle_dir: &Path) -> Result<(), ModelError> {
     let audio_dir = bundle_dir.join("audio");
     fs::create_dir_all(&audio_dir).map_err(|source| ModelError::Io {
         path: audio_dir.clone(),
         source,
     })?;
-    import_media(&mut show.cue_lists, bundle_dir, &audio_dir)
-}
-
-/// Copies every referenced audio file into the bundle and rewrites its path to be relative.
-fn import_media(
-    cue_lists: &mut [crate::show::CueList],
-    bundle_dir: &Path,
-    audio_dir: &Path,
-) -> Result<(), ModelError> {
-    let mut copied: std::collections::HashMap<PathBuf, PathBuf> = std::collections::HashMap::new();
-    for list in cue_lists {
-        import_media_in(&mut list.cues, bundle_dir, audio_dir, &mut copied)?;
+    let source_dir = show.bundle_dir.as_deref().unwrap_or(bundle_dir);
+    let moving = source_dir.canonicalize().ok() != bundle_dir.canonicalize().ok();
+    let canonical_audio = audio_dir.canonicalize().map_err(|source| ModelError::Io {
+        path: audio_dir.clone(),
+        source,
+    })?;
+    let mut copied = std::collections::HashMap::new();
+    for list in &mut show.cue_lists {
+        import_media_in(&mut list.cues, source_dir, &canonical_audio, moving, &mut copied)?;
     }
     Ok(())
 }
 
 fn import_media_in(
     cues: &mut [crate::cue::Cue],
-    bundle_dir: &Path,
+    source_dir: &Path,
     audio_dir: &Path,
+    moving: bool,
     copied: &mut std::collections::HashMap<PathBuf, PathBuf>,
 ) -> Result<(), ModelError> {
     for cue in cues.iter_mut() {
         if let crate::cue::CuePayload::Audio(audio) = &mut cue.payload {
-            let Some(source) = audio.file_path.clone() else {
+            let Some(path) = audio.file_path.as_deref() else {
                 continue;
             };
-            // Already portable (relative to this bundle) or nothing to import.
-            if source.is_relative() {
-                continue;
-            }
-            if let Some(relative) = bundle_relative_path(bundle_dir, &source) {
-                audio.file_path = Some(relative);
-                continue;
-            }
+            let source = resolve_media_path(Some(source_dir), path);
             if !source.is_file() {
-                // Leave absolute so the missing-media warning stays accurate.
+                // Keep the intended source rather than rebinding to a file in a Save As destination.
+                if moving {
+                    audio.file_path = Some(source);
+                }
                 continue;
             }
+            let source = source.canonicalize().map_err(|error| ModelError::Io {
+                path: source,
+                source: error,
+            })?;
             let relative = if let Some(existing) = copied.get(&source) {
                 existing.clone()
             } else {
@@ -285,58 +310,156 @@ fn import_media_in(
             audio.file_path = Some(relative);
         }
         if let crate::cue::CuePayload::Group(group) = &mut cue.payload {
-            import_media_in(&mut group.children, bundle_dir, audio_dir, copied)?;
+            import_media_in(&mut group.children, source_dir, audio_dir, moving, copied)?;
         }
     }
     Ok(())
 }
 
+fn copy_attachments(source: &Path, destination: &Path) -> Result<(), ModelError> {
+    let io = |path: &Path, source| ModelError::Io { path: path.to_path_buf(), source };
+    if !fs::symlink_metadata(source).map_err(|error| io(source, error))?.is_dir() {
+        return Err(ModelError::InvalidPath(source.to_path_buf()));
+    }
+    fs::create_dir_all(destination).map_err(|error| io(destination, error))?;
+    if !fs::symlink_metadata(destination).map_err(|error| io(destination, error))?.is_dir() {
+        return Err(ModelError::InvalidPath(destination.to_path_buf()));
+    }
+    let mut names = std::collections::HashSet::new();
+    for entry in fs::read_dir(source).map_err(|error| io(source, error))? {
+        let entry = entry.map_err(|error| io(source, error))?;
+        let path = entry.path();
+        let name = entry.file_name();
+        if !name.to_str().is_some_and(|name| {
+            portable_filename(name) == name && names.insert(name.to_lowercase())
+        }) {
+            return Err(ModelError::InvalidPath(path));
+        }
+        let target = destination.join(name);
+        let kind = entry.file_type().map_err(|error| io(&path, error))?;
+        if kind.is_dir() {
+            copy_attachments(&path, &target)?;
+        } else if kind.is_file() {
+            match copy_new_file(&path, &target) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                    if !fs::symlink_metadata(&target).is_ok_and(|meta| meta.is_file())
+                        || !same_contents(&path, &target)
+                    {
+                        return Err(io(&target, error));
+                    }
+                }
+                Err(error) => return Err(io(&target, error)),
+            }
+        } else {
+            return Err(ModelError::InvalidPath(path));
+        }
+    }
+    sync_dir(destination)
+}
+
 /// Copies `source` into `audio_dir` under its file name (disambiguated on collision) and returns
 /// the bundle-relative path. Re-uses an identical existing copy instead of duplicating bytes.
 fn copy_into_audio_dir(audio_dir: &Path, source: &Path) -> Result<PathBuf, ModelError> {
-    let name = source
-        .file_name()
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("media"));
-    let stem = source
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("media");
-    let extension = source.extension().and_then(|e| e.to_str());
-    let mut candidate = name;
+    let original_name = source.file_name().unwrap_or_default().to_string_lossy();
+    let name = portable_filename(&original_name);
+    if source.parent() == Some(audio_dir) && name == original_name {
+        return Ok(PathBuf::from(format!("audio/{name}")));
+    }
+    let name_path = Path::new(&name);
+    let stem = name_path.file_stem().and_then(|s| s.to_str()).unwrap_or("media");
+    let extension = name_path.extension().and_then(|e| e.to_str());
+    let mut candidate = name.clone();
     let mut index = 0;
     loop {
         let destination = audio_dir.join(&candidate);
-        if !destination.exists() {
+        let matching = fs::read_dir(audio_dir).map_err(|source| ModelError::Io {
+            path: audio_dir.to_path_buf(),
+            source,
+        })?.find_map(|entry| {
+            let entry = entry.ok()?;
+            entry.file_name().to_str()?.eq_ignore_ascii_case(&candidate).then_some(entry.path())
+        });
+        if matching.is_none() && !destination.exists() {
             break;
         }
-        if same_size(&destination, source) {
-            return Ok(PathBuf::from("audio").join(candidate));
+        if matching.as_deref() == Some(destination.as_path())
+            && (destination == source || same_contents(&destination, source))
+        {
+            return Ok(PathBuf::from(format!("audio/{candidate}")));
         }
         index += 1;
         candidate = match extension {
-            Some(extension) => PathBuf::from(format!("{stem}-{index}.{extension}")),
-            None => PathBuf::from(format!("{stem}-{index}")),
+            Some(extension) => format!("{stem}-{index}.{extension}"),
+            None => format!("{stem}-{index}"),
         };
     }
     let destination = audio_dir.join(&candidate);
-    fs::copy(source, &destination).map_err(|source_err| ModelError::Io {
-        path: destination.clone(),
-        source: source_err,
-    })?;
-    Ok(PathBuf::from("audio").join(candidate))
+    let copy_error = |source| ModelError::Io { path: destination.clone(), source };
+    copy_new_file(source, &destination).map_err(copy_error)?;
+    sync_dir(audio_dir)?;
+    Ok(PathBuf::from(format!("audio/{candidate}")))
 }
 
-/// Cheap "already imported" test: same file name and byte length. Reading every media file on
-/// each autosave would be wasteful for large audio, so content equality is not re-checked.
-fn same_size(a: &Path, b: &Path) -> bool {
-    match (fs::metadata(a), fs::metadata(b)) {
-        (Ok(a_meta), Ok(b_meta)) => a_meta.len() == b_meta.len(),
-        _ => false,
+fn copy_new_file(source: &Path, destination: &Path) -> std::io::Result<()> {
+    let mut output = fs::OpenOptions::new().write(true).create_new(true).open(destination)?;
+    let copied = File::open(source).and_then(|mut input| {
+        std::io::copy(&mut input, &mut output)?;
+        output.sync_all()
+    });
+    if copied.is_err() {
+        drop(output);
+        let _ = fs::remove_file(destination);
     }
+    copied
 }
 
-fn sync_dir(dir: &Path) -> Result<(), ModelError> {    let handle = File::open(dir).map_err(|source| ModelError::Io {
+fn portable_filename(name: &str) -> String {
+    let cleaned: String = name.chars().map(|ch| {
+        if ch.is_control() || "<>:\"/\\|?*".contains(ch) { '_' } else { ch }
+    }).collect();
+    let cleaned = cleaned.trim_end_matches([' ', '.']);
+    let stem = cleaned.split('.').next().unwrap_or_default().trim_end().to_ascii_uppercase();
+    if cleaned.is_empty() {
+        return "media".into();
+    }
+    if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ["COM", "LPT"].iter().any(|prefix| {
+            stem.strip_prefix(prefix).is_some_and(|suffix| {
+                matches!(suffix, "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³")
+            })
+        })
+    {
+        return format!("_{cleaned}");
+    }
+    cleaned.to_owned()
+}
+
+fn same_contents(a: &Path, b: &Path) -> bool {
+    let (Ok(mut a), Ok(mut b)) = (File::open(a), File::open(b)) else { return false };
+    let (Ok(a_meta), Ok(b_meta)) = (a.metadata(), b.metadata()) else { return false };
+    if !a_meta.is_file() || !b_meta.is_file() || a_meta.len() != b_meta.len() {
+        return false;
+    }
+    let mut remaining = a_meta.len();
+    let mut left = [0; 8192];
+    let mut right = [0; 8192];
+    while remaining > 0 {
+        let count = remaining.min(left.len() as u64) as usize;
+        if a.read_exact(&mut left[..count]).is_err()
+            || b.read_exact(&mut right[..count]).is_err()
+            || left[..count] != right[..count]
+        {
+            return false;
+        }
+        remaining -= count as u64;
+    }
+    true
+}
+
+#[cfg(unix)]
+fn sync_dir(dir: &Path) -> Result<(), ModelError> {
+    let handle = File::open(dir).map_err(|source| ModelError::Io {
         path: dir.to_path_buf(),
         source,
     })?;
@@ -344,6 +467,12 @@ fn sync_dir(dir: &Path) -> Result<(), ModelError> {    let handle = File::open(d
         path: dir.to_path_buf(),
         source,
     })
+}
+
+#[cfg(not(unix))]
+fn sync_dir(_: &Path) -> Result<(), ModelError> {
+    // Windows supports flushing the files, but not fsync on a directory handle.
+    Ok(())
 }
 
 fn cache_dir(bundle_dir: &Path) -> PathBuf {
@@ -418,10 +547,11 @@ fn cache_snapshots(dir: &Path) -> Vec<PathBuf> {
     paths
 }
 
-/// Candidate recovery files, newest first. Includes `.bak` and every cache snapshot.
+/// Candidate recovery files, newest first. On an mtime tie prefer the numbered cache
+/// snapshot over `.bak`, and the newest snapshot name first.
 fn recovery_candidates(bundle_dir: &Path) -> Vec<PathBuf> {
     let bak = bundle_dir.join(SHOW_BAK_NAME);
-    let mut candidates: Vec<(u128, PathBuf)> = Vec::new();
+    let mut candidates: Vec<(u128, bool, PathBuf)> = Vec::new();
     let modified = |path: &Path| -> u128 {
         fs::metadata(path)
             .and_then(|m| m.modified())
@@ -431,13 +561,13 @@ fn recovery_candidates(bundle_dir: &Path) -> Vec<PathBuf> {
             .unwrap_or(0)
     };
     if bak.is_file() {
-        candidates.push((modified(&bak), bak));
+        candidates.push((modified(&bak), false, bak));
     }
     for snapshot in cache_snapshots(&cache_dir(bundle_dir)) {
-        candidates.push((modified(&snapshot), snapshot));
+        candidates.push((modified(&snapshot), true, snapshot));
     }
-    candidates.sort_by(|a, b| b.0.cmp(&a.0));
-    candidates.into_iter().map(|(_, path)| path).collect()
+    candidates.sort_unstable_by(|a, b| b.cmp(a));
+    candidates.into_iter().map(|(_, _, path)| path).collect()
 }
 
 #[cfg(test)]
@@ -516,6 +646,121 @@ mod tests {
     }
 
     #[test]
+    fn versionless_document_loads_as_current_schema() {
+        let bundle_path = temp_bundle("versionless");
+        fs::create_dir_all(&bundle_path).unwrap();
+        let mut document = serde_json::to_value(Show::new("Legacy")).unwrap();
+        document.as_object_mut().unwrap().remove("schema_version");
+        fs::write(bundle_path.join("show.json"), serde_json::to_vec(&document).unwrap()).unwrap();
+
+        assert_eq!(load_bundle(&bundle_path).unwrap().show.schema_version, CURRENT_SCHEMA_VERSION);
+        fs::remove_dir_all(bundle_path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn save_as_copies_legacy_relative_audio_and_attachments() {
+        use crate::cue::CuePayload;
+
+        let original = temp_bundle("portable");
+        let audio_dir = original.join("audio");
+        let config_dir = original.join("attachments").join("controller");
+        fs::create_dir_all(&audio_dir).unwrap();
+        fs::create_dir_all(&config_dir).unwrap();
+        fs::write(audio_dir.join("tone.wav"), b"original audio").unwrap();
+        fs::write(config_dir.join("config.json"), b"controller config").unwrap();
+
+        let mut show = Show::new("Portable");
+        show.bundle_dir = Some(original.clone());
+        show.settings.osc_enabled = false;
+        show.cue_lists[0].cues.push(Cue::audio(
+            "1", "Tone", Some(PathBuf::from(r"audio\tone.wav")), None,
+        ));
+
+        let destination = original.with_file_name("Copy.fineq");
+        fs::create_dir_all(destination.join("audio")).unwrap();
+        fs::write(destination.join("audio/tone.wav"), b"other content!").unwrap();
+        save_bundle(&destination, &show).unwrap();
+        fs::remove_dir_all(&original).unwrap();
+
+        let reopened = load_bundle(&destination).unwrap().show;
+        assert_eq!(reopened.settings, show.settings);
+        assert_eq!(reopened.patches, show.patches);
+        let CuePayload::Audio(audio) = &reopened.cue_lists[0].cues[0].payload else {
+            panic!("expected audio cue");
+        };
+        let stored = audio.file_path.as_deref().unwrap();
+        assert_eq!(stored.to_str(), Some("audio/tone-1.wav"));
+        assert_eq!(fs::read(reopened.resolve_media_path(stored)).unwrap(), b"original audio");
+        assert_eq!(
+            fs::read(destination.join("attachments/controller/config.json")).unwrap(),
+            b"controller config"
+        );
+        fs::remove_dir_all(destination.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn recovery_mtime_tie_prefers_newest_numbered_cache_over_backup() {
+        use std::fs::FileTimes;
+        use std::time::Duration;
+
+        let bundle_path = temp_bundle("tie");
+        fs::create_dir_all(&bundle_path).unwrap();
+        let cache = cache_dir(&bundle_path);
+        fs::create_dir_all(&cache).unwrap();
+        let bak_path = bundle_path.join(SHOW_BAK_NAME);
+        let old_snapshot = cache.join(format!("{CACHE_PREFIX}0000000000001-0000.json"));
+        let new_snapshot = cache.join(format!("{CACHE_PREFIX}0000000000002-0000.json"));
+        let write_show = |path: &Path, title: &str| {
+            fs::write(path, serde_json::to_string(&Show::new(title)).unwrap()).unwrap();
+        };
+        write_show(&bak_path, "Backup");
+        write_show(&old_snapshot, "Older Snapshot");
+        write_show(&new_snapshot, "Newer Snapshot");
+        fs::write(bundle_path.join(SHOW_JSON_NAME), b"{ corrupt").unwrap();
+
+        let tied = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        for path in [&bak_path, &old_snapshot, &new_snapshot] {
+            fs::OpenOptions::new()
+                .write(true)
+                .open(path)
+                .unwrap()
+                .set_times(FileTimes::new().set_modified(tied))
+                .unwrap();
+        }
+
+        let loaded = load_bundle(&bundle_path).expect("recover from tied newest snapshot");
+        assert_eq!(loaded.show.title, "Newer Snapshot");
+        assert_eq!(loaded.recovered_from.as_deref(), Some(new_snapshot.as_path()));
+        let _ = fs::remove_dir_all(bundle_path.parent().unwrap());
+    }
+
+    #[test]
+    fn cache_failure_after_primary_commit_does_not_fail_save() {
+        let bundle_path = temp_bundle("cache_fail");
+        fs::create_dir_all(&bundle_path).unwrap();
+        fs::write(bundle_path.join(CACHE_DIR_NAME), b"not a directory").unwrap();
+        let show = Show::new("Saved");
+
+        let (resolved, saved) = save_bundle_with_show(&bundle_path, &show)
+            .expect("primary commit succeeds despite cache failure");
+        assert_eq!(resolved, bundle_path);
+        assert_eq!(saved.title, "Saved");
+        assert_eq!(load_bundle(&bundle_path).unwrap().show.title, "Saved");
+        assert!(bundle_path.join(CACHE_DIR_NAME).is_file());
+        let _ = fs::remove_dir_all(bundle_path.parent().unwrap());
+    }
+
+    #[test]
+    fn primary_write_failure_still_reports_error() {
+        let bundle_path = temp_bundle("primary_fail");
+        let tmp_path = bundle_path.join(SHOW_TMP_NAME);
+        fs::create_dir_all(&tmp_path).unwrap();
+        let error = save_bundle(&bundle_path, &Show::new("Unsaved")).unwrap_err();
+        assert!(matches!(error, ModelError::Io { .. }));
+        let _ = fs::remove_dir_all(bundle_path.parent().unwrap());
+    }
+
+    #[test]
     fn unfinished_cache_snapshots_are_not_recovery_candidates() {
         let bundle_path = temp_bundle("unfinished");
         let cache = cache_dir(&bundle_path);
@@ -567,6 +812,96 @@ mod tests {
         assert_eq!(loaded.show.title, "Original");
         assert_eq!(loaded.recovered_from.as_deref(), Some(bundle_path.join("show.json.bak").as_path()));
 
+        let _ = fs::remove_dir_all(bundle_path.parent().unwrap());
+    }
+
+    #[test]
+    fn save_after_recovery_preserves_a_good_backup_over_a_corrupt_primary() {
+        let bundle_path = temp_bundle("preserve_bak");
+        let show = Show::new("Original");
+        save_bundle(&bundle_path, &show).expect("save 1");
+        let mut updated = show.clone();
+        updated.title = "Latest".to_owned();
+        save_bundle(&bundle_path, &updated).expect("save 2");
+
+        let bak_path = bundle_path.join("show.json.bak");
+        let good_bak = fs::read(&bak_path).expect("read backup");
+        fs::remove_dir_all(bundle_path.join(".cache")).expect("remove cache");
+        fs::write(bundle_path.join("show.json"), b"{ not json").expect("corrupt");
+
+        let loaded = load_bundle(&bundle_path).expect("recover from backup");
+        assert_eq!(loaded.show.title, "Original");
+        let mut recovered = loaded.show.clone();
+        recovered.title = "Recovered Save".to_owned();
+        save_bundle(&bundle_path, &recovered).expect("save recovered show");
+
+        assert_eq!(
+            fs::read(&bak_path).expect("read backup"),
+            good_bak,
+            "a corrupt primary must not replace the good backup"
+        );
+        assert_eq!(load_bundle(&bundle_path).unwrap().show.title, "Recovered Save");
+        let _ = fs::remove_dir_all(bundle_path.parent().unwrap());
+    }
+
+    #[test]
+    fn semantic_invalid_primary_recovers_from_backup_and_keeps_it() {
+        let bundle_path = temp_bundle("semantic_recover");
+        let show = Show::new("Backup");
+        save_bundle(&bundle_path, &show).expect("save 1");
+        let mut newer = show.clone();
+        newer.title = "Primary".to_owned();
+        save_bundle(&bundle_path, &newer).expect("save 2");
+        fs::remove_dir_all(bundle_path.join(".cache")).expect("remove cache");
+
+        let mut invalid = Show::new("Broken");
+        let cue = Cue::wait("1", "duplicate", 1.0);
+        invalid.cue_lists[0].cues = vec![cue.clone(), cue];
+        fs::write(
+            bundle_path.join("show.json"),
+            serde_json::to_string(&invalid).unwrap(),
+        )
+        .unwrap();
+
+        let loaded = load_bundle(&bundle_path).expect("recover from backup");
+        assert_eq!(loaded.show.title, "Backup");
+        assert_eq!(
+            loaded.recovered_from.as_deref(),
+            Some(bundle_path.join("show.json.bak").as_path())
+        );
+
+        let mut recovered = loaded.show.clone();
+        recovered.title = "Recovered Save".to_owned();
+        save_bundle(&bundle_path, &recovered).expect("save recovered show");
+        let backup: Show =
+            serde_json::from_str(&fs::read_to_string(bundle_path.join("show.json.bak")).unwrap())
+                .unwrap();
+        assert_eq!(backup.title, "Backup");
+        let _ = fs::remove_dir_all(bundle_path.parent().unwrap());
+    }
+
+    #[test]
+    fn future_schema_primary_is_refused_even_with_a_valid_backup() {
+        let bundle_path = temp_bundle("future_with_bak");
+        let show = Show::new("Backup");
+        save_bundle(&bundle_path, &show).expect("save 1");
+        let mut newer = show.clone();
+        newer.title = "Primary".to_owned();
+        save_bundle(&bundle_path, &newer).expect("save 2");
+
+        let mut future = Show::new("Future");
+        future.schema_version = CURRENT_SCHEMA_VERSION + 1;
+        fs::write(
+            bundle_path.join("show.json"),
+            serde_json::to_string(&future).unwrap(),
+        )
+        .unwrap();
+        match load_bundle(&bundle_path) {
+            Err(ModelError::UnsupportedSchemaVersion(version)) => {
+                assert_eq!(version, CURRENT_SCHEMA_VERSION + 1);
+            }
+            other => panic!("expected unsupported schema, got {other:?}"),
+        }
         let _ = fs::remove_dir_all(bundle_path.parent().unwrap());
     }
 

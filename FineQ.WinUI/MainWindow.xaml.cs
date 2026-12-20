@@ -268,6 +268,11 @@ public sealed partial class MainWindow : Window
         KeyModifiers modifiers,
         bool isRepeat)
     {
+        if (modifiers == (KeyModifiers.Control | KeyModifiers.Shift) && key == VirtualKey.S)
+        {
+            return !isRepeat && Execute(workspace.SaveAsCommand);
+        }
+
         if (modifiers == KeyModifiers.Control)
         {
             switch (key)
@@ -376,7 +381,13 @@ public sealed partial class MainWindow : Window
         switch (command)
         {
             case KeyboardCommand.Go:
-                return Execute(workspace.GoCommand);
+                if (workspace.StandbyCue is not { } standby)
+                {
+                    return false;
+                }
+
+                workspace.KeyGo(standby.Id);
+                return true;
             case KeyboardCommand.Panic:
                 return Execute(workspace.PanicCommand);
             case KeyboardCommand.StopAll:

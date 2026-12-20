@@ -282,8 +282,7 @@ namespace FineQ.Windows.Platform
                 Duration = Math.Max(0, e.Duration),
                 Curve = e.Curve,
                 Spec = e.Spec,
-                Stop = e.StopAtEnd,
-                Paused = voice.Paused
+                Stop = e.StopAtEnd
             };
         }
 
@@ -312,16 +311,13 @@ namespace FineQ.Windows.Platform
                 }
             }
 
-            // Fades are keyed by target cue, but a fade cue can share the same id.
-            foreach (var key in new List<string>(_fades.Keys))
+            // Target pauses freeze the voice (and its fades) in Tick. Only the owning Fade cue
+            // toggles OwnerPaused, so pausing one does not overwrite the other's state.
+            foreach (var fade in _fades.Values)
             {
-                if (!_fades.TryGetValue(key, out var fade))
+                if (fade.Id == id)
                 {
-                    continue;
-                }
-                if (key == id || fade.Id == id)
-                {
-                    fade.Paused = paused;
+                    fade.OwnerPaused = paused;
                 }
             }
         }
@@ -341,7 +337,15 @@ namespace FineQ.Windows.Platform
             {
                 loaded.Dispose();
             }
-            _fades.Remove(id);
+            // Fades are keyed by target, but Stop names the cue being stopped; a Fade cue stop
+            // must cancel fades it owns even though their keys are other target cue ids.
+            foreach (var key in new List<string>(_fades.Keys))
+            {
+                if (key == id || (_fades.TryGetValue(key, out var fade) && fade.Id == id))
+                {
+                    _fades.Remove(key);
+                }
+            }
             PublishMetersIfIdle();
         }
 
@@ -370,8 +374,7 @@ namespace FineQ.Windows.Platform
                     To = 0f,
                     Duration = seconds,
                     Curve = CurveDto.EqualPower,
-                    Stop = true,
-                    Paused = voice.Paused
+                    Stop = true
                 };
             }
         }
@@ -421,7 +424,7 @@ namespace FineQ.Windows.Platform
                     continue;
                 }
 
-                var hasFade = _fades.TryGetValue(id, out var fade) && !fade.Paused;
+                var hasFade = _fades.TryGetValue(id, out var fade) && !fade.OwnerPaused;
                 if (hasFade && fade is not null)
                 {
                     fade.Elapsed += delta;
@@ -692,7 +695,7 @@ namespace FineQ.Windows.Platform
             internal CurveDto Curve { get; init; }
             internal FadeCurveSpecDto? Spec { get; init; }
             internal bool Stop { get; init; }
-            internal bool Paused { get; set; }
+            internal bool OwnerPaused { get; set; }
             internal double Elapsed { get; set; }
 
             internal float Value()

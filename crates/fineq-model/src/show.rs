@@ -492,6 +492,7 @@ impl CueList {
 /// Root show document serialized into `show.json` inside a `.fineq` bundle.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Show {
+    #[serde(default)]
     pub schema_version: u32,
     pub title: String,
     pub cue_lists: Vec<CueList>,
@@ -618,8 +619,13 @@ pub fn resolve_media_path(bundle_dir: Option<&Path>, path: &Path) -> PathBuf {
     if path.is_absolute() {
         return path.to_path_buf();
     }
+    let text = path.to_string_lossy();
+    if text.starts_with(['/', '\\']) || text.as_bytes().get(1) == Some(&b':') {
+        return path.to_path_buf();
+    }
+    let portable = text.replace('\\', "/");
     match bundle_dir {
-        Some(dir) => dir.join(path),
+        Some(dir) => dir.join(portable),
         None => path.to_path_buf(),
     }
 }

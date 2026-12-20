@@ -713,9 +713,10 @@ fn cue_warnings(cue: &Cue, show: &Show, devices: &OutputDevices) -> Vec<String> 
 /// Returns `false` when the requested number is already used by another cue; in that case the
 /// previous number is kept (all other fields still apply) so number-addressed routing can never
 /// become ambiguous. A blank number is allowed (cue numbers are optional).
-fn apply_dto(cue: &mut Cue, d: &CueDto, list: &CueList) -> bool {
+fn apply_dto(cue: &mut Cue, d: &CueDto, list: &CueList, show: &Show) -> bool {
     let number = d.number.trim();
-    let number_accepted = number.is_empty() || !list.is_number_taken(number, Some(cue.id));
+    let number_accepted =
+        number == cue.number || number.is_empty() || !list.is_number_taken(number, Some(cue.id));
     if number_accepted {
         cue.number = number.to_owned();
     }
@@ -741,7 +742,11 @@ fn apply_dto(cue: &mut Cue, d: &CueDto, list: &CueList) -> bool {
     let target = d.target_cue_id.as_deref().and_then(parse_id);
     match &mut cue.payload {
         CuePayload::Audio(a) => {
-            a.file_path = d.file_path.as_ref().filter(|p| !p.is_empty()).map(PathBuf::from);
+            let incoming_path = d.file_path.as_ref().filter(|p| !p.is_empty()).map(PathBuf::from);
+            // Snapshots expose resolved paths for the UI, but unrelated edits must not store them.
+            if incoming_path != a.file_path.as_deref().map(|path| show.resolve_media_path(path)) {
+                a.file_path = incoming_path;
+            }
             a.levels.master_db = if d.master_db.is_finite() {
                 d.master_db.clamp(-96.0, 12.0)
             } else {
@@ -1109,7 +1114,7 @@ impl Core {
                             } else {
                                 // An edit raced the write: keep the live show dirty and
                                 // remember the document that actually hit disk.
-                                e.mark_saved_as(persisted);
+                                e.mark_saved_as(&show, persisted);
                             }
                             *lock(&saved_revision) = Some(revision);
                         }
@@ -1814,7 +1819,7 @@ impl Core {
 
     /// Applies edited fields; a no-op (and no undo entry) when nothing changed.
     ///
-    /// Returns `false` when the requested cue number was empty or already used. The previous
+    /// Returns `false` when a changed cue number is already used. The previous
     /// number is kept in that case; the rest of the edit still applies.
     pub fn update_cue(&self, dto: CueDto) -> bool {
         let Some(id) = parse_id(&dto.id) else {
@@ -1827,7 +1832,7 @@ impl Core {
         let mut updated = current.clone();
         let number_accepted = {
             let list = &e.show.cue_lists[0];
-            apply_dto(&mut updated, &dto, list)
+            apply_dto(&mut updated, &dto, list, &e.show)
         };
         if &updated == current {
             return number_accepted;
@@ -1886,7 +1891,7 @@ impl Core {
                 // bundle-relative media paths, without repeating media I/O under the lock.
                 e.adopt_saved(persisted);
             } else {
-                e.mark_saved_as(persisted);
+                e.mark_saved_as(&show, persisted);
             }
             *lock(&self.path) = Some(dir);
             *lock(&self.saved_revision) = Some(revision);
@@ -1912,7 +1917,7 @@ impl Core {
             if e.revision() == revision {
                 e.adopt_saved(persisted);
             } else {
-                e.mark_saved_as(persisted);
+                e.mark_saved_as(&show, persisted);
             }
             *lock(&self.path) = Some(dir);
             *lock(&self.saved_revision) = Some(revision);
@@ -2568,6 +2573,33 @@ mod tests {
         core.open(bundle.display().to_string()).unwrap();
         assert_eq!(core.snapshot().title, "Resaved");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn save_as_keeps_undo_media_in_the_new_bundle() {
+        let dir = std::env::temp_dir().join(format!("fineq_save_as_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("clip.wav");
+        let original = dir.join("Original.fineq");
+        let destination = dir.join("Copy.fineq");
+        std::fs::write(&source, b"audio bytes").unwrap();
+
+        let core = Core::new();
+        let id = core.add_audio_cues(vec![source.display().to_string()], None).unwrap();
+        core.set_title("Before Save".into());
+        core.save(original.display().to_string()).unwrap();
+        core.save(destination.display().to_string()).unwrap();
+        std::fs::remove_file(source).unwrap();
+        std::fs::remove_dir_all(original).unwrap();
+
+        assert!(core.undo());
+        let snapshot = core.snapshot();
+        let audio = snapshot.cues.iter().find(|cue| cue.id == id).unwrap();
+        assert_eq!(std::fs::read(audio.file_path.as_deref().unwrap()).unwrap(), b"audio bytes");
+        assert!(core.redo());
+        assert!(!core.snapshot().is_dirty);
+        drop(core);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

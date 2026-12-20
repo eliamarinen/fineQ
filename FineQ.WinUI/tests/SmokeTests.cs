@@ -14,6 +14,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -43,6 +44,9 @@ internal static class Program
             ("Save/NewShow/Open round-trips a show", SaveOpenRoundTrip),
             ("KeyboardBindings defaults, conflicts and persistence", KeyboardBindingsBehavior),
             ("File classification helpers", FileClassificationBehavior),
+            ("Cue editor read-only follows Show Mode", CueEditorReadOnlyFollowsShowMode),
+            ("Cue editor AddChild uses workspace guards", CueEditorAddChildUsesWorkspaceGuards),
+            ("Cue editor playback refresh preserves drafts", CueEditorPlaybackRefreshPreservesDrafts),
             ("Cue list compile-time contract and XAML wiring", CueListWiring),
             ("WinUI XAML avoids WPF static resources", WinUiXamlAvoidsWpfStaticResources),
         };
@@ -283,6 +287,131 @@ internal static class Program
         }
     }
 
+    private static void CueEditorReadOnlyFollowsShowMode()
+    {
+        var directory = CreateTempDirectory("editor-readonly");
+        try
+        {
+            using var workspace = CreateWorkspace(directory);
+            var cueId = workspace.Core.AddCue(KindDto.Wait, null);
+            workspace.Refresh();
+            var cue = workspace.CueById[cueId];
+
+            workspace.ShowMode = true;
+            var editor = new CueEditorViewModel(workspace, cue, readOnly: true);
+            AssertEx.True(editor.IsReadOnly, "a cue opened in Show Mode must start read-only");
+            AssertEx.False(editor.CanEdit, "CanEdit must be false in Show Mode");
+
+            workspace.ShowMode = false;
+            editor.IsReadOnly = false;
+            AssertEx.False(
+                editor.IsReadOnly,
+                "leaving Show Mode must clear a read-only state captured at construction");
+            AssertEx.True(editor.CanEdit, "CanEdit must recover after leaving Show Mode");
+            editor.Detach();
+        }
+        finally
+        {
+            DeleteDirectory(directory);
+        }
+    }
+
+    private static void CueEditorAddChildUsesWorkspaceGuards()
+    {
+        var directory = CreateTempDirectory("editor-add-child");
+        try
+        {
+            using var workspace = CreateWorkspace(directory);
+            var memoId = workspace.Core.AddCue(KindDto.Memo, null);
+            workspace.Refresh();
+            var memoEditor = new CueEditorViewModel(workspace, workspace.CueById[memoId], readOnly: false);
+
+            memoEditor.AddChild(KindDto.Wait);
+            AssertEx.True(
+                workspace.OutputError?.Contains("Group", StringComparison.Ordinal) == true,
+                "AddChild did not report the workspace Group guard");
+            AssertEx.Equal(
+                workspace.OutputError,
+                memoEditor.LastError,
+                "the editor did not surface the workspace guard message");
+            AssertEx.Equal(1, workspace.Snapshot.Cues.Length, "a guarded AddChild must not add a cue");
+            memoEditor.Detach();
+
+            var groupId = workspace.Core.AddCue(KindDto.Group, null);
+            workspace.Refresh();
+            var groupEditor = new CueEditorViewModel(workspace, workspace.CueById[groupId], readOnly: false);
+            groupEditor.AddChild(KindDto.Wait);
+
+            AssertEx.Equal(3, workspace.Snapshot.Cues.Length, "AddChild did not add a child cue");
+            AssertEx.True(
+                workspace.Snapshot.Cues.Any(cue => cue.ParentId == groupId),
+                "AddChild did not attach the new cue to the Group");
+            AssertEx.True(
+                workspace.SelectedCue?.Cue.ParentId == groupId,
+                "AddChild did not select the new child cue");
+            AssertEx.True(groupEditor.LastError is null, "a successful AddChild must clear the editor error");
+            groupEditor.Detach();
+        }
+        finally
+        {
+            DeleteDirectory(directory);
+        }
+    }
+
+    private static void CueEditorPlaybackRefreshPreservesDrafts()
+    {
+        var directory = CreateTempDirectory("editor-refresh");
+        try
+        {
+            using var workspace = CreateWorkspace(directory);
+            var memoId = workspace.Core.AddCue(KindDto.Memo, null);
+            workspace.Refresh();
+            var editor = new CueEditorViewModel(workspace, workspace.CueById[memoId], readOnly: false);
+
+            var names = new List<string?>();
+            void OnChanged(object? sender, PropertyChangedEventArgs args) => names.Add(args.PropertyName);
+
+            editor.PropertyChanged += OnChanged;
+            workspace.Refresh();
+            AssertEx.False(
+                names.Any(string.IsNullOrEmpty),
+                "a playback-style refresh raised a full editor property reset");
+            AssertEx.False(
+                names.Contains(nameof(CueEditorViewModel.Name)),
+                "a playback-style refresh invalidated an editable field draft");
+            AssertEx.True(
+                names.Contains(nameof(CueEditorViewModel.CanPreview)),
+                "a playback-style refresh did not update runtime-only properties");
+
+            names.Clear();
+            editor.Name = "Renamed";
+            AssertEx.Equal("Renamed", workspace.CueById[memoId].Name, "the cue edit did not reach the workspace");
+            AssertEx.True(
+                names.Any(string.IsNullOrEmpty),
+                "a real cue content change must still refresh every editor binding");
+            editor.PropertyChanged -= OnChanged;
+            editor.Detach();
+        }
+        finally
+        {
+            DeleteDirectory(directory);
+        }
+    }
+
+    private static WorkspaceViewModel CreateWorkspace(string directory)
+    {
+        return new WorkspaceViewModel(
+            new FineQCoreService(new RecordingOutputSink()),
+            new InlineUiDispatcher(),
+            new StubDialogService(),
+            new StubFilePickerService(),
+            new StubClipboardService(),
+            ownsService: true,
+            recentShows: new RecentShows(Path.Combine(directory, "recent.json")),
+            keyboardBindings: new KeyboardBindings(Path.Combine(directory, "keyboard.json")),
+            settings: new WorkspaceSettings(Path.Combine(directory, "settings.json")));
+    }
+
     private static void FileClassificationBehavior()
     {
         var directory = CreateTempDirectory("files");
@@ -520,6 +649,61 @@ internal sealed class RecordingOutputSink : OutputSink
     public int Count => _events.Count;
 
     public void Enqueue(OutputEvent @event) => _events.Enqueue(@event);
+}
+
+internal sealed class InlineUiDispatcher : IUiDispatcher
+{
+    public bool HasThreadAccess => true;
+
+    public bool TryEnqueue(Action action)
+    {
+        action();
+        return true;
+    }
+
+    public IDisposable CreateTimer(TimeSpan interval, Action callback) => new EmptyDisposable();
+
+    private sealed class EmptyDisposable : IDisposable
+    {
+        public void Dispose()
+        {
+        }
+    }
+}
+
+internal sealed class StubDialogService : IDialogService
+{
+    public System.Threading.Tasks.Task<DialogResult> ShowAsync(
+        string title,
+        string message,
+        DialogButtons buttons)
+        => System.Threading.Tasks.Task.FromResult(DialogResult.Ok);
+}
+
+internal sealed class StubFilePickerService : IFilePickerService
+{
+    public System.Threading.Tasks.Task<string?> PickShowToOpenAsync(string? initialDirectory)
+        => System.Threading.Tasks.Task.FromResult<string?>(null);
+
+    public System.Threading.Tasks.Task<string?> PickShowToSaveAsync(
+        string suggestedName,
+        string? initialDirectory)
+        => System.Threading.Tasks.Task.FromResult<string?>(null);
+
+    public System.Threading.Tasks.Task<IReadOnlyList<string>> PickAudioFilesAsync()
+        => System.Threading.Tasks.Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+
+    public System.Threading.Tasks.Task<string?> PickFolderAsync()
+        => System.Threading.Tasks.Task.FromResult<string?>(null);
+
+    public System.Threading.Tasks.Task<string?> PickAudioFileAsync()
+        => System.Threading.Tasks.Task.FromResult<string?>(null);
+}
+
+internal sealed class StubClipboardService : IClipboardService
+{
+    public System.Threading.Tasks.Task SetTextAsync(string text)
+        => System.Threading.Tasks.Task.CompletedTask;
 }
 
 internal sealed class SmokeFailure : Exception

@@ -1095,7 +1095,7 @@ final class ShowWorkspace: ObservableObject {
                 panel.allowedContentTypes = [Self.showType]
                 panel.nameFieldStringValue = displayTitle
                 guard panel.runModal() == .OK, let url = panel.url else { return false }
-                let destination = url.pathExtension == "fineq" ? url : url.appendingPathExtension("fineq")
+                let destination = url.pathExtension.lowercased() == "fineq" ? url : url.appendingPathExtension("fineq")
                 try core.save(path: destination.path)
             } else {
                 try core.saveCurrent()

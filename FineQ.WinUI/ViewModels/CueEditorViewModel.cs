@@ -109,7 +109,7 @@ internal sealed class CueEditorCommand : ICommand
         }
         catch (Exception)
         {
-            // Picker failures surface through the cue editor's LastError; never crash the app.
+            // Async command implementations report failures in the editor.
         }
     }
 
@@ -127,13 +127,13 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
 {
 
     private readonly WorkspaceViewModel _workspace;
-    private readonly bool _forceReadOnly;
     private readonly string _cueId;
     private bool _detached;
     private bool _reloading;
     private bool _localReadOnly;
     private bool _hotkeyCapturing;
     private CueDto _fallback;
+    private CueDto? _syncedCue;
     private string? _lastError;
     private string? _hotkeyError;
     private string? _targetSignature;
@@ -153,7 +153,7 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
         _workspace = workspace;
         _cueId = cue.Id;
         _fallback = cue;
-        _forceReadOnly = readOnly;
+        _localReadOnly = readOnly;
 
         ColorChoices = new[]
         {
@@ -286,7 +286,7 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
 
     public bool IsReadOnly
     {
-        get => _forceReadOnly || _localReadOnly || _workspace.ShowMode;
+        get => _localReadOnly || _workspace.ShowMode;
         set
         {
             if (_localReadOnly == value)
@@ -656,7 +656,7 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
         }
         set
         {
-            if (Blocked(nameof(SelectedTarget)) || value is null)
+            if (_reloading || value is null || Blocked(nameof(SelectedTarget)))
             {
                 return;
             }
@@ -2266,7 +2266,17 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
             return;
         }
 
-        var path = await _workspace.Pickers.PickAudioFileAsync().ConfigureAwait(true);
+        string? path;
+        try
+        {
+            path = await _workspace.Pickers.PickAudioFileAsync().ConfigureAwait(true);
+        }
+        catch (Exception error)
+        {
+            LastError = $"Couldn’t open the audio file picker: {error.Message}";
+            return;
+        }
+
         if (!string.IsNullOrEmpty(path))
         {
             Apply(c => c with { FilePath = path });
@@ -2422,16 +2432,9 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
             return;
         }
 
-        try
-        {
-            _workspace.Core.AddChild(_cueId, kind);
-        }
-        catch
-        {
-            LastError = "The child cue could not be added.";
-        }
-
-        _workspace.Refresh();
+        LastError = _workspace.AddChild(_cueId, kind)
+            ? null
+            : _workspace.OutputError ?? "The child cue could not be added.";
         Reload();
     }
 
@@ -2473,6 +2476,8 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
         {
             var cue = FindCue(_cueId) ?? _fallback;
             _fallback = cue;
+            var contentChanged = _syncedCue is null || !CueContentsMatch(_syncedCue, cue);
+            _syncedCue = cue;
 
             SyncTargets(cue);
             SyncAudioPatches(cue);
@@ -2485,7 +2490,15 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
             SyncSecondTriggers(cue);
             SyncMidiDestinations(cue);
 
-            OnPropertyChanged(string.Empty);
+            if (contentChanged)
+            {
+                OnPropertyChanged(string.Empty);
+            }
+            else
+            {
+                // Playback snapshots only change runtime state; keep in-progress field drafts.
+                NotifyRuntimeProperties();
+            }
 
             var signature = $"{cue.Kind}|{cue.GroupMode}|{cue.ControlAction}|{cue.MidiCommand}";
             if (signature != _tabSignature)
@@ -2498,6 +2511,83 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
         {
             _reloading = false;
         }
+    }
+
+    private void NotifyRuntimeProperties()
+    {
+        OnPropertyChanged(nameof(BrokenMessage));
+        OnPropertyChanged(nameof(WarningsText));
+        OnPropertyChanged(nameof(CanPreview));
+        OnPropertyChanged(nameof(PreviewLabel));
+        OnPropertyChanged(nameof(ArmOverrideText));
+        OnPropertyChanged(nameof(DurationDisplay));
+        OnPropertyChanged(nameof(SequenceLocked));
+        OnPropertyChanged(nameof(CanEditPostWait));
+        OnPropertyChanged(nameof(CanEditContinue));
+        OnPropertyChanged(nameof(SelectedTarget));
+        OnPropertyChanged(nameof(NamePlaceholder));
+        OnPropertyChanged(nameof(CrossfadeWarning));
+        OnPropertyChanged(nameof(HasCrossfadeWarning));
+        OnPropertyChanged(nameof(OscListenEnabled));
+        OnPropertyChanged(nameof(OscListenLabel));
+        OnPropertyChanged(nameof(AudioPatchDetail));
+    }
+
+    private static bool CueContentsMatch(CueDto left, CueDto right)
+    {
+        return ComparableFields(left) == ComparableFields(right)
+            && PointsMatch(left.IntegratedFadePoints, right.IntegratedFadePoints)
+            && MatrixMatches(left.LevelMatrix, right.LevelMatrix)
+            && PointsMatch(left.FadeCustomUpPoints, right.FadeCustomUpPoints)
+            && PointsMatch(left.FadeCustomDownPoints, right.FadeCustomDownPoints)
+            && ArgumentsMatch(left.Arguments, right.Arguments);
+    }
+
+    private static CueDto ComparableFields(CueDto cue) => cue with
+    {
+        Depth = 0,
+        Loaded = false,
+        Summary = "",
+        IsGroup = false,
+        Broken = false,
+        Warnings = Array.Empty<string>(),
+        ScheduledDurationSecs = 0,
+        DurationSecs = cue.Kind == KindDto.Audio ? 0 : cue.DurationSecs,
+        IntegratedFadePoints = Array.Empty<FadeCurvePointDto>(),
+        LevelMatrix = Array.Empty<float[]>(),
+        FadeCustomUpPoints = Array.Empty<FadeCurvePointDto>(),
+        FadeCustomDownPoints = Array.Empty<FadeCurvePointDto>(),
+        Arguments = Array.Empty<Argument>(),
+    };
+
+    private static bool PointsMatch(
+        FadeCurvePointDto[]? left,
+        FadeCurvePointDto[]? right)
+        => (left ?? Array.Empty<FadeCurvePointDto>())
+            .SequenceEqual(right ?? Array.Empty<FadeCurvePointDto>());
+
+    private static bool ArgumentsMatch(Argument[]? left, Argument[]? right)
+        => (left ?? Array.Empty<Argument>()).SequenceEqual(right ?? Array.Empty<Argument>());
+
+    private static bool MatrixMatches(float[][]? left, float[][]? right)
+    {
+        left ??= Array.Empty<float[]>();
+        right ??= Array.Empty<float[]>();
+        if (left.Length != right.Length)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < left.Length; index++)
+        {
+            if (!(left[index] ?? Array.Empty<float>())
+                .SequenceEqual(right[index] ?? Array.Empty<float>()))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private void Workspace_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -2548,8 +2638,8 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
             choices.Add(new CueEditorChoice(selected, "Missing cue"));
         }
 
-        var signature = string.Join("|", choices.Select(choice => $"{choice.Value}:{choice.Label}"))
-            + "|" + selected;
+        // Rebuilding the list during a selection change invalidates the ComboBox's selected item.
+        var signature = string.Join("|", choices.Select(choice => $"{choice.Value}:{choice.Label}"));
         if (signature == _targetSignature)
         {
             return;
@@ -2557,7 +2647,6 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
 
         _targetSignature = signature;
         ReplaceChoices(TargetChoices, choices);
-        OnPropertyChanged(nameof(SelectedTarget));
     }
 
     private void SyncAudioPatches(CueDto cue)
@@ -2926,7 +3015,8 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
 
     private bool Apply(Func<CueDto, CueDto> change)
     {
-        if (IsReadOnly)
+        // Playback refreshes rebind the inspector; those notifications are not user edits.
+        if (_detached || _reloading || IsReadOnly)
         {
             return false;
         }
@@ -2965,7 +3055,9 @@ internal sealed class CueEditorViewModel : INotifyPropertyChanged
 
         if (!accepted)
         {
-            LastError = "Cue numbers must be non-empty and unique.";
+            LastError = _workspace.OutputError ?? "The cue could not be updated.";
+            // The rejected value is still in the bound control; reload it from the snapshot.
+            _syncedCue = null;
         }
         else
         {

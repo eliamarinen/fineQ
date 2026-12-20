@@ -52,6 +52,39 @@ struct OutputSmoke {
         precondition(core.snapshot().activeVoices == 0 && core.snapshot().running.isEmpty)
         print("Device selection, trimmed loop and fade-stop passed")
 
+        // Pausing a Fade cue then pausing/resuming its target must leave the fade paused, and
+        // resuming the Fade cue lets the fade-stop finish normally.
+        var pausedFade = core.snapshot().cues.first { $0.id == fadeID }!
+        pausedFade.durationSecs = 0.8
+        pausedFade.stopTargetWhenDone = true
+        precondition(core.updateCue(dto: pausedFade))
+        var ownerAudio = core.snapshot().cues.first { $0.id == audio }!
+        ownerAudio.looping = true
+        ownerAudio.startSecs = 0
+        ownerAudio.endSecs = 0.3
+        ownerAudio.rate = 1.0
+        ownerAudio.repeats = 0
+        precondition(core.updateCue(dto: ownerAudio))
+        core.startCue(cueId: audio)
+        core.startCue(cueId: fadeID)
+        try await Task.sleep(for: .milliseconds(120))
+        core.pauseCue(cueId: fadeID)
+        core.pauseCue(cueId: audio)
+        core.resumeCue(cueId: audio)
+        try await Task.sleep(for: .milliseconds(1000))
+        precondition(
+            core.snapshot().activeVoices == 1 && core.snapshot().running.contains { $0.cueId == audio },
+            "pausing/resuming the target resumed a paused Fade cue"
+        )
+        core.resumeCue(cueId: fadeID)
+        try await Task.sleep(for: .milliseconds(1000))
+        precondition(
+            core.snapshot().activeVoices == 0 && !core.snapshot().running.contains { $0.cueId == audio },
+            "resuming the Fade cue did not finish its fade-stop"
+        )
+        core.hardStop()
+        print("Independent Fade-owner and target pause state passed")
+
         // Preserve-pitch voices play through AVAudioEngine with a live meter tap; exercise the
         // tap path so a meter installation/removal regression fails here rather than on stage.
         var pitchCue = core.snapshot().cues.first { $0.id == audio }!

@@ -6,10 +6,11 @@ use fineq_audio::{AudioBackend, AudioCommand, StubAudioBackend};
 use fineq_io::{InboundTriggerEvent, IoTransport, OutboundControl, StubIoTransport};
 use fineq_model::{
     ContinueMode, ControlAction, Cue, CueId, CuePayload, FadeCurve, FadeCurveSpec, GroupMode,
-    SecondTriggerAction, Show,
+    SecondTriggerAction, Show, resolve_media_path,
 };
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 const MAX_HISTORY: usize = 200;
 
@@ -235,13 +236,18 @@ impl Engine {
     }
 
     /// Records an explicit persisted document as the baseline when an edit raced a save.
-    pub fn mark_saved_as(&mut self, show: Show) {
+    pub fn mark_saved_as(&mut self, before: &Show, show: Show) {
+        let paths = Self::saved_media_paths(before, &show);
+        Self::rebase_media(&mut self.show, show.bundle_dir.as_deref(), &paths);
+        self.rebase_history(show.bundle_dir.as_deref(), &paths);
         self.saved_show = show;
         self.baseline_epoch = self.baseline_epoch.wrapping_add(1);
     }
 
     /// Adopts the normalized persisted document after a save at the current revision.
     pub fn adopt_saved(&mut self, show: Show) {
+        let paths = Self::saved_media_paths(&self.show, &show);
+        self.rebase_history(show.bundle_dir.as_deref(), &paths);
         self.saved_show = show.clone();
         self.show = show;
         self.baseline_epoch = self.baseline_epoch.wrapping_add(1);
@@ -250,6 +256,66 @@ impl Engine {
             baseline_epoch: self.baseline_epoch,
             dirty: false,
         });
+    }
+
+    fn saved_media_paths(before: &Show, after: &Show) -> HashMap<PathBuf, PathBuf> {
+        let mut paths = HashMap::new();
+        for (old_list, saved_list) in before.cue_lists.iter().zip(&after.cue_lists) {
+            for (old, saved) in old_list.flatten_all().into_iter().zip(saved_list.flatten_all()) {
+                if let (CuePayload::Audio(old_audio), CuePayload::Audio(saved_audio)) =
+                    (&old.cue.payload, &saved.cue.payload)
+                    && let (Some(old_path), Some(saved_path)) =
+                        (&old_audio.file_path, &saved_audio.file_path)
+                    && (old_path != saved_path || before.bundle_dir != after.bundle_dir)
+                {
+                    paths.insert(before.resolve_media_path(old_path), saved_path.clone());
+                }
+            }
+        }
+        paths
+    }
+
+    fn rebase_history(&mut self, dir: Option<&Path>, paths: &HashMap<PathBuf, PathBuf>) {
+        for show in self.undo.iter_mut().chain(&mut self.redo) {
+            Self::rebase_media(show, dir, paths);
+        }
+    }
+
+    fn rebase_media(show: &mut Show, dir: Option<&Path>, paths: &HashMap<PathBuf, PathBuf>) {
+        let previous = show.bundle_dir.as_deref();
+        if previous == dir && paths.is_empty() {
+            return;
+        }
+        for list in &mut show.cue_lists {
+            Self::rebase_cue_media(&mut list.cues, previous, dir, paths);
+        }
+        show.bundle_dir = dir.map(Path::to_path_buf);
+    }
+
+    fn rebase_cue_media(
+        cues: &mut [Cue],
+        previous: Option<&Path>,
+        dir: Option<&Path>,
+        paths: &HashMap<PathBuf, PathBuf>,
+    ) {
+        for cue in cues {
+            match &mut cue.payload {
+                CuePayload::Audio(audio) => {
+                    if let Some(path) = &mut audio.file_path {
+                        let source = resolve_media_path(previous, path);
+                        if let Some(saved) = paths.get(&source) {
+                            *path = saved.clone();
+                        } else if previous != dir {
+                            *path = source;
+                        }
+                    }
+                }
+                CuePayload::Group(group) => {
+                    Self::rebase_cue_media(&mut group.children, previous, dir, paths);
+                }
+                _ => {}
+            }
+        }
     }
 
     pub fn can_undo(&self) -> bool {
@@ -1283,7 +1349,7 @@ impl Engine {
                 });
             }
             CuePayload::Fade(f) => {
-                if let Some(target) = f.target_cue_id {
+                if let Some(target) = self.target_overrides.get(&id).copied().or(f.target_cue_id) {
                     self.send_fade(id, target, &f);
                 }
             }
@@ -2570,6 +2636,69 @@ mod tests {
             "a Fade cue cannot become a Target cue's new target"
         );
         assert!(e.cue(fade_id).is_some());
+    }
+
+    struct RecordingAudio {
+        inner: StubAudioBackend,
+        commands: std::sync::Arc<std::sync::Mutex<Vec<AudioCommand>>>,
+    }
+
+    impl AudioBackend for RecordingAudio {
+        fn send(&mut self, command: AudioCommand) -> Result<(), fineq_audio::AudioError> {
+            self.commands.lock().unwrap().push(command.clone());
+            self.inner.send(command)
+        }
+
+        fn active_voice_count(&self) -> usize {
+            self.inner.active_voice_count()
+        }
+
+        fn master_meters(&self) -> Vec<fineq_audio::ChannelMeter> {
+            self.inner.master_meters()
+        }
+
+        fn is_cue_playing(&self, cue_id: CueId) -> bool {
+            self.inner.is_cue_playing(cue_id)
+        }
+    }
+
+    #[test]
+    fn fade_playback_uses_runtime_target_override() {
+        let audio_a = Cue::audio("1", "a", Some("/missing/a.wav".into()), None);
+        let audio_b = Cue::audio("2", "b", Some("/missing/b.wav".into()), None);
+        let (a_id, b_id) = (audio_a.id, audio_b.id);
+        let fade = Cue::fade("3", "fade", Some(a_id));
+        let fade_id = fade.id;
+        let commands = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let backend = RecordingAudio {
+            inner: StubAudioBackend::new(2),
+            commands: commands.clone(),
+        };
+        let mut e = Engine::with_backends(
+            show_with(vec![audio_a, audio_b, fade]),
+            Box::new(backend),
+            Box::new(StubIoTransport::default()),
+        );
+
+        e.start_cue(fade_id);
+        assert!(commands.lock().unwrap().iter().any(|cmd| matches!(
+            cmd,
+            AudioCommand::FadeCue { cue_id, .. } if *cue_id == a_id
+        )));
+        e.stop_cue(fade_id);
+        commands.lock().unwrap().clear();
+
+        e.target_overrides.insert(fade_id, b_id);
+        e.start_cue(fade_id);
+        let sent = commands.lock().unwrap();
+        assert!(sent.iter().any(|cmd| matches!(
+            cmd,
+            AudioCommand::FadeCue { cue_id, .. } if *cue_id == b_id
+        )));
+        assert!(!sent.iter().any(|cmd| matches!(
+            cmd,
+            AudioCommand::FadeCue { cue_id, .. } if *cue_id == a_id
+        )));
     }
 
     #[test]

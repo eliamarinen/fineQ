@@ -83,10 +83,14 @@ transport bar turns red when a GO is blocked instead of silently ignoring the pr
 
 ## Show files
 
-Shows are saved as `.fineq` bundles. A bundle contains the cue document and its audio
-references, so a show folder can be moved between machines and reopened without a
-database. Use **File → Save** and **File → Open**, or drag a bundle onto the welcome
-window.
+Shows are saved as `.fineq` folders. Move the entire folder between macOS and Windows.
+It contains `show.json` (cues, show settings, and output patches) and an `audio/` folder
+with copies of the referenced audio files. Put supplemental files such as controller
+configs or show notes in `attachments/`; **Save As** copies that folder too. Use
+**File → Save** and **File → Open**, or drag a bundle onto the welcome window.
+
+Audio stays in its original format. Playback needs a decoder for that format, and
+hardware-specific output patches may need to be remapped on the destination machine.
 
 ## Audio, MIDI and OSC
 
