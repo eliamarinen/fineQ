@@ -44,6 +44,27 @@
             </dict>
         </dict>
     </array>
+    <key>UTImportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.musicue.workspace</string>
+            <key>UTTypeDescription</key>
+            <string>MusiCue Workspace</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.zip-archive</string>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>musicue</string>
+                </array>
+            </dict>
+        </dict>
+    </array>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>
@@ -57,6 +78,16 @@
             </array>
             <key>LSTypeIsPackage</key>
             <true/>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>MusiCue Workspace</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>com.musicue.workspace</string>
+            </array>
         </dict>
     </array>
 </dict>
