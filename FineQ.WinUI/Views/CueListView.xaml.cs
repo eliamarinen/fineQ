@@ -187,9 +187,9 @@ public sealed partial class CueListView : UserControl
         bool empty = (Workspace?.Cues.Count ?? 0) == 0;
         EmptyStatePanel.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         CueGrid.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
-        EmptyStateHintText.Text = (Workspace?.ShowMode ?? false)
-            ? "Exit Show Mode to add cues."
-            : "Use the toolbar above, right-click here, or drop audio files to add cues.";
+        bool isShowMode = Workspace?.ShowMode ?? false;
+        EmptyStateHintText.Text = isShowMode ? "Exit Show Mode to add cues." : string.Empty;
+        EmptyStateHintText.Visibility = isShowMode ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnWorkspacePropertyChanged(object? sender, PropertyChangedEventArgs e)

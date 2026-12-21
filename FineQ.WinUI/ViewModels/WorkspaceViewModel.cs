@@ -1261,6 +1261,46 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         return NewShowNow();
     }
 
+    /// <summary>
+    /// Closes the current show after confirming unsaved changes, stops playback, resets to a clean
+    /// empty show, and returns the shell to the Welcome window.
+    /// </summary>
+    public async Task<bool> CloseShowAsync()
+    {
+        if (!await CanReplaceShowAsync().ConfigureAwait(true))
+        {
+            return false;
+        }
+
+        _service.TryRun(core => core.HardStop());
+        if (!_service.NewShow())
+        {
+            ReportFailure(
+                "Couldn’t close the show: " + (_service.LastError ?? "unknown error"),
+                "SHOW_LOAD_FAILED");
+            return false;
+        }
+
+        DidReplaceShow(showWelcome: true);
+        return true;
+    }
+
+    /// <summary>Opens the multi-select audio picker and imports any chosen files into the show.</summary>
+    public async Task ImportAudioFilesWithPickerAsync()
+    {
+        if (ShowMode)
+        {
+            OutputError = "Exit Show Mode before importing audio files.";
+            return;
+        }
+
+        var paths = await _files.PickAudioFilesAsync().ConfigureAwait(true);
+        if (paths.Count > 0)
+        {
+            await ImportFilesAsync(paths).ConfigureAwait(true);
+        }
+    }
+
     private bool NewShowNow()
     {
         if (!_service.NewShow())
@@ -1275,12 +1315,12 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    private void DidReplaceShow()
+    private void DidReplaceShow(bool showWelcome = false)
     {
         OutputError = null;
         SelectedCue = null;
         EditingCue = null;
-        ShowsWelcome = false;
+        ShowsWelcome = showWelcome;
         _mediaLengths.Clear();
         _requestedMediaPaths.Clear();
         _lastPanicTick = 0;
@@ -1328,9 +1368,9 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
     {
         var choice = await _dialogs
             .ShowAsync(
-                "fineQ",
-                $"Save changes to “{title}”?\n\nUnsaved changes will be lost if you don’t save.",
-                DialogButtons.YesNoCancel)
+                "Save changes?",
+                $"Do you want to save changes to “{title}”?\n\nUnsaved changes will be lost if you don’t save.",
+                DialogButtons.SaveDontSaveCancel)
             .ConfigureAwait(true);
 
         switch (choice)

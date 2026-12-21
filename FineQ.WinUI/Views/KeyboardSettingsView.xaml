@@ -49,18 +49,13 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <StackPanel Grid.Column="0" MaxWidth="460">
-                <TextBlock
-                    FontSize="15"
-                    FontWeight="SemiBold"
-                    Foreground="{ThemeResource TextPrimaryBrush}"
-                    Text="Operator Shortcuts" />
-                <TextBlock
-                    Margin="0,2,0,0"
-                    Style="{StaticResource HintTextStyle}"
-                    Text="fineQ transport and cue commands are remappable. Standard Windows File, Edit and Window shortcuts stay fixed."
-                    TextWrapping="Wrap" />
-            </StackPanel>
+            <TextBlock
+                Grid.Column="0"
+                VerticalAlignment="Center"
+                FontSize="15"
+                FontWeight="SemiBold"
+                Foreground="{ThemeResource TextPrimaryBrush}"
+                Text="Operator Shortcuts" />
 
             <Button
                 Grid.Column="1"

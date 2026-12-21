@@ -55,6 +55,7 @@ public partial class App : Application
     private bool _lastEngineFaulted;
     private bool _openingMainWindow;
     private bool _transitioningToMainWindow;
+    private bool _transitioningToWelcome;
     private WelcomeWindow? _welcomeWindow;
     private MainWindow? _mainWindow;
     private Window? _settingsWindow;
@@ -243,6 +244,7 @@ public partial class App : Application
 
         try
         {
+            _transitioningToMainWindow = false;
             var mainWindow = new MainWindow();
             _mainWindow = mainWindow;
             Window = mainWindow;
@@ -284,11 +286,60 @@ public partial class App : Application
         }
     }
 
+    private void RequestReturnToWelcome()
+    {
+        if (_shutdownStarted || _mainWindow is null || _transitioningToWelcome)
+        {
+            return;
+        }
+
+        if (UIDispatcher is not null && !UIDispatcher.HasThreadAccess)
+        {
+            UIDispatcher.TryEnqueue(RequestReturnToWelcome);
+            return;
+        }
+
+        try
+        {
+            _transitioningToWelcome = true;
+            var welcome = new WelcomeWindow();
+            _welcomeWindow = welcome;
+            Window = welcome;
+            WindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(welcome);
+
+            welcome.Closed += OnWelcomeWindowClosed;
+            welcome.PrepareWelcome();
+            welcome.Activate();
+
+            if (_mainWindow is { } main)
+            {
+                main.Closed -= OnMainWindowClosed;
+                _mainWindow = null;
+                main.CloseWithoutPrompt(suppressShutdown: true);
+            }
+        }
+        catch (Exception error)
+        {
+            ReportStartupFailure(error);
+        }
+        finally
+        {
+            _transitioningToWelcome = false;
+        }
+    }
+
     private void OnShowSettingsRequested(object? sender, EventArgs e)
     {
         var workspace = Workspace;
         if (workspace is null || _shutdownStarted)
         {
+            return;
+        }
+
+        if (_mainWindow is { } mainWindow)
+        {
+            mainWindow.OpenBackstage("settings");
+            mainWindow.Activate();
             return;
         }
 
@@ -413,6 +464,11 @@ public partial class App : Application
 
     private void OnMainWindowClosed(object sender, WindowEventArgs args)
     {
+        if (_transitioningToWelcome)
+        {
+            return;
+        }
+
         Shutdown();
     }
 
@@ -641,6 +697,10 @@ public partial class App : Application
             if (Workspace?.ShowsWelcome == false)
             {
                 RequestOpenMainWindow();
+            }
+            else if (Workspace?.ShowsWelcome == true && _mainWindow is not null)
+            {
+                RequestReturnToWelcome();
             }
 
             return;

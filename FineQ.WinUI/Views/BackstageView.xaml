@@ -1,0 +1,364 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+    Office-style workspace backstage powered by RibbonSpace.WinUI's standalone
+    RibbonBackstage control. Centralizes Info, New, Open/Recent/Import, Save,
+    Save As, Print, Settings, Close Show, and Exit below the main window title bar.
+-->
+<UserControl
+    x:Class="FineQ.Windows.Views.BackstageView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:ic="using:FluentIcons.WinUI"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:rs="using:RibbonSpace.Controls"
+    xmlns:views="using:FineQ.Windows.Views"
+    AutomationProperties.Name="Workspace backstage"
+    mc:Ignorable="d">
+
+    <rs:RibbonBackstage
+        x:Name="Backstage"
+        Title="fineQ"
+        CloseRequested="OnBackstageCloseRequested"
+        ItemInvoked="OnBackstageItemInvoked"
+        NavigationPaneWidth="220"
+        ShowPageTitle="True">
+
+        <!-- Info -->
+        <rs:RibbonBackstageItem
+            x:Name="InfoItem"
+            Id="info"
+            Header="Info"
+            Icon="&#xE946;"
+            KeyTip="I">
+            <ScrollViewer Padding="4,8,16,24" VerticalScrollBarVisibility="Auto">
+                <StackPanel MaxWidth="760" HorizontalAlignment="Left" Spacing="16">
+                    <!-- Show identity + save status card -->
+                    <Border
+                        Padding="20"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                        <StackPanel Spacing="12">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="4">
+                                    <TextBlock
+                                        x:Name="ShowTitleText"
+                                        FontSize="22"
+                                        FontWeight="SemiBold"
+                                        Foreground="{ThemeResource TextPrimaryBrush}"
+                                        Text="Untitled Show"
+                                        TextTrimming="CharacterEllipsis" />
+                                    <TextBlock
+                                        x:Name="ShowPathText"
+                                        FontSize="12"
+                                        Foreground="{ThemeResource TextSecondaryBrush}"
+                                        IsTextSelectionEnabled="True"
+                                        Text="Not saved yet"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Border
+                                    x:Name="SaveStatusBadge"
+                                    Grid.Column="1"
+                                    Padding="10,4"
+                                    VerticalAlignment="Top"
+                                    Background="{ThemeResource WarningSubtleBrush}"
+                                    CornerRadius="12">
+                                    <TextBlock
+                                        x:Name="SaveStatusText"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Foreground="{ThemeResource WarningBrush}"
+                                        Text="Unsaved changes" />
+                                </Border>
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button
+                                    x:Name="InfoSaveButton"
+                                    AutomationProperties.Name="Save show"
+                                    Style="{StaticResource AccentButtonStyle}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <ic:FluentIcon Icon="Save" IconSize="Size16" FontSize="14" />
+                                        <TextBlock Text="Save" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button
+                                    x:Name="InfoSaveAsButton"
+                                    AutomationProperties.Name="Save show as"
+                                    Style="{StaticResource FineQButtonStyle}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <ic:FluentIcon Icon="SaveCopy" IconSize="Size16" FontSize="14" />
+                                        <TextBlock Text="Save As…" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button
+                                    x:Name="RevealFolderButton"
+                                    AutomationProperties.Name="Open show folder"
+                                    Click="OnRevealFolderClick"
+                                    Style="{StaticResource FineQButtonStyle}"
+                                    Visibility="Collapsed">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <ic:FluentIcon Icon="FolderOpen" IconSize="Size16" FontSize="14" />
+                                        <TextBlock Text="Open Folder" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+
+                            <TextBlock
+                                x:Name="EngineFaultText"
+                                FontSize="12"
+                                Foreground="{ThemeResource ErrorBrush}"
+                                Text="Playback engine stopped after an internal error. Saving is disabled; restart fineQ."
+                                TextWrapping="Wrap"
+                                Visibility="Collapsed" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Show summary stats -->
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border
+                            Grid.Column="0"
+                            Padding="16"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8">
+                            <StackPanel Spacing="2">
+                                <TextBlock x:Name="CueCountText" FontSize="24" FontWeight="SemiBold" Foreground="{ThemeResource TextPrimaryBrush}" Text="0" />
+                                <TextBlock FontSize="12" Foreground="{ThemeResource TextSecondaryBrush}" Text="Cues" />
+                            </StackPanel>
+                        </Border>
+                        <Border
+                            Grid.Column="1"
+                            Padding="16"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8">
+                            <StackPanel Spacing="2">
+                                <TextBlock x:Name="AudioCountText" FontSize="24" FontWeight="SemiBold" Foreground="{ThemeResource TextPrimaryBrush}" Text="0" />
+                                <TextBlock FontSize="12" Foreground="{ThemeResource TextSecondaryBrush}" Text="Audio cues" />
+                            </StackPanel>
+                        </Border>
+                        <Border
+                            Grid.Column="2"
+                            Padding="16"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8">
+                            <StackPanel Spacing="2">
+                                <TextBlock x:Name="GroupCountText" FontSize="24" FontWeight="SemiBold" Foreground="{ThemeResource TextPrimaryBrush}" Text="0" />
+                                <TextBlock FontSize="12" Foreground="{ThemeResource TextSecondaryBrush}" Text="Groups" />
+                            </StackPanel>
+                        </Border>
+                        <Border
+                            Grid.Column="3"
+                            Padding="16"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8">
+                            <StackPanel Spacing="2">
+                                <TextBlock x:Name="WarningCountText" FontSize="24" FontWeight="SemiBold" Foreground="{ThemeResource TextPrimaryBrush}" Text="0" />
+                                <TextBlock FontSize="12" Foreground="{ThemeResource TextSecondaryBrush}" Text="Warnings" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Workspace quick actions -->
+                    <Border
+                        Padding="20"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                        <StackPanel Spacing="12">
+                            <TextBlock FontWeight="SemiBold" Foreground="{ThemeResource TextPrimaryBrush}" Text="Workspace" />
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="ModeSummaryTitle" Grid.Column="0" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{ThemeResource TextPrimaryBrush}" Text="Edit Mode" />
+                                <Button
+                                    x:Name="ToggleShowModeButton"
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="Toggle Show Mode"
+                                    Click="OnToggleShowModeClick"
+                                    Content="Switch to Show Mode"
+                                    Style="{StaticResource FineQButtonStyle}" />
+                            </Grid>
+                            <Border Height="1" Background="{ThemeResource DividerBrush}" />
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock FontWeight="SemiBold" Foreground="{ThemeResource TextPrimaryBrush}" Text="Cue Warnings" />
+                                    <TextBlock x:Name="WarningsSummaryText" FontSize="12" Foreground="{ThemeResource TextSecondaryBrush}" Text="Every cue has the media, targets, and destinations it needs." TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button
+                                    x:Name="ViewWarningsButton"
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="Show cue warnings"
+                                    Click="OnViewWarningsClick"
+                                    Content="View Warnings…"
+                                    Style="{StaticResource FineQButtonStyle}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </rs:RibbonBackstageItem>
+
+        <!-- New (action) -->
+        <rs:RibbonBackstageItem
+            x:Name="NewItem"
+            Id="new"
+            ClosesBackstage="True"
+            Header="New"
+            Icon="&#xE8A5;"
+            KeyTip="N" />
+
+        <!-- Open / Import / Recent -->
+        <rs:RibbonBackstageItem
+            x:Name="OpenItem"
+            Id="open"
+            Header="Open"
+            Icon="&#xE8E5;"
+            KeyTip="O">
+            <ScrollViewer Padding="4,8,16,24" VerticalScrollBarVisibility="Auto">
+                <StackPanel MaxWidth="760" HorizontalAlignment="Left" Spacing="16">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button
+                            x:Name="BrowseShowButton"
+                            AutomationProperties.Name="Browse for a fineQ show"
+                            Style="{StaticResource AccentButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <ic:FluentIcon Icon="FolderOpen" IconSize="Size16" FontSize="14" />
+                                <TextBlock Text="Open Show (.fineq)…" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button
+                            x:Name="ImportAudioButton"
+                            AutomationProperties.Name="Import audio files into the show"
+                            Click="OnImportAudioClick"
+                            Style="{StaticResource FineQButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <ic:FluentIcon Icon="MusicNote2" IconSize="Size16" FontSize="14" />
+                                <TextBlock Text="Import Audio Files…" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <Border Height="1" Background="{ThemeResource DividerBrush}" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            Grid.Column="0"
+                            FontSize="15"
+                            FontWeight="SemiBold"
+                            Foreground="{ThemeResource TextPrimaryBrush}"
+                            Text="Recent Shows"
+                            VerticalAlignment="Center" />
+                        <Button
+                            x:Name="ClearRecentButton"
+                            Grid.Column="1"
+                            AutomationProperties.Name="Clear recent shows"
+                            Click="OnClearRecentClick"
+                            Content="Clear Recent"
+                            Style="{StaticResource SubtleButtonStyle}" />
+                    </Grid>
+
+                    <StackPanel x:Name="RecentShowsList" Spacing="6" />
+
+                    <TextBlock
+                        x:Name="NoRecentsText"
+                        FontSize="12"
+                        Foreground="{ThemeResource TextSecondaryBrush}"
+                        Text="No recent shows."
+                        Visibility="Collapsed" />
+                </StackPanel>
+            </ScrollViewer>
+        </rs:RibbonBackstageItem>
+
+        <!-- Save / Save As (actions) -->
+        <rs:RibbonBackstageItem
+            x:Name="SaveItem"
+            Id="save"
+            ClosesBackstage="True"
+            HasSeparatorBefore="True"
+            Header="Save"
+            Icon="&#xE74E;"
+            KeyTip="S" />
+
+        <rs:RibbonBackstageItem
+            x:Name="SaveAsItem"
+            Id="saveAs"
+            ClosesBackstage="True"
+            Header="Save As"
+            Icon="&#xE792;"
+            KeyTip="A" />
+
+        <!-- Print -->
+        <rs:RibbonBackstageItem
+            x:Name="PrintItem"
+            Id="print"
+            Header="Print"
+            Icon="&#xE749;"
+            KeyTip="P">
+            <views:BackstagePrintView x:Name="PrintPage" />
+        </rs:RibbonBackstageItem>
+
+        <!-- Settings (footer) -->
+        <rs:RibbonBackstageItem
+            x:Name="SettingsItem"
+            Id="settings"
+            Header="Settings"
+            Icon="&#xE713;"
+            KeyTip="T"
+            Placement="Bottom">
+            <views:SettingsView x:Name="SettingsPage" ShowHeader="False" />
+        </rs:RibbonBackstageItem>
+
+        <!-- Close Show / Exit (footer actions) -->
+        <rs:RibbonBackstageItem
+            x:Name="CloseShowItem"
+            Id="closeShow"
+            ClosesBackstage="False"
+            HasSeparatorBefore="True"
+            Header="Close Show"
+            Icon="&#xE8BB;"
+            KeyTip="C"
+            Placement="Bottom" />
+
+        <rs:RibbonBackstageItem
+            x:Name="ExitItem"
+            Id="exit"
+            ClosesBackstage="False"
+            Header="Exit"
+            Icon="&#xE7E8;"
+            KeyTip="X"
+            Placement="Bottom" />
+    </rs:RibbonBackstage>
+</UserControl>

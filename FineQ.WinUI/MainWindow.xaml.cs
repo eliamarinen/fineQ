@@ -34,6 +34,9 @@ public sealed partial class MainWindow : Window
     private const int WorkAreaInset = 64;
 
     private bool _initialSizeApplied;
+    private bool _allowClose;
+    private bool _closePromptOpen;
+    private bool _suppressShutdownOnClose;
     private long _lastPanicSelectedTick;
 
     public MainWindow()
@@ -61,6 +64,7 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         Activated += OnWindowActivated;
+        AppWindow.Closing += OnAppWindowClosing;
 
         RootFrame.Navigate(typeof(MainPage));
 
@@ -90,7 +94,52 @@ public sealed partial class MainWindow : Window
     /// Builds the shell views. Called by App after the core and the workspace
     /// exist, so the views never see a null workspace while they initialize.
     /// </summary>
-    internal void PrepareShell() => Page?.PrepareShell();
+    internal void PrepareShell()
+    {
+        Page?.PrepareShell();
+        BackstageHost.DataContext = App.Workspace;
+    }
+
+    internal bool IsBackstageOpen => BackstageHost.Visibility == Visibility.Visible;
+
+    internal void OpenBackstage(string? itemId = null)
+    {
+        if (App.Workspace is null)
+        {
+            return;
+        }
+
+        BackstageHost.DataContext = App.Workspace;
+        BackstageHost.Visibility = Visibility.Visible;
+        FileMenuButton.IsChecked = true;
+        BackstageHost.OpenTo(itemId);
+    }
+
+    internal void CloseBackstage()
+    {
+        BackstageHost.Visibility = Visibility.Collapsed;
+        FileMenuButton.IsChecked = false;
+    }
+
+    internal void ToggleBackstage()
+    {
+        if (IsBackstageOpen)
+        {
+            CloseBackstage();
+        }
+        else
+        {
+            OpenBackstage();
+        }
+    }
+
+    /// <summary>Closes this window bypassing the unsaved-changes guard (used after confirmation).</summary>
+    internal void CloseWithoutPrompt(bool suppressShutdown = false)
+    {
+        _allowClose = true;
+        _suppressShutdownOnClose = suppressShutdown;
+        Close();
+    }
 
     /// <summary>
     /// Updates the native window, taskbar, and extended title bar text. MainPage
@@ -111,6 +160,66 @@ public sealed partial class MainWindow : Window
         if (Application.Current.Resources.TryGetValue(key, out var value) && value is Brush brush)
         {
             TitleBarText.Foreground = brush;
+            FileMenuButton.Foreground = brush;
+        }
+    }
+
+    private void OnFileMenuButtonClick(object sender, RoutedEventArgs e)
+    {
+        if (FileMenuButton.IsChecked == true)
+        {
+            OpenBackstage();
+        }
+        else
+        {
+            CloseBackstage();
+        }
+    }
+
+    private void OnBackstageCloseRequested(object? sender, EventArgs e) => CloseBackstage();
+
+    private void OnBackstageExitRequested(object? sender, EventArgs e) => Close();
+
+    private void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        if (_allowClose)
+        {
+            return;
+        }
+
+        var workspace = App.Workspace;
+        if (workspace is null)
+        {
+            return;
+        }
+
+        workspace.Refresh();
+        if (!workspace.IsDirty)
+        {
+            return;
+        }
+
+        args.Cancel = true;
+        if (!_closePromptOpen)
+        {
+            _ = ConfirmCloseAsync(workspace);
+        }
+    }
+
+    private async System.Threading.Tasks.Task ConfirmCloseAsync(WorkspaceViewModel workspace)
+    {
+        _closePromptOpen = true;
+        try
+        {
+            if (await workspace.CanReplaceShowAsync())
+            {
+                _allowClose = true;
+                Close();
+            }
+        }
+        finally
+        {
+            _closePromptOpen = false;
         }
     }
 
@@ -209,12 +318,46 @@ public sealed partial class MainWindow : Window
         }
 
         var workspace = App.Workspace;
-        if (workspace is null || IsTextEntryFocused())
+        if (workspace is null)
         {
             return;
         }
 
         var modifiers = KeyChord.GetCurrentModifiers();
+
+        // While the backstage is open, block live operator shortcuts (like Space = GO)
+        // and let RibbonBackstage handle Esc / arrow navigation and text inputs keep their keys.
+        if (IsBackstageOpen)
+        {
+            if (modifiers == KeyModifiers.Control && e.Key == VirtualKey.P && e.KeyStatus.RepeatCount <= 1)
+            {
+                OpenBackstage("print");
+                e.Handled = true;
+            }
+            else if (modifiers == KeyModifiers.Control && e.Key == (VirtualKey)0xBC && e.KeyStatus.RepeatCount <= 1)
+            {
+                OpenBackstage("settings");
+                e.Handled = true;
+            }
+
+            return;
+        }
+
+        if (IsTextEntryFocused())
+        {
+            return;
+        }
+
+        if (modifiers == KeyModifiers.Control && e.Key == VirtualKey.P)
+        {
+            if (e.KeyStatus.RepeatCount <= 1)
+            {
+                OpenBackstage("print");
+            }
+
+            e.Handled = true;
+            return;
+        }
 
         // Standard Windows + QLab 5 non-remappable shortcuts.
         if (TryHandleStandardShortcut(workspace, e.Key, modifiers, e.KeyStatus.RepeatCount > 1))
@@ -333,7 +476,7 @@ public sealed partial class MainWindow : Window
     private void OnKeyUp(object sender, KeyRoutedEventArgs e)
     {
         var workspace = App.Workspace;
-        if (workspace is null || Page?.IsShellInteractive != true)
+        if (workspace is null || Page?.IsShellInteractive != true || IsBackstageOpen)
         {
             return;
         }
@@ -549,9 +692,13 @@ public sealed partial class MainWindow : Window
 
     private void OnWindowClosed(object sender, WindowEventArgs args)
     {
+        AppWindow.Closing -= OnAppWindowClosing;
         // The shell owns tool windows and event subscriptions. Close them
         // before App stops polling and disposes the sink and the core.
         Page?.ShutdownShell();
-        App.NotifyMainWindowClosed();
+        if (!_suppressShutdownOnClose)
+        {
+            App.NotifyMainWindowClosed();
+        }
     }
 }

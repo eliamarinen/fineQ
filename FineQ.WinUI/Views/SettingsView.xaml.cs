@@ -25,6 +25,13 @@ public sealed partial class SettingsView : UserControl
     private WorkspaceViewModel? _viewModel;
     private bool _loading;
 
+    /// <summary>Controls the internal "Settings" title; disabled when hosted inside BackstageView.</summary>
+    public bool ShowHeader
+    {
+        get => HeaderTitle.Visibility == Visibility.Visible;
+        set => HeaderTitle.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     public SettingsView()
     {
         InitializeComponent();
@@ -97,11 +104,7 @@ public sealed partial class SettingsView : UserControl
 
     private void EnableMidiControls()
     {
-        bool attached = _viewModel != null;
-        MidiEnabledCheck.IsEnabled = attached;
-        MidiNote.Text = attached
-            ? "MIDI input switches are session-only; cue trigger assignments are saved with the show."
-            : "MIDI input is managed by the platform input service.";
+        MidiEnabledCheck.IsEnabled = _viewModel != null;
     }
 
     private void LoadFromSnapshot(bool force)

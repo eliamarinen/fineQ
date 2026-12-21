@@ -414,7 +414,7 @@
                     Foreground="{ThemeResource TextTertiaryBrush}"
                     TextAlignment="Center"
                     TextWrapping="Wrap"
-                    Text="Use the toolbar above, right-click here, or drop audio files to add cues." />
+                    Visibility="Collapsed" />
             </StackPanel>
         </Grid>
     </Grid>

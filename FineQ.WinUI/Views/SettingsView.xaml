@@ -43,6 +43,7 @@
 
         <StackPanel Grid.Row="0" Margin="0,0,0,10">
             <TextBlock
+                x:Name="HeaderTitle"
                 FontSize="18"
                 FontWeight="SemiBold"
                 Foreground="{ThemeResource TextPrimaryBrush}"
@@ -96,10 +97,6 @@
                                         <TextBlock Style="{StaticResource UnitLabelStyle}" Text="s" />
                                     </StackPanel>
                                 </Grid>
-                                <TextBlock
-                                    Style="{StaticResource HintTextStyle}"
-                                    Text="Double-GO protection. The GO button turns red while a GO is suppressed. Applies to GO, the GO shortcut and remote GO, not to individual cue triggers."
-                                    TextWrapping="Wrap" />
 
                                 <CheckBox
                                     x:Name="RequireKeyUpCheck"
@@ -107,10 +104,6 @@
                                     AutomationProperties.Name="Require a key up before re-arming GO"
                                     Click="OnRequireKeyUpClick"
                                     Content="Require a key up before re-arming GO" />
-                                <TextBlock
-                                    Style="{StaticResource HintTextStyle}"
-                                    Text="Holding GO fires once; the key must be released before the next GO."
-                                    TextWrapping="Wrap" />
 
                                 <Grid Margin="0,5">
                                     <Grid.ColumnDefinitions>
@@ -134,10 +127,6 @@
                                         <TextBlock Style="{StaticResource UnitLabelStyle}" Text="s" />
                                     </StackPanel>
                                 </Grid>
-                                <TextBlock
-                                    Style="{StaticResource HintTextStyle}"
-                                    Text="Panic fades all running cues out over this duration. A second Panic hard-stops immediately."
-                                    TextWrapping="Wrap" />
 
                                 <CheckBox
                                     x:Name="AutoNumberCheck"
@@ -158,18 +147,6 @@
                                     Click="OnLockPlayheadClick"
                                     Content="Lock playhead to selection" />
                             </StackPanel>
-                        </Expander>
-
-                        <Expander
-                            Header="Performance"
-                            HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Stretch"
-                            IsExpanded="True">
-                            <TextBlock
-                                Margin="0,8,0,4"
-                                Style="{StaticResource HintTextStyle}"
-                                Text="Show Mode hides editing affordances during a performance. Exit it before editing cues or show settings."
-                                TextWrapping="Wrap" />
                         </Expander>
                     </StackPanel>
                 </ScrollViewer>
@@ -219,7 +196,7 @@
                                 </Grid>
                                 <TextBlock
                                     Style="{StaticResource HintTextStyle}"
-                                    Text="fineQ accepts /go, /panic, /stop, /playhead/next|previous and /cue/&lt;number&gt;/start|stop on this machine. OSC is not exposed to the network."
+                                    Text="/go, /panic, /stop, /playhead/next|previous, /cue/&lt;number&gt;/start|stop (localhost only)."
                                     TextWrapping="Wrap" />
                             </StackPanel>
                         </Expander>
@@ -236,11 +213,6 @@
                                     Click="OnMidiEnabledClick"
                                     Content="Enable MIDI input (fineQ Input)"
                                     IsEnabled="False" />
-                                <TextBlock
-                                    x:Name="MidiNote"
-                                    Style="{StaticResource HintTextStyle}"
-                                    Text="MIDI input switches are session-only; cue trigger assignments are saved with the show."
-                                    TextWrapping="Wrap" />
                             </StackPanel>
                         </Expander>
                     </StackPanel>
@@ -299,11 +271,6 @@
                                     Content="Refresh Devices"
                                     Style="{StaticResource FineQButtonStyle}"
                                     ToolTipService.ToolTip="Re-enumerate the machine's audio outputs" />
-                                <TextBlock
-                                    Margin="0,10,0,0"
-                                    Style="{StaticResource HintTextStyle}"
-                                    Text="Audition plays an audio cue without moving the playhead. Choose a separate device to rehearse privately."
-                                    TextWrapping="Wrap" />
                             </StackPanel>
                         </Expander>
                     </StackPanel>

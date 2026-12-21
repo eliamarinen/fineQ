@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+    Backstage Print page: cue-sheet options on the left, live paginated white-paper
+    preview on the right, wired to the native Windows PrintManager dialog.
+-->
+<UserControl
+    x:Class="FineQ.Windows.Views.BackstagePrintView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:ic="using:FluentIcons.WinUI"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    AutomationProperties.Name="Print cue sheet"
+    mc:Ignorable="d">
+
+    <Grid ColumnSpacing="24" Padding="4,8,4,16">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="260" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Print settings column -->
+        <StackPanel Grid.Column="0" Spacing="16">
+            <Button
+                x:Name="PrintButton"
+                HorizontalAlignment="Stretch"
+                Height="40"
+                AutomationProperties.Name="Print cue sheet"
+                Click="OnPrintClick"
+                Style="{StaticResource AccentButtonStyle}">
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                    <ic:FluentIcon Icon="Print" IconSize="Size20" FontSize="16" />
+                    <TextBlock Text="Print…" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+
+            <Border Height="1" Background="{ThemeResource DividerBrush}" />
+
+            <StackPanel Spacing="10">
+                <TextBlock
+                    FontWeight="SemiBold"
+                    Foreground="{ThemeResource TextPrimaryBrush}"
+                    Text="Cue Sheet Options" />
+                <CheckBox
+                    x:Name="IncludeTargetCheck"
+                    AutomationProperties.Name="Include target and summary"
+                    Checked="OnOptionChanged"
+                    Content="Include target / summary"
+                    IsChecked="True"
+                    Unchecked="OnOptionChanged" />
+                <CheckBox
+                    x:Name="IncludeTimingCheck"
+                    AutomationProperties.Name="Include timing columns"
+                    Checked="OnOptionChanged"
+                    Content="Include pre-wait, duration, post-wait"
+                    IsChecked="True"
+                    Unchecked="OnOptionChanged" />
+                <CheckBox
+                    x:Name="IncludeNotesCheck"
+                    AutomationProperties.Name="Include cue notes"
+                    Checked="OnOptionChanged"
+                    Content="Include cue notes"
+                    IsChecked="True"
+                    Unchecked="OnOptionChanged" />
+                <CheckBox
+                    x:Name="IncludeWarningsCheck"
+                    AutomationProperties.Name="Include warning markers"
+                    Checked="OnOptionChanged"
+                    Content="Mark broken and warning cues"
+                    IsChecked="True"
+                    Unchecked="OnOptionChanged" />
+            </StackPanel>
+
+            <Border Height="1" Background="{ThemeResource DividerBrush}" />
+
+            <TextBlock
+                x:Name="PageSummaryText"
+                FontSize="12"
+                Foreground="{ThemeResource TextSecondaryBrush}"
+                Text="1 page"
+                TextWrapping="Wrap" />
+
+            <TextBlock
+                x:Name="ErrorText"
+                AutomationProperties.LiveSetting="Assertive"
+                FontSize="12"
+                Foreground="{ThemeResource ErrorBrush}"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+
+            <!-- Off-screen visual host required by WinUI PrintDocument for text shaping. -->
+            <Canvas
+                x:Name="PrintVisualHost"
+                Width="0"
+                Height="0"
+                IsHitTestVisible="False"
+                Opacity="0" />
+        </StackPanel>
+
+        <!-- Paginated preview column -->
+        <Border
+            Grid.Column="1"
+            Background="{ThemeResource SurfaceSunkenBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="8">
+            <ScrollViewer
+                Padding="20"
+                HorizontalScrollBarVisibility="Auto"
+                HorizontalScrollMode="Auto"
+                VerticalScrollBarVisibility="Auto"
+                VerticalScrollMode="Auto">
+                <StackPanel
+                    x:Name="PreviewPagesPanel"
+                    HorizontalAlignment="Center"
+                    Spacing="20" />
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</UserControl>

@@ -275,7 +275,6 @@
                         <MenuFlyoutItem x:Name="ResumeAllMenuItem" Text="Resume All" />
                         <MenuFlyoutItem x:Name="ResetAllMenuItem" Text="Reset All" />
                         <MenuFlyoutSeparator />
-                        <MenuFlyoutItem x:Name="SettingsMenuItem" Text="Settings…" />
                         <MenuFlyoutItem x:Name="ShowWarningsMenuItem" Text="Show Warnings…" />
                     </MenuFlyout>
                 </Button.Flyout>

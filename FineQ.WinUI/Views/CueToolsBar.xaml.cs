@@ -280,7 +280,6 @@ public sealed partial class CueToolsBar : UserControl, INotifyPropertyChanged
         PauseAllMenuItem.Command = viewModel.PauseAllCommand;
         ResumeAllMenuItem.Command = viewModel.ResumeAllCommand;
         ResetAllMenuItem.Command = viewModel.ResetAllCommand;
-        SettingsMenuItem.Command = viewModel.ShowSettingsCommand;
         ShowWarningsMenuItem.Command = viewModel.ShowWarningsCommand;
         WarningsButton.Command = viewModel.ShowWarningsCommand;
     }
@@ -303,7 +302,6 @@ public sealed partial class CueToolsBar : UserControl, INotifyPropertyChanged
         PauseAllMenuItem.Command = null;
         ResumeAllMenuItem.Command = null;
         ResetAllMenuItem.Command = null;
-        SettingsMenuItem.Command = null;
         ShowWarningsMenuItem.Command = null;
         WarningsButton.Command = null;
     }

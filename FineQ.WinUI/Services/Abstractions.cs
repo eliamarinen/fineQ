@@ -16,6 +16,7 @@ internal enum DialogButtons
     Ok,
     YesNo,
     YesNoCancel,
+    SaveDontSaveCancel,
     DeleteCancel,
 }
 

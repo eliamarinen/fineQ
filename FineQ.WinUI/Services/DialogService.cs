@@ -115,6 +115,13 @@ internal sealed class DialogService : IDialogService
                 dialog.CloseButtonText = "Cancel";
                 dialog.DefaultButton = ContentDialogButton.Primary;
                 break;
+
+            case DialogButtons.SaveDontSaveCancel:
+                dialog.PrimaryButtonText = "Save";
+                dialog.SecondaryButtonText = "Don’t save";
+                dialog.CloseButtonText = "Cancel";
+                dialog.DefaultButton = ContentDialogButton.Primary;
+                break;
         }
 
         return dialog;

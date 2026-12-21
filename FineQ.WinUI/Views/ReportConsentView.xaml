@@ -21,19 +21,8 @@
                 HorizontalContentAlignment="Stretch"
                 IsExpanded="True">
                 <StackPanel Margin="0,8,0,4">
-                    <TextBlock
-                        Style="{StaticResource BodyTextStyle}"
-                        Text="fineQ can send anonymous crash and error reports to help fix problems."
-                        TextWrapping="Wrap" />
-                    <TextBlock
-                        Margin="0,4,0,8"
-                        Style="{StaticResource HintTextStyle}"
-                        Text="Reporting is off by default. Local reports are always written to this PC. Nothing is uploaded until you turn this on."
-                        TextWrapping="Wrap" />
-
                     <CheckBox
                         x:Name="ConsentCheck"
-                        Margin="0,4,0,0"
                         AutomationProperties.Name="Send anonymous crash and error reports"
                         Click="OnConsentClick"
                         Content="Send anonymous crash and error reports" />
@@ -126,20 +115,14 @@
                 HorizontalAlignment="Stretch"
                 HorizontalContentAlignment="Stretch"
                 IsExpanded="True">
-                <StackPanel Margin="0,8,0,4">
+                <StackPanel Margin="0,8,0,4" Spacing="6">
                     <TextBlock
                         Style="{StaticResource BodyTextStyle}"
-                        Text="App version, Windows version, CPU architecture, locale, the cue kind that was active, an error code, and up to 40 stack frames with type and method names. A report never includes the error message, cue or show names, file paths, usernames, URLs, or file contents."
+                        Text="Version, OS, CPU arch, locale, active cue kind, error code, and up to 40 stack frames. Never includes error messages, cue/show names, paths, usernames, URLs, or files."
                         TextWrapping="Wrap" />
                     <TextBlock
-                        Margin="0,8,0,0"
                         Style="{StaticResource HintTextStyle}"
-                        Text="The install ID is a random public lookup key, not a hardware ID. The device key is P-256; when Windows CNG can hold a non-exportable key, the private key never leaves the CNG key store. Otherwise it is encrypted for your Windows user with DPAPI."
-                        TextWrapping="Wrap" />
-                    <TextBlock
-                        Margin="0,8,0,0"
-                        Style="{StaticResource HintTextStyle}"
-                        Text="Reports are kept locally for 7 days, at most 10. Server-side retention is controlled by the reporting service."
+                        Text="Random install ID with a P-256 key (CNG or DPAPI). Local reports kept 7 days (max 10)."
                         TextWrapping="Wrap" />
                 </StackPanel>
             </Expander>

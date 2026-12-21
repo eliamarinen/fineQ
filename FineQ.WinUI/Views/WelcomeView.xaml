@@ -348,7 +348,7 @@
                                     <TextBlock
                                         FontSize="12"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="Open a local .fineq show bundle (Ctrl+O)"
+                                        Text=".fineq bundle &#x00B7; Ctrl+O"
                                         TextWrapping="Wrap" />
                                 </StackPanel>
                             </Grid>
@@ -384,7 +384,7 @@
                                     <TextBlock
                                         FontSize="12"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="Start a show from WAV, MP3, AIFF, or FLAC files"
+                                        Text="WAV, MP3, AIFF, or FLAC"
                                         TextWrapping="Wrap" />
                                 </StackPanel>
                             </Grid>
@@ -419,7 +419,7 @@
                                     <TextBlock
                                         FontSize="12"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="Start with an empty cue list to add cues (Ctrl+N)"
+                                        Text="Empty show &#x00B7; Ctrl+N"
                                         TextWrapping="Wrap" />
                                 </StackPanel>
                             </Grid>
@@ -433,15 +433,6 @@
                             Content="Configure devices &amp; settings &#x2192;"
                             FontSize="13"
                             ToolTipService.ToolTip="Audio, MIDI, OSC, and keyboard settings (Ctrl+,)" />
-
-                        <TextBlock
-                            Margin="0,2,0,0"
-                            HorizontalAlignment="Center"
-                            FontSize="11"
-                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                            Text="Or drop a .fineq show or audio files anywhere."
-                            TextAlignment="Center"
-                            TextWrapping="Wrap" />
                     </StackPanel>
                 </Grid>
             </Grid>

@@ -384,7 +384,7 @@
                         </Grid>
 
                         <TextBlock
-                            Text="Timeline and Playlist groups sequence their children; Continue is ignored."
+                            Text="Continue is ignored for Timeline/Playlist groups."
                             Style="{StaticResource Hint}"
                             Visibility="{Binding SequenceLocked, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
@@ -609,10 +609,6 @@
                                 Text="{Binding OscListenLabel}"
                                 Style="{StaticResource Hint}"
                                 Margin="120,2,0,0" />
-                            <TextBlock
-                                Text="Session listeners; assignments save with the show. MIDI routing lives in Settings."
-                                Style="{StaticResource Hint}"
-                                Margin="120,-4,0,0" />
                         </StackPanel>
 
                         <Border Grid.Column="1" Style="{StaticResource ColumnDivider}" />
@@ -635,9 +631,6 @@
                             <CheckBox
                                 Content="Second trigger on release (Hotkey, MIDI Note On)"
                                 IsChecked="{Binding SecondTriggerOnRelease, Mode=TwoWay}" />
-                            <TextBlock
-                                Text="Applies when a start signal arrives while this cue is already running."
-                                Style="{StaticResource Hint}" />
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>
@@ -716,9 +709,6 @@
 
                         <StackPanel Grid.Column="2" Spacing="8">
                             <TextBlock Text="Output devices" Foreground="{ThemeResource TextSecondaryBrush}" FontWeight="SemiBold" />
-                            <TextBlock
-                                Text="Overrides the patch device for this cue only. Refresh after connecting audio hardware."
-                                Style="{StaticResource Hint}" />
                             <Button
                                 Content="Refresh Devices"
                                 Command="{Binding RefreshDevicesCommand}"
@@ -855,7 +845,7 @@
                                             IsEnabled="{Binding HasIntegratedFadePoints}"
                                             Style="{StaticResource SmallButton}" />
                                     </StackPanel>
-                                    <TextBlock Text="Click the yellow line on the waveform to add envelope points; drag to shape." Style="{StaticResource Hint}" />
+                                    <TextBlock Text="Click line to add points; drag to shape." Style="{StaticResource Hint}" />
                                 </StackPanel>
                             </StackPanel>
                         </Grid>
@@ -1032,7 +1022,7 @@
                         <StackPanel Grid.Column="2" Spacing="6">
                             <TextBlock Text="Trim" Foreground="{ThemeResource TextSecondaryBrush}" FontWeight="SemiBold" />
                             <TextBlock
-                                Text="Trim is an overall adjustment to the volume of the cue. Trim can not be changed by Fade cues."
+                                Text="Not affected by Fade cues."
                                 Style="{StaticResource Hint}"
                                 TextWrapping="Wrap" />
                         </StackPanel>
@@ -1312,10 +1302,6 @@
                             <StackPanel Spacing="6" MaxWidth="280" Margin="0,10,0,0">
                                 <TextBlock Text="{Binding FadeModeHeading}" Foreground="{ThemeResource TextSecondaryBrush}" FontWeight="SemiBold" />
                                 <TextBlock Text="{Binding FadeModeDescription}" Style="{StaticResource Hint}" TextWrapping="Wrap" />
-                                <TextBlock
-                                    Text="Active main level is highlighted yellow. Click Clear Level to leave it untouched."
-                                    Style="{StaticResource Hint}"
-                                    TextWrapping="Wrap" />
                             </StackPanel>
                         </StackPanel>
                     </Grid>
@@ -1348,7 +1334,7 @@
                                 IsChecked="{Binding GroupMode, Converter={StaticResource GroupModeBool}, ConverterParameter=Timeline, Mode=TwoWay}">
                                 <StackPanel>
                                     <TextBlock Text="Timeline" FontWeight="SemiBold" />
-                                    <TextBlock Text="Runs every child together, each after its own pre-wait." Style="{StaticResource Hint}" />
+                                    <TextBlock Text="All children together" Style="{StaticResource Hint}" />
                                 </StackPanel>
                             </RadioButton>
                             <RadioButton
@@ -1359,7 +1345,7 @@
                                 IsChecked="{Binding GroupMode, Converter={StaticResource GroupModeBool}, ConverterParameter=StartFirstAndEnter, Mode=TwoWay}">
                                 <StackPanel>
                                     <TextBlock Text="Start first &amp; enter" FontWeight="SemiBold" />
-                                    <TextBlock Text="Starts the first child, then enters the group for manual GO." Style="{StaticResource Hint}" />
+                                    <TextBlock Text="Enter for manual GO" Style="{StaticResource Hint}" />
                                 </StackPanel>
                             </RadioButton>
                             <RadioButton
@@ -1370,7 +1356,7 @@
                                 IsChecked="{Binding GroupMode, Converter={StaticResource GroupModeBool}, ConverterParameter=StartFirstAndGoToNext, Mode=TwoWay}">
                                 <StackPanel>
                                     <TextBlock Text="Start first &amp; next" FontWeight="SemiBold" />
-                                    <TextBlock Text="Starts the first child, then moves the playhead to the next cue." Style="{StaticResource Hint}" />
+                                    <TextBlock Text="Advance past group" Style="{StaticResource Hint}" />
                                 </StackPanel>
                             </RadioButton>
                             <RadioButton
@@ -1381,7 +1367,7 @@
                                 IsChecked="{Binding GroupMode, Converter={StaticResource GroupModeBool}, ConverterParameter=Playlist, Mode=TwoWay}">
                                 <StackPanel>
                                     <TextBlock Text="Playlist" FontWeight="SemiBold" />
-                                    <TextBlock Text="Plays children one after another in list order." Style="{StaticResource Hint}" />
+                                    <TextBlock Text="Sequential" Style="{StaticResource Hint}" />
                                 </StackPanel>
                             </RadioButton>
                             <RadioButton
@@ -1392,7 +1378,7 @@
                                 IsChecked="{Binding GroupMode, Converter={StaticResource GroupModeBool}, ConverterParameter=Random, Mode=TwoWay}">
                                 <StackPanel>
                                     <TextBlock Text="Random" FontWeight="SemiBold" />
-                                    <TextBlock Text="Starts each armed child once in random order before repeating." Style="{StaticResource Hint}" />
+                                    <TextBlock Text="Non-repeating shuffle" Style="{StaticResource Hint}" />
                                 </StackPanel>
                             </RadioButton>
                         </Grid>
@@ -1477,10 +1463,6 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <TextBlock
-                                Text="A new shuffled order is chosen when the playlist starts (or list order when shuffle is off)."
-                                Style="{StaticResource Hint}"
-                                Visibility="{Binding HasPlaylistOrder, Converter={StaticResource InverseBoolToVis}}" />
                             <Border Height="1" Background="{ThemeResource DividerBrush}" Margin="0,4" />
                             <ContentControl Content="{Binding}" ContentTemplate="{StaticResource GroupChildrenTemplate}" />
                         </StackPanel>
@@ -1527,9 +1509,6 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </ScrollViewer>
-                            <TextBlock
-                                Text="Bars start at each child's Pre-Wait. Change Pre-Wait in the child list below."
-                                Style="{StaticResource Hint}" />
                             <Border Height="1" Background="{ThemeResource DividerBrush}" Margin="0,10" />
                         </StackPanel>
                         <ContentControl
@@ -1576,9 +1555,6 @@
                                     <TextBlock Text="Assign #:" Style="{StaticResource FieldLabel}" Width="78" />
                                     <TextBox Text="{Binding AssignedNumber, Mode=TwoWay}" Width="130" Style="{StaticResource EditorTextBox}" />
                                 </StackPanel>
-                                <TextBlock
-                                    Text="Operates on the cue chosen in Basics &#x2192; Target."
-                                    Style="{StaticResource Hint}" />
                             </StackPanel>
                         </Grid>
 
@@ -1697,10 +1673,6 @@
                                         ItemTemplate="{StaticResource EnumItem}"
                                         Style="{StaticResource EditorCombo}" />
                                 </Grid>
-                                <TextBlock
-                                    Text="MIDI port enumeration and input routing live in Settings."
-                                    Style="{StaticResource Hint}"
-                                    Margin="94,-4,0,0" />
                             </StackPanel>
                             <Border Grid.Column="1" Style="{StaticResource ColumnDivider}" />
                             <StackPanel Grid.Column="2" Spacing="10">
