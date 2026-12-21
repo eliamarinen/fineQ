@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -18,6 +19,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using uniffi.fineq_ffi;
 using Velopack;
+using Velopack.Sources;
 using Windows.Graphics;
 
 namespace FineQ_WinUI;
@@ -33,6 +35,8 @@ namespace FineQ_WinUI;
 /// </remarks>
 public partial class App : Application
 {
+    private const string UpdateRepositoryUrl = "https://github.com/eliamarinen/fineQ";
+
     /// <summary>
     /// A repeated identifier is almost always one fault firing from the same
     /// cue or device. The error window opens once per code in this interval
@@ -56,6 +60,9 @@ public partial class App : Application
     private bool _openingMainWindow;
     private bool _transitioningToMainWindow;
     private bool _transitioningToWelcome;
+    private bool _updateCheckStarted;
+    private UpdateManager? _pendingUpdateManager;
+    private VelopackAsset? _pendingUpdate;
     private WelcomeWindow? _welcomeWindow;
     private MainWindow? _mainWindow;
     private Window? _settingsWindow;
@@ -213,6 +220,7 @@ public partial class App : Application
 
             Workspace?.StartPolling();
             ShowCrashReportIfAny();
+            _ = CheckForUpdatesAsync(userInitiated: false);
         }
         catch (Exception error)
         {
@@ -558,6 +566,24 @@ public partial class App : Application
             Debug.WriteLine($"Failed to dispose the core: {error}");
         }
 
+        if (_pendingUpdateManager is not null && _pendingUpdate is not null)
+        {
+            try
+            {
+                _pendingUpdateManager.WaitExitThenApplyUpdates(
+                    _pendingUpdate,
+                    silent: true,
+                    restart: true);
+            }
+            catch (Exception error)
+            {
+                Debug.WriteLine($"Failed to apply the pending update: {error}");
+            }
+        }
+
+        _pendingUpdateManager = null;
+        _pendingUpdate = null;
+
         // A normal exit must delete the heartbeat before anything else can
         // throw, otherwise the next launch reports this run as an unexpected
         // termination.
@@ -593,6 +619,139 @@ public partial class App : Application
         if (Application.Current is App app)
         {
             app.Shutdown();
+        }
+    }
+
+    internal static Task CheckForUpdatesNowAsync()
+        => Application.Current is App app
+            ? app.CheckForUpdatesAsync(userInitiated: true)
+            : Task.CompletedTask;
+
+    private bool AudioMayBeLive =>
+        Workspace is { RunningCount: > 0 } || Workspace is { IsPanicking: true };
+
+    private static bool IsRunningPrerelease()
+    {
+        var info = typeof(App).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+            ?.InformationalVersion;
+        if (string.IsNullOrEmpty(info))
+        {
+            return false;
+        }
+
+        var plus = info.IndexOf('+');
+        var semver = plus >= 0 ? info[..plus] : info;
+        return semver.Contains('-', StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Checks GitHub Releases via Velopack and prompts before downloading or restarting.
+    /// Prerelease builds (alpha/beta) opt into prerelease feeds so beta users keep receiving updates.
+    /// When cues are running or the show has unsaved changes, the downloaded update waits until exit.
+    /// </summary>
+    private async Task CheckForUpdatesAsync(bool userInitiated)
+    {
+        if (_shutdownStarted || (!userInitiated && _updateCheckStarted))
+        {
+            return;
+        }
+
+        _updateCheckStarted = true;
+
+        try
+        {
+            if (!userInitiated)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2));
+            }
+
+            if (_shutdownStarted)
+            {
+                return;
+            }
+
+            var includePrerelease = IsRunningPrerelease();
+            var manager = new UpdateManager(new GithubSource(
+                UpdateRepositoryUrl,
+                accessToken: null,
+                prerelease: includePrerelease));
+
+            if (!manager.IsInstalled)
+            {
+                if (userInitiated && Dialogs is not null)
+                {
+                    await Dialogs.ShowAsync(
+                        "fineQ update",
+                        "Automatic updates are only available in installed builds.",
+                        DialogButtons.Ok);
+                }
+
+                return;
+            }
+
+            var update = await manager.CheckForUpdatesAsync();
+            if (update is null)
+            {
+                if (userInitiated && Dialogs is not null)
+                {
+                    await Dialogs.ShowAsync(
+                        "fineQ update",
+                        "You’re up to date.",
+                        DialogButtons.Ok);
+                }
+
+                return;
+            }
+
+            if (!userInitiated && AudioMayBeLive)
+            {
+                Debug.WriteLine("Update available, but cues are running; deferring to next launch.");
+                return;
+            }
+
+            if (Dialogs is null || _shutdownStarted)
+            {
+                return;
+            }
+
+            var version = update.TargetFullRelease.Version;
+            var answer = await Dialogs.ShowAsync(
+                "fineQ update",
+                $"fineQ {version} is available.\n\nDownload and restart fineQ?",
+                DialogButtons.YesNo);
+
+            if (answer != DialogResult.Yes)
+            {
+                return;
+            }
+
+            await manager.DownloadUpdatesAsync(update);
+
+            if (AudioMayBeLive || Workspace?.IsDirty == true)
+            {
+                _pendingUpdateManager = manager;
+                _pendingUpdate = update.TargetFullRelease;
+
+                await Dialogs.ShowAsync(
+                    "fineQ update",
+                    "The update has been downloaded and will install when fineQ closes.",
+                    DialogButtons.Ok);
+                return;
+            }
+
+            manager.ApplyUpdatesAndRestart(update.TargetFullRelease);
+        }
+        catch (Exception error)
+        {
+            Debug.WriteLine($"Update check failed: {error}");
+            if (userInitiated && Dialogs is not null)
+            {
+                await Dialogs.ShowAsync(
+                    "fineQ update",
+                    "Couldn’t check for updates: " + error.Message,
+                    DialogButtons.Ok);
+            }
         }
     }
 

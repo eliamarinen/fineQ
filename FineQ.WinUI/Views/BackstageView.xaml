@@ -221,6 +221,27 @@
                                     Content="View Warnings…"
                                     Style="{StaticResource FineQButtonStyle}" />
                             </Grid>
+                            <Border Height="1" Background="{ThemeResource DividerBrush}" />
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    Grid.Column="0"
+                                    VerticalAlignment="Center"
+                                    FontWeight="SemiBold"
+                                    Foreground="{ThemeResource TextPrimaryBrush}"
+                                    Text="Updates" />
+                                <Button
+                                    x:Name="CheckUpdatesButton"
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="Check for updates"
+                                    Click="OnCheckUpdatesClick"
+                                    Content="Check for Updates"
+                                    Style="{StaticResource FineQButtonStyle}" />
+                            </Grid>
                         </StackPanel>
                     </Border>
                 </StackPanel>

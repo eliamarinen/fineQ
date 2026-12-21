@@ -362,6 +362,19 @@ public sealed partial class BackstageView : UserControl
         }
     }
 
+    private async void OnCheckUpdatesClick(object sender, RoutedEventArgs e)
+    {
+        CheckUpdatesButton.IsEnabled = false;
+        try
+        {
+            await App.CheckForUpdatesNowAsync();
+        }
+        finally
+        {
+            CheckUpdatesButton.IsEnabled = true;
+        }
+    }
+
     private void OnRevealFolderClick(object sender, RoutedEventArgs e)
     {
         var filePath = _viewModel?.Snapshot?.FilePath;
