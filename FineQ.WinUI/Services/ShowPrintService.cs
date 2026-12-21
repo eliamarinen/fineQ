@@ -689,7 +689,7 @@ internal sealed class ShowPrintService
         int column,
         string text,
         SolidColorBrush foreground,
-        FontWeight weight,
+        global::Windows.UI.Text.FontWeight weight,
         HorizontalAlignment alignment)
     {
         var cell = new TextBlock
