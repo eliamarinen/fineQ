@@ -2,15 +2,15 @@
 <!--
     fineQ main window.
 
-    Uses the fully native WinUI 3 / Windows window frame (title bar, icon,
-    caption buttons, and Snap Layouts) and hosts a root Frame that always
+    Extends content into the native Windows title bar over Mica while keeping
+    native caption buttons and Snap Layouts, and hosts a root Frame that always
     navigates to MainPage. Nothing in this window creates the workspace: App
     composes the core and the view model, then MainPage builds the shell views
     on top of it.
 
-    While the welcome surface is shown, the window opens at a compact 680 x 420
-    DIP size. Once a show opens, it expands to the macOS-matching workspace
-    default: work area inset by 64 DIPs, clamped to 780 x 520..1280 x 880 DIPs.
+    Opens at the macOS-matching workspace default: work area inset by 64 DIPs,
+    clamped to 780 x 520..1280 x 880 DIPs. The pre-show start screen lives in
+    the separate WelcomeWindow.
 -->
 <Window
     x:Class="FineQ_WinUI.MainWindow"
@@ -22,6 +22,39 @@
     mc:Ignorable="d">
 
     <Grid x:Name="WindowRoot">
-        <Frame x:Name="RootFrame" />
+        <Grid.RowDefinitions>
+            <RowDefinition Height="32" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid
+            x:Name="AppTitleBar"
+            Grid.Row="0"
+            Padding="14,0,140,0"
+            Background="Transparent"
+            ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Image
+                Grid.Column="0"
+                Width="16"
+                Height="16"
+                VerticalAlignment="Center"
+                AutomationProperties.AccessibilityView="Raw"
+                Source="{StaticResource FineQAppIconImage}"
+                Stretch="Uniform" />
+            <TextBlock
+                x:Name="TitleBarText"
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                FontSize="12"
+                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                Text="fineQ"
+                TextTrimming="CharacterEllipsis" />
+        </Grid>
+
+        <Frame x:Name="RootFrame" Grid.Row="1" />
     </Grid>
 </Window>

@@ -12,15 +12,19 @@ namespace FineQ.Windows.Views;
 /// <summary>
 /// Standalone splash window built on <see cref="WinUIEx.SplashScreen"/> for
 /// unpackaged WinUI 3 startup. Runs core composition inside <see cref="OnLoading"/>
-/// and holds briefly so the native Fluent backdrop and progress ring never flash.
+/// and holds briefly so the native Fluent backdrop and progress bar never flash.
 /// </summary>
 public sealed partial class LaunchSplashWindow : WinUIEx.SplashScreen
 {
+    private const double SplashWidth = 480;
+    private const double SplashHeight = 320;
     private static readonly TimeSpan MinimumDwell = TimeSpan.FromMilliseconds(450);
 
-    public LaunchSplashWindow() : base(typeof(MainWindow))
+    public LaunchSplashWindow() : base(typeof(WelcomeWindow))
     {
         InitializeComponent();
+        Width = SplashWidth;
+        Height = SplashHeight;
 
         if (MicaController.IsSupported())
         {
@@ -46,7 +50,7 @@ public sealed partial class LaunchSplashWindow : WinUIEx.SplashScreen
         {
             if (App.Current is App app)
             {
-                await app.ComposeCoreAsync(UpdateStatus);
+                await app.ComposeCoreAsync(UpdateProgress);
             }
         }
         catch (Exception error)
@@ -59,30 +63,36 @@ public sealed partial class LaunchSplashWindow : WinUIEx.SplashScreen
             return;
         }
 
-        UpdateStatus("Ready");
+        UpdateProgress("Ready", 100);
         var remaining = MinimumDwell - started.Elapsed;
         if (remaining > TimeSpan.Zero)
         {
             await Task.Delay(remaining);
         }
-
-        LoadingRing.IsActive = false;
     }
 
-    private void UpdateStatus(string message)
+    private void UpdateProgress(string message, double percent)
     {
-        if (string.IsNullOrWhiteSpace(message))
+        var clamped = Math.Clamp(percent, 0, 100);
+
+        void Apply()
         {
-            return;
+            if (!string.IsNullOrWhiteSpace(message))
+            {
+                StatusText.Text = message;
+            }
+
+            LoadingBar.Value = clamped;
+            PercentText.Text = $"{Math.Round(clamped):0}%";
         }
 
         if (DispatcherQueue is { HasThreadAccess: false } queue)
         {
-            queue.TryEnqueue(() => StatusText.Text = message);
+            queue.TryEnqueue(Apply);
             return;
         }
 
-        StatusText.Text = message;
+        Apply();
     }
 
     private static string ResolveVersion()

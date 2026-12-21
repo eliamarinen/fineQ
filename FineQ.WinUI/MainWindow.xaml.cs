@@ -27,10 +27,6 @@ namespace FineQ_WinUI;
 /// </remarks>
 public sealed partial class MainWindow : Window
 {
-    private const int WelcomeWidth = 680;
-    private const int WelcomeHeight = 420;
-    private const int MinWelcomeWidth = 580;
-    private const int MinWelcomeHeight = 380;
     private const int MaxDefaultWidth = 1280;
     private const int MaxDefaultHeight = 880;
     private const int MinDefaultWidth = 780;
@@ -38,7 +34,6 @@ public sealed partial class MainWindow : Window
     private const int WorkAreaInset = 64;
 
     private bool _initialSizeApplied;
-    private bool _isWelcomeMode = true;
     private long _lastPanicSelectedTick;
 
     public MainWindow()
@@ -63,6 +58,9 @@ public sealed partial class MainWindow : Window
         // sizing here too would jump from an unscaled 1.0 size on high-DPI screens.
 
         WindowIconHelper.Apply(this);
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+        Activated += OnWindowActivated;
 
         RootFrame.Navigate(typeof(MainPage));
 
@@ -95,32 +93,25 @@ public sealed partial class MainWindow : Window
     internal void PrepareShell() => Page?.PrepareShell();
 
     /// <summary>
-    /// Updates the native window and taskbar title. MainPage builds the text
-    /// from the workspace title and its dirty marker.
+    /// Updates the native window, taskbar, and extended title bar text. MainPage
+    /// builds the text from the workspace title and its dirty marker.
     /// </summary>
     internal void SetTitle(string title)
     {
-        Title = string.IsNullOrWhiteSpace(title) ? "fineQ" : title;
+        var resolved = string.IsNullOrWhiteSpace(title) ? "fineQ" : title;
+        Title = resolved;
+        TitleBarText.Text = resolved;
     }
 
-    /// <summary>
-    /// Switches the window between the compact welcome dimensions and the full
-    /// show workspace dimensions.
-    /// </summary>
-    internal void SetWelcomeMode(bool isWelcome)
+    private void OnWindowActivated(object sender, WindowActivatedEventArgs args)
     {
-        if (_isWelcomeMode == isWelcome)
+        var key = args.WindowActivationState == WindowActivationState.Deactivated
+            ? "TextFillColorTertiaryBrush"
+            : "TextFillColorPrimaryBrush";
+        if (Application.Current.Resources.TryGetValue(key, out var value) && value is Brush brush)
         {
-            return;
+            TitleBarText.Foreground = brush;
         }
-
-        _isWelcomeMode = isWelcome;
-        if (!_initialSizeApplied)
-        {
-            return;
-        }
-
-        ApplyWindowSizeForMode();
     }
 
     private void CenterOnPrimaryDisplay()
@@ -136,22 +127,12 @@ public sealed partial class MainWindow : Window
 
         var workWidthDip = work.Width / scale;
         var workHeightDip = work.Height / scale;
-        double widthDip;
-        double heightDip;
-        if (_isWelcomeMode)
-        {
-            widthDip = Math.Min(workWidthDip, WelcomeWidth);
-            heightDip = Math.Min(workHeightDip, WelcomeHeight);
-        }
-        else
-        {
-            // The macOS minimum is a design target, not a reason to overflow a small
-            // or high-DPI display: clamp to the work area last.
-            widthDip = Math.Min(workWidthDip,
-                Math.Min(MaxDefaultWidth, Math.Max(MinDefaultWidth, workWidthDip - WorkAreaInset)));
-            heightDip = Math.Min(workHeightDip,
-                Math.Min(MaxDefaultHeight, Math.Max(MinDefaultHeight, workHeightDip - WorkAreaInset)));
-        }
+        // The macOS minimum is a design target, not a reason to overflow a small
+        // or high-DPI display: clamp to the work area last.
+        var widthDip = Math.Min(workWidthDip,
+            Math.Min(MaxDefaultWidth, Math.Max(MinDefaultWidth, workWidthDip - WorkAreaInset)));
+        var heightDip = Math.Min(workHeightDip,
+            Math.Min(MaxDefaultHeight, Math.Max(MinDefaultHeight, workHeightDip - WorkAreaInset)));
 
         var width = (int)Math.Round(widthDip * scale);
         var height = (int)Math.Round(heightDip * scale);
@@ -211,10 +192,8 @@ public sealed partial class MainWindow : Window
 
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
         var work = area.WorkArea;
-        var targetMinWidth = _isWelcomeMode ? MinWelcomeWidth : MinDefaultWidth;
-        var targetMinHeight = _isWelcomeMode ? MinWelcomeHeight : MinDefaultHeight;
-        var minWidthDip = Math.Min(targetMinWidth, (int)Math.Floor(work.Width / scale));
-        var minHeightDip = Math.Min(targetMinHeight, (int)Math.Floor(work.Height / scale));
+        var minWidthDip = Math.Min(MinDefaultWidth, (int)Math.Floor(work.Width / scale));
+        var minHeightDip = Math.Min(MinDefaultHeight, (int)Math.Floor(work.Height / scale));
 
         presenter.PreferredMinimumWidth = (int)Math.Ceiling(Math.Max(1, minWidthDip) * scale);
         presenter.PreferredMinimumHeight = (int)Math.Ceiling(Math.Max(1, minHeightDip) * scale);

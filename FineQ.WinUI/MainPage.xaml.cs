@@ -5,7 +5,6 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using FineQ.Windows.ViewModels;
 using FineQ.Windows.Views;
-using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Input;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -13,7 +12,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using uniffi.fineq_ffi;
-using Windows.Graphics;
 
 namespace FineQ_WinUI;
 
@@ -50,7 +48,6 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
 
     private bool _shellPrepared;
     private bool _warningsOpen;
-    private Window? _settingsWindow;
     private bool _inspectorDragging;
     private double _inspectorDragStartY;
     private double _inspectorDragStartHeight;
@@ -66,7 +63,7 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
     internal WorkspaceViewModel Workspace => App.Workspace;
 
     /// <summary>True while the cue list and inspector should be on screen.</summary>
-    public bool IsShowVisible => App.Workspace is { ShowsWelcome: false };
+    public bool IsShowVisible => true;
 
     /// <summary>True while the core has stopped after an internal fault.</summary>
     public bool HasEngineFault => App.Workspace?.Snapshot?.EngineFaulted == true;
@@ -103,14 +100,12 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
         // shell. x:Bind-based views read App.Workspace directly.
         ShellRoot.DataContext = workspace;
 
-        WelcomeHost.Content = new WelcomeView { DataContext = workspace };
         TransportHost.Content = new TransportBar { DataContext = workspace };
         CueToolsHost.Content = new CueToolsBar { DataContext = workspace };
         CueListHost.Content = new CueListView { DataContext = workspace };
         InspectorHost.Content = new InspectorView { DataContext = workspace };
 
         workspace.PropertyChanged += OnWorkspacePropertyChanged;
-        workspace.ShowSettingsRequested += OnShowSettingsRequested;
         workspace.ShowWarningsRequested += OnShowWarningsRequested;
         workspace.ToggleInspectorRequested += OnToggleInspectorRequested;
         workspace.NavigateToIssueRequested += OnNavigateToIssueRequested;
@@ -120,14 +115,13 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
         _shellPrepared = true;
         ShellRoot.Visibility = Visibility.Visible;
 
-        UpdateChrome();
         UpdateWindowTitle();
         RefreshNotices();
     }
 
     /// <summary>
     /// Stops the shell before the window goes away: event subscriptions are
-    /// removed and the Settings window is closed. App disposes the core and the
+    /// removed. App owns the Settings window and disposes the core and the
     /// sink afterwards.
     /// </summary>
     internal void ShutdownShell()
@@ -136,7 +130,6 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
         if (workspace is not null)
         {
             workspace.PropertyChanged -= OnWorkspacePropertyChanged;
-            workspace.ShowSettingsRequested -= OnShowSettingsRequested;
             workspace.ShowWarningsRequested -= OnShowWarningsRequested;
             workspace.ToggleInspectorRequested -= OnToggleInspectorRequested;
             workspace.NavigateToIssueRequested -= OnNavigateToIssueRequested;
@@ -144,8 +137,6 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
             workspace.MovePlayheadPromptRequested -= OnMovePlayheadPromptRequested;
         }
 
-        _settingsWindow?.Close();
-        _settingsWindow = null;
         _shellPrepared = false;
     }
 
@@ -153,11 +144,6 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
     {
         switch (e.PropertyName)
         {
-            case nameof(WorkspaceViewModel.ShowsWelcome):
-                Notify(nameof(IsShowVisible));
-                UpdateChrome();
-                break;
-
             case nameof(WorkspaceViewModel.IsDirty):
                 // The dirty marker lives in the window title now; the old
                 // status-strip text is gone.
@@ -207,20 +193,6 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
         }
     }
 
-    /// <summary>
-    /// The welcome surface is pre-show: no transport until a show exists, which
-    /// matches the frozen WPF shell.
-    /// </summary>
-    private void UpdateChrome()
-    {
-        var welcome = App.Workspace?.ShowsWelcome ?? true;
-        TransportHost.Visibility = welcome ? Visibility.Collapsed : Visibility.Visible;
-        if (App.Window is MainWindow window)
-        {
-            window.SetWelcomeMode(welcome);
-        }
-    }
-
     private void UpdateWindowTitle()
     {
         if (App.Window is not MainWindow window)
@@ -236,55 +208,6 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
         }
 
         window.SetTitle(title);
-    }
-
-    private void OnShowSettingsRequested(object? sender, EventArgs e)
-    {
-        var workspace = App.Workspace;
-        if (workspace is null)
-        {
-            return;
-        }
-
-        if (_settingsWindow is null)
-        {
-            var view = new SettingsView { DataContext = workspace };
-            var host = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
-            host.Children.Add(view);
-
-            _settingsWindow = new Window
-            {
-                Title = "fineQ Settings",
-                Content = host,
-            };
-
-            if (MicaController.IsSupported())
-            {
-                _settingsWindow.SystemBackdrop = new MicaBackdrop();
-            }
-            else if (Application.Current.Resources.TryGetValue(
-                         "ApplicationPageBackgroundThemeBrush",
-                         out var pageBg)
-                     && pageBg is Brush fallbackBrush)
-            {
-                host.Background = fallbackBrush;
-            }
-
-            FineQ.Windows.Services.WindowIconHelper.Apply(_settingsWindow);
-
-            try
-            {
-                _settingsWindow.AppWindow.Resize(new SizeInt32(760, 700));
-            }
-            catch (Exception)
-            {
-                // A resize failure must not stop Settings from opening.
-            }
-
-            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
-        }
-
-        _settingsWindow.Activate();
     }
 
     private sealed record WarningCardInfo(

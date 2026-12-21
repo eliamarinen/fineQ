@@ -4,31 +4,29 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.System;
 using FineQ.Windows.Services;
 using FineQ.Windows.ViewModels;
 
 namespace FineQ.Windows.Views;
 
 /// <summary>
-/// First-run / no-show surface: brand, New and Browse, recent shows, and file drop for
-/// audio files and portable <c>.fineq</c> shows. Visible only while
-/// <c>WorkspaceViewModel.ShowsWelcome</c> is true.
-///
-/// App hosts this view inside the shell. The view reads the workspace from its DataContext,
-/// so it works with the same DataContext the shell gives CueListView and TransportBar.
+/// First-run / no-show surface: header, filterable grouped recent shows, getting-started
+/// actions, and file drop for audio files and portable <c>.fineq</c> shows. Hosted in the
+/// dedicated <see cref="WelcomeWindow"/> until a show opens.
 /// </summary>
 public sealed partial class WelcomeView : UserControl, INotifyPropertyChanged
 {
     private WorkspaceViewModel? _viewModel;
     private WelcomeRecentItem? _menuEntry;
     private string? _statusMessage;
+    private string _filterText = string.Empty;
 
     public WelcomeView()
     {
@@ -49,17 +47,23 @@ public sealed partial class WelcomeView : UserControl, INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>
-    /// The workspace's recent-show entries projected for the list. The persisted entry type is
-    /// internal to the services layer, so the view exposes only display strings plus the entry
-    /// it needs for open, reveal and remove.
+    /// The workspace's recent-show entries grouped by recency and filtered by the search box.
     /// </summary>
-    public ObservableCollection<WelcomeRecentItem> RecentItems { get; } = new();
+    public ObservableCollection<WelcomeRecentGroup> RecentGroups { get; } = new();
 
     public Visibility RecentsVisibility =>
-        RecentItems.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        RecentGroups.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
 
     public Visibility RecentsEmptyVisibility =>
-        RecentItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        RecentGroups.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    public string EmptyRecentsTitle =>
+        HasFilterText ? "No matching shows" : "No recent shows";
+
+    public string EmptyRecentsSubtitle =>
+        HasFilterText
+            ? "Try a different show name or folder path."
+            : "Shows you open will appear here for quick access.";
 
     public string? StatusMessage
     {
@@ -85,6 +89,8 @@ public sealed partial class WelcomeView : UserControl, INotifyPropertyChanged
 
     public string OutputErrorText => _viewModel?.OutputError ?? string.Empty;
 
+    private bool HasFilterText => !string.IsNullOrWhiteSpace(_filterText);
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         AttachToDataContext();
@@ -105,7 +111,6 @@ public sealed partial class WelcomeView : UserControl, INotifyPropertyChanged
         var viewModel = DataContext as WorkspaceViewModel ?? FineQ_WinUI.App.Workspace;
         if (viewModel == null)
         {
-            UpdateVisibility();
             return;
         }
 
@@ -116,12 +121,12 @@ public sealed partial class WelcomeView : UserControl, INotifyPropertyChanged
 
         NewShowButton.Command = _viewModel.NewCommand;
         BrowseShowsButton.Command = _viewModel.OpenCommand;
+        SettingsLinkButton.Command = _viewModel.ShowSettingsCommand;
         DismissErrorButton.Command = _viewModel.DismissErrorCommand;
 
         RaiseRecentPropertyChanged();
         RaisePropertyChanged(nameof(ErrorVisibility));
         RaisePropertyChanged(nameof(OutputErrorText));
-        UpdateVisibility();
     }
 
     private void DetachFromDataContext()
@@ -138,12 +143,12 @@ public sealed partial class WelcomeView : UserControl, INotifyPropertyChanged
 
         NewShowButton.Command = null;
         BrowseShowsButton.Command = null;
+        SettingsLinkButton.Command = null;
         DismissErrorButton.Command = null;
 
         RaiseRecentPropertyChanged();
         RaisePropertyChanged(nameof(ErrorVisibility));
         RaisePropertyChanged(nameof(OutputErrorText));
-        Visibility = Visibility.Collapsed;
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -152,10 +157,6 @@ public sealed partial class WelcomeView : UserControl, INotifyPropertyChanged
         {
             RaisePropertyChanged(nameof(ErrorVisibility));
             RaisePropertyChanged(nameof(OutputErrorText));
-        }
-        else if (e.PropertyName == nameof(WorkspaceViewModel.ShowsWelcome))
-        {
-            UpdateVisibility();
         }
     }
 
@@ -169,30 +170,104 @@ public sealed partial class WelcomeView : UserControl, INotifyPropertyChanged
         RaiseRecentPropertyChanged();
     }
 
-    private void UpdateVisibility()
-    {
-        Visibility = _viewModel?.ShowsWelcome == true
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-    }
-
     private void RaiseRecentPropertyChanged()
     {
-        RebuildRecentItems();
+        RebuildRecentGroups();
         RaisePropertyChanged(nameof(RecentsVisibility));
         RaisePropertyChanged(nameof(RecentsEmptyVisibility));
+        RaisePropertyChanged(nameof(EmptyRecentsTitle));
+        RaisePropertyChanged(nameof(EmptyRecentsSubtitle));
     }
 
-    private void RebuildRecentItems()
+    private void RebuildRecentGroups()
     {
-        RecentItems.Clear();
-        if (_viewModel != null)
+        RecentGroups.Clear();
+        if (_viewModel == null)
         {
-            foreach (RecentShowEntry entry in _viewModel.RecentShowEntries)
+            return;
+        }
+
+        var query = _filterText.Trim();
+        var today = DateTime.Today;
+        var yesterday = today.AddDays(-1);
+        var weekStart = today.AddDays(-6);
+
+        var todayItems = new List<WelcomeRecentItem>();
+        var yesterdayItems = new List<WelcomeRecentItem>();
+        var thisWeekItems = new List<WelcomeRecentItem>();
+        var olderItems = new List<WelcomeRecentItem>();
+
+        foreach (RecentShowEntry entry in _viewModel.RecentShowEntries)
+        {
+            if (query.Length > 0
+                && entry.DisplayName.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0
+                && entry.Path.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0)
             {
-                RecentItems.Add(new WelcomeRecentItem(entry));
+                continue;
+            }
+
+            var modified = ResolveLastModified(entry.Path);
+            var item = new WelcomeRecentItem(entry, modified);
+            if (modified is { } stamp)
+            {
+                var date = stamp.Date;
+                if (date >= today)
+                {
+                    todayItems.Add(item);
+                }
+                else if (date == yesterday)
+                {
+                    yesterdayItems.Add(item);
+                }
+                else if (date >= weekStart)
+                {
+                    thisWeekItems.Add(item);
+                }
+                else
+                {
+                    olderItems.Add(item);
+                }
+            }
+            else
+            {
+                olderItems.Add(item);
             }
         }
+
+        AddGroupIfAny("Today", todayItems);
+        AddGroupIfAny("Yesterday", yesterdayItems);
+        AddGroupIfAny("This week", thisWeekItems);
+        AddGroupIfAny("Older", olderItems);
+    }
+
+    private void AddGroupIfAny(string title, List<WelcomeRecentItem> items)
+    {
+        if (items.Count > 0)
+        {
+            RecentGroups.Add(new WelcomeRecentGroup(title, items));
+        }
+    }
+
+    private static DateTime? ResolveLastModified(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                return Directory.GetLastWriteTime(path);
+            }
+
+            if (File.Exists(path))
+            {
+                return File.GetLastWriteTime(path);
+            }
+        }
+        catch (Exception)
+        {
+            // Timestamps are decorative; skip inaccessible metadata without blocking recents.
+        }
+
+        return null;
     }
 
     private void OpenRecent(RecentShowEntry? entry)
@@ -221,48 +296,79 @@ public sealed partial class WelcomeView : UserControl, INotifyPropertyChanged
     }
 
     private void OnDismissStatus(object sender, RoutedEventArgs e)
+        => StatusMessage = null;
+
+    private void OnRecentFilterChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
-        StatusMessage = null;
+        if (args.Reason is not (AutoSuggestionBoxTextChangeReason.UserInput
+            or AutoSuggestionBoxTextChangeReason.ProgrammaticChange))
+        {
+            return;
+        }
+
+        _filterText = sender.Text ?? string.Empty;
+        RaiseRecentPropertyChanged();
     }
 
-    private void OnRecentDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    private void OnToggleGroup(object sender, RoutedEventArgs e)
     {
-        var item = EntryFrom(e.OriginalSource as DependencyObject)
-                   ?? RecentList.SelectedItem as WelcomeRecentItem;
-        if (item != null)
+        if (sender is FrameworkElement { DataContext: WelcomeRecentGroup group })
+        {
+            group.IsExpanded = !group.IsExpanded;
+        }
+    }
+
+    private void OnRecentItemClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: WelcomeRecentItem item })
         {
             OpenRecent(item.Entry);
         }
     }
 
-    private void OnRecentKeyDown(object sender, KeyRoutedEventArgs e)
+    private async void OnImportAudioClick(object sender, RoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.Enter && RecentList.SelectedItem is WelcomeRecentItem item)
+        try
         {
-            OpenRecent(item.Entry);
-            e.Handled = true;
+            if (_viewModel == null || FineQ_WinUI.App.Pickers == null)
+            {
+                return;
+            }
+
+            var files = await FineQ_WinUI.App.Pickers.PickAudioFilesAsync();
+            if (files.Count == 0)
+            {
+                return;
+            }
+
+            await _viewModel.ImportFilesAsync(files);
+            StatusMessage = null;
+        }
+        catch (Exception exception)
+        {
+            SetStatus($"Could not import audio files: {exception.Message}");
         }
     }
 
     private void OnRecentContextRequested(UIElement sender, ContextRequestedEventArgs args)
     {
         var item = EntryFrom(args.OriginalSource as DependencyObject)
-                   ?? RecentList.SelectedItem as WelcomeRecentItem;
+                   ?? (sender as FrameworkElement)?.DataContext as WelcomeRecentItem;
         if (item == null)
         {
             return;
         }
 
         _menuEntry = item;
-        if (Resources["RecentItemMenu"] is MenuFlyout menu)
+        if (Resources["RecentItemMenu"] is MenuFlyout menu && sender is FrameworkElement target)
         {
-            if (args.TryGetPosition(RecentList, out var position))
+            if (args.TryGetPosition(target, out var position))
             {
-                menu.ShowAt(RecentList, position);
+                menu.ShowAt(target, position);
             }
             else
             {
-                menu.ShowAt(RecentList);
+                menu.ShowAt(target);
             }
 
             args.Handled = true;
@@ -387,12 +493,60 @@ public sealed partial class WelcomeView : UserControl, INotifyPropertyChanged
     }
 }
 
+/// <summary>Collapsible recency bucket shown in the Welcome recent-shows list.</summary>
+public sealed class WelcomeRecentGroup : INotifyPropertyChanged
+{
+    private bool _isExpanded = true;
+
+    public WelcomeRecentGroup(string title, IEnumerable<WelcomeRecentItem> items)
+    {
+        Title = title;
+        Items = new ObservableCollection<WelcomeRecentItem>(items);
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public string Title { get; }
+
+    public ObservableCollection<WelcomeRecentItem> Items { get; }
+
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set
+        {
+            if (_isExpanded == value)
+            {
+                return;
+            }
+
+            _isExpanded = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsExpanded)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ItemsVisibility)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ChevronGlyph)));
+        }
+    }
+
+    public Visibility ItemsVisibility => _isExpanded ? Visibility.Visible : Visibility.Collapsed;
+
+    public string ChevronGlyph => _isExpanded ? "\uE70D" : "\uE76C";
+}
+
 /// <summary>One recent-show row. Only display strings cross the XAML boundary.</summary>
 public sealed class WelcomeRecentItem
 {
-    internal WelcomeRecentItem(RecentShowEntry entry)
+    internal WelcomeRecentItem(RecentShowEntry entry, DateTime? lastModified)
     {
         Entry = entry;
+        LastModifiedText = lastModified is { } stamp
+            ? stamp.ToString("g", CultureInfo.CurrentCulture)
+            : string.Empty;
+
+        var trimmed = entry.Path.TrimEnd(
+            System.IO.Path.DirectorySeparatorChar,
+            System.IO.Path.AltDirectorySeparatorChar);
+        var directory = System.IO.Path.GetDirectoryName(trimmed);
+        DirectoryPath = string.IsNullOrWhiteSpace(directory) ? entry.Path : directory;
     }
 
     internal RecentShowEntry Entry { get; }
@@ -400,4 +554,8 @@ public sealed class WelcomeRecentItem
     public string DisplayName => Entry.DisplayName;
 
     public string Path => Entry.Path;
+
+    public string DirectoryPath { get; }
+
+    public string LastModifiedText { get; }
 }

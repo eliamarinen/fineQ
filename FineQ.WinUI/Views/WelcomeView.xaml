@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <!--
-    First-run / no-show surface: brand, New Show, Open Show, recent shows, and file drop for
-    audio files and portable .fineq shows. Renders directly over the native Mica window base.
+    First-run / no-show start window: header, filterable grouped recent shows on the left,
+    stacked getting-started action cards on the right, and window-wide file drop for audio
+    files and portable .fineq shows. Renders directly over the native Mica window base.
 -->
 <UserControl
     x:Class="FineQ.Windows.Views.WelcomeView"
@@ -11,8 +12,8 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:views="using:FineQ.Windows.Views"
     x:Name="Root"
-    MinWidth="580"
-    MinHeight="380"
+    MinWidth="740"
+    MinHeight="480"
     AllowDrop="True"
     AutomationProperties.Name="Welcome"
     DragLeave="OnDragLeave"
@@ -29,246 +30,425 @@
             <MenuFlyoutItem Click="OnClearRecentsMenu" Text="Clear Recents" />
         </MenuFlyout>
 
-        <Style x:Key="RecentItemStyle" TargetType="ListViewItem">
-            <Setter Property="Margin" Value="0,0,0,4" />
-            <Setter Property="Padding" Value="10,9" />
+        <Style
+            x:Key="StartCardButtonStyle"
+            BasedOn="{StaticResource DefaultButtonStyle}"
+            TargetType="Button">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="18,16" />
+            <Setter Property="MinHeight" Value="72" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
+        <Style
+            x:Key="RecentRowButtonStyle"
+            BasedOn="{StaticResource SubtleButtonStyle}"
+            TargetType="Button">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="8,8" />
             <Setter Property="MinHeight" Value="0" />
             <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+
+        <Style
+            x:Key="GroupToggleButtonStyle"
+            BasedOn="{StaticResource SubtleButtonStyle}"
+            TargetType="Button">
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Padding" Value="4,4" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="CornerRadius" Value="4" />
         </Style>
     </UserControl.Resources>
 
     <Grid Background="Transparent">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="3*" MinWidth="280" />
-            <ColumnDefinition Width="2*" MinWidth="240" />
-        </Grid.ColumnDefinitions>
+        <Grid Margin="44,18,44,24">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
 
-        <!-- Brand & primary actions -->
-        <Border
-            Grid.Column="0"
-            Background="{ThemeResource LayerFillColorDefaultBrush}"
-            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-            BorderThickness="0,0,1,0">
+            <!-- Top header -->
             <StackPanel
-                MaxWidth="296"
-                Margin="28,24"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Spacing="0">
-                <Border
-                    Width="92"
-                    Height="92"
-                    HorizontalAlignment="Center"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    CornerRadius="20">
-                    <Image
-                        Width="72"
-                        Height="72"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        AutomationProperties.Name="fineQ icon"
-                        Source="{StaticResource FineQAppIconImage}"
-                        Stretch="Uniform" />
-                </Border>
-
+                Grid.Row="0"
+                Orientation="Horizontal"
+                Spacing="12">
+                <Image
+                    Width="36"
+                    Height="36"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="fineQ icon"
+                    Source="{StaticResource FineQAppIconImage}"
+                    Stretch="Uniform" />
                 <TextBlock
-                    Margin="0,14,0,0"
-                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
                     AutomationProperties.HeadingLevel="Level1"
                     FontFamily="{StaticResource DisplayFontFamily}"
-                    FontSize="32"
-                    FontWeight="SemiBold"
+                    FontSize="30"
+                    FontWeight="Normal"
                     Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                     Text="fineQ" />
-
                 <Border
-                    Margin="0,6,0,0"
-                    Padding="9,2"
-                    HorizontalAlignment="Center"
+                    Margin="2,4,0,0"
+                    Padding="8,2"
+                    VerticalAlignment="Center"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1"
                     CornerRadius="999">
                     <TextBlock
                         x:Name="VersionText"
-                        HorizontalAlignment="Center"
                         FontFamily="{StaticResource MonoFontFamily}"
                         FontSize="11"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Text="Version" />
                 </Border>
+            </StackPanel>
 
-                <Button
-                    x:Name="NewShowButton"
-                    Height="38"
-                    Margin="0,22,0,0"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Stretch"
-                    AutomationProperties.Name="New Show"
-                    Style="{StaticResource AccentButtonStyle}"
-                    ToolTipService.ToolTip="Create an empty show (Ctrl+N)">
-                    <Grid>
-                        <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="8">
-                            <TextBlock VerticalAlignment="Center" Style="{StaticResource GlyphTextStyle}" Text="&#xE710;" />
-                            <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="New Show" />
-                        </StackPanel>
-                        <TextBlock
-                            Margin="0,0,4,0"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Center"
-                            FontSize="11"
-                            Opacity="0.78"
-                            Text="Ctrl+N" />
-                    </Grid>
-                </Button>
+            <!-- Two-column body: Open recent (left) and Get started (right) -->
+            <Grid
+                Grid.Row="1"
+                Margin="0,28,0,0"
+                ColumnSpacing="48">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.2*" MinWidth="300" />
+                    <ColumnDefinition Width="*" MinWidth="280" MaxWidth="400" />
+                </Grid.ColumnDefinitions>
 
-                <Button
-                    x:Name="BrowseShowsButton"
-                    Height="38"
-                    Margin="0,8,0,0"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Stretch"
-                    AutomationProperties.Name="Browse Shows"
-                    Style="{StaticResource DefaultButtonStyle}"
-                    ToolTipService.ToolTip="Open a .fineq show or import audio files (Ctrl+O)">
-                    <Grid>
-                        <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="8">
-                            <TextBlock VerticalAlignment="Center" Style="{StaticResource GlyphTextStyle}" Text="&#xE8B7;" />
-                            <TextBlock VerticalAlignment="Center" Text="Open Show…" />
+                <!-- Left column: Open recent -->
+                <Grid Grid.Column="0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock
+                        Grid.Row="0"
+                        FontFamily="{StaticResource DisplayFontFamily}"
+                        FontSize="18"
+                        FontWeight="Normal"
+                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                        Text="Open recent" />
+
+                    <AutoSuggestBox
+                        x:Name="RecentFilterBox"
+                        Grid.Row="1"
+                        Margin="0,14,0,12"
+                        AutomationProperties.Name="Filter recent shows"
+                        PlaceholderText="Filter recent shows"
+                        QueryIcon="Find"
+                        TextChanged="OnRecentFilterChanged" />
+
+                    <ScrollViewer
+                        Grid.Row="2"
+                        Padding="0,0,6,0"
+                        HorizontalScrollBarVisibility="Disabled"
+                        VerticalScrollBarVisibility="Auto"
+                        Visibility="{x:Bind RecentsVisibility, Mode=OneWay}">
+                        <ItemsControl
+                            x:Name="RecentList"
+                            AutomationProperties.Name="Recent Shows"
+                            ItemsSource="{x:Bind RecentGroups}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="views:WelcomeRecentGroup">
+                                    <StackPanel Margin="0,0,0,10">
+                                        <Button
+                                            Margin="0,0,0,4"
+                                            AutomationProperties.Name="{x:Bind Title}"
+                                            Click="OnToggleGroup"
+                                            Style="{StaticResource GroupToggleButtonStyle}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    FontFamily="{StaticResource GlyphFontFamily}"
+                                                    FontSize="10"
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    Text="{x:Bind ChevronGlyph, Mode=OneWay}" />
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    FontSize="13"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                    Text="{x:Bind Title}" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <ItemsControl
+                                            ItemsSource="{x:Bind Items}"
+                                            Visibility="{x:Bind ItemsVisibility, Mode=OneWay}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="views:WelcomeRecentItem">
+                                                    <Button
+                                                        Margin="0,0,0,2"
+                                                        AutomationProperties.Name="{x:Bind DisplayName}"
+                                                        Click="OnRecentItemClick"
+                                                        ContextRequested="OnRecentContextRequested"
+                                                        Style="{StaticResource RecentRowButtonStyle}"
+                                                        ToolTipService.ToolTip="{x:Bind Path}">
+                                                        <Grid ColumnSpacing="12">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+
+                                                            <Border
+                                                                Grid.Column="0"
+                                                                Width="32"
+                                                                Height="32"
+                                                                VerticalAlignment="Center"
+                                                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                                                BorderThickness="1"
+                                                                CornerRadius="6">
+                                                                <TextBlock
+                                                                    HorizontalAlignment="Center"
+                                                                    VerticalAlignment="Center"
+                                                                    FontFamily="{StaticResource GlyphFontFamily}"
+                                                                    FontSize="15"
+                                                                    Foreground="{ThemeResource AccentBrush}"
+                                                                    Text="&#xE8A5;" />
+                                                            </Border>
+
+                                                            <Grid Grid.Column="1" VerticalAlignment="Center" RowSpacing="2">
+                                                                <Grid.RowDefinitions>
+                                                                    <RowDefinition Height="Auto" />
+                                                                    <RowDefinition Height="Auto" />
+                                                                </Grid.RowDefinitions>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+
+                                                                <TextBlock
+                                                                    Grid.Row="0"
+                                                                    Grid.Column="0"
+                                                                    Margin="0,0,12,0"
+                                                                    FontSize="13"
+                                                                    FontWeight="SemiBold"
+                                                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                                    Text="{x:Bind DisplayName}"
+                                                                    TextTrimming="CharacterEllipsis" />
+
+                                                                <TextBlock
+                                                                    Grid.Row="0"
+                                                                    Grid.Column="1"
+                                                                    VerticalAlignment="Center"
+                                                                    FontSize="11"
+                                                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                                    Text="{x:Bind LastModifiedText}" />
+
+                                                                <TextBlock
+                                                                    Grid.Row="1"
+                                                                    Grid.ColumnSpan="2"
+                                                                    FontSize="11"
+                                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                                    Text="{x:Bind DirectoryPath}"
+                                                                    TextTrimming="CharacterEllipsis" />
+                                                            </Grid>
+                                                        </Grid>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <Border
+                        Grid.Row="2"
+                        Padding="24"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Top"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Visibility="{x:Bind RecentsEmptyVisibility, Mode=OneWay}">
+                        <StackPanel HorizontalAlignment="Center" Spacing="6">
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                FontFamily="{StaticResource GlyphFontFamily}"
+                                FontSize="22"
+                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                Text="&#xE81C;" />
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{x:Bind EmptyRecentsTitle, Mode=OneWay}" />
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                FontSize="12"
+                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                Text="{x:Bind EmptyRecentsSubtitle, Mode=OneWay}"
+                                TextAlignment="Center"
+                                TextWrapping="Wrap" />
                         </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Right column: Get started -->
+                <Grid Grid.Column="1">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock
+                        Grid.Row="0"
+                        FontFamily="{StaticResource DisplayFontFamily}"
+                        FontSize="18"
+                        FontWeight="Normal"
+                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                        Text="Get started" />
+
+                    <StackPanel
+                        Grid.Row="1"
+                        Margin="0,14,0,0"
+                        Spacing="10">
+                        <Button
+                            x:Name="BrowseShowsButton"
+                            AutomationProperties.Name="Open a show"
+                            Style="{StaticResource StartCardButtonStyle}"
+                            ToolTipService.ToolTip="Open a local .fineq show bundle (Ctrl+O)">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    Grid.Column="0"
+                                    Width="28"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Top"
+                                    Margin="0,2,0,0"
+                                    FontFamily="{StaticResource GlyphFontFamily}"
+                                    FontSize="22"
+                                    Foreground="{ThemeResource AccentBrush}"
+                                    Text="&#xE8B7;" />
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <TextBlock
+                                        FontSize="15"
+                                        FontWeight="SemiBold"
+                                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                        Text="Open a show" />
+                                    <TextBlock
+                                        FontSize="12"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="Open a local .fineq show bundle (Ctrl+O)"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+
+                        <Button
+                            x:Name="ImportAudioButton"
+                            AutomationProperties.Name="Import audio files"
+                            Click="OnImportAudioClick"
+                            Style="{StaticResource StartCardButtonStyle}"
+                            ToolTipService.ToolTip="Create a new show from audio files">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    Grid.Column="0"
+                                    Width="28"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Top"
+                                    Margin="0,2,0,0"
+                                    FontFamily="{StaticResource GlyphFontFamily}"
+                                    FontSize="22"
+                                    Foreground="{ThemeResource AccentBrush}"
+                                    Text="&#xE8D6;" />
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <TextBlock
+                                        FontSize="15"
+                                        FontWeight="SemiBold"
+                                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                        Text="Import audio files" />
+                                    <TextBlock
+                                        FontSize="12"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="Start a show from WAV, MP3, AIFF, or FLAC files"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+
+                        <Button
+                            x:Name="NewShowButton"
+                            AutomationProperties.Name="Create a new show"
+                            Style="{StaticResource StartCardButtonStyle}"
+                            ToolTipService.ToolTip="Create an empty show (Ctrl+N)">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    Grid.Column="0"
+                                    Width="28"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Top"
+                                    Margin="0,2,0,0"
+                                    FontFamily="{StaticResource GlyphFontFamily}"
+                                    FontSize="22"
+                                    Foreground="{ThemeResource AccentBrush}"
+                                    Text="&#xE710;" />
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <TextBlock
+                                        FontSize="15"
+                                        FontWeight="SemiBold"
+                                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                        Text="Create a new show" />
+                                    <TextBlock
+                                        FontSize="12"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="Start with an empty cue list to add cues (Ctrl+N)"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+
+                        <HyperlinkButton
+                            x:Name="SettingsLinkButton"
+                            Margin="0,12,0,0"
+                            HorizontalAlignment="Center"
+                            AutomationProperties.Name="Configure devices and settings"
+                            Content="Configure devices &amp; settings &#x2192;"
+                            FontSize="13"
+                            ToolTipService.ToolTip="Audio, MIDI, OSC, and keyboard settings (Ctrl+,)" />
+
                         <TextBlock
-                            Margin="0,0,4,0"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Center"
+                            Margin="0,2,0,0"
+                            HorizontalAlignment="Center"
                             FontSize="11"
                             Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                            Text="Ctrl+O" />
-                    </Grid>
-                </Button>
-
-                <TextBlock
-                    Margin="0,16,0,0"
-                    HorizontalAlignment="Center"
-                    FontSize="12"
-                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                    Text="Drop a .fineq show or audio files anywhere in this window."
-                    TextAlignment="Center"
-                    TextWrapping="Wrap" />
-            </StackPanel>
-        </Border>
-
-        <!-- Recent shows -->
-        <Grid Grid.Column="1" Margin="20,22,20,16">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-
-            <TextBlock
-                Grid.Row="0"
-                Margin="4,0,0,10"
-                FontSize="12"
-                FontWeight="SemiBold"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="Recent shows" />
-
-            <ListView
-                x:Name="RecentList"
-                Grid.Row="1"
-                AutomationProperties.Name="Recent Shows"
-                Background="Transparent"
-                BorderThickness="0"
-                ContextRequested="OnRecentContextRequested"
-                DoubleTapped="OnRecentDoubleTapped"
-                IsItemClickEnabled="False"
-                ItemContainerStyle="{StaticResource RecentItemStyle}"
-                ItemsSource="{x:Bind RecentItems}"
-                KeyDown="OnRecentKeyDown"
-                SelectionMode="Single"
-                Visibility="{x:Bind RecentsVisibility, Mode=OneWay}">
-                <ListView.ItemTemplate>
-                    <DataTemplate x:DataType="views:WelcomeRecentItem">
-                        <Grid AutomationProperties.Name="{x:Bind DisplayName}" ColumnSpacing="10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Border
-                                Grid.Column="0"
-                                Width="32"
-                                Height="32"
-                                VerticalAlignment="Center"
-                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                BorderThickness="1"
-                                CornerRadius="6">
-                                <TextBlock
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Center"
-                                    FontFamily="{StaticResource GlyphFontFamily}"
-                                    FontSize="15"
-                                    Foreground="{ThemeResource AccentBrush}"
-                                    Text="&#xE8A5;" />
-                            </Border>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                <TextBlock
-                                    FontSize="13"
-                                    FontWeight="SemiBold"
-                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                                    Text="{x:Bind DisplayName}"
-                                    TextTrimming="CharacterEllipsis" />
-                                <TextBlock
-                                    FontSize="11"
-                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                    Text="{x:Bind Path}"
-                                    TextTrimming="CharacterEllipsis"
-                                    ToolTipService.ToolTip="{x:Bind Path}" />
-                            </StackPanel>
-                        </Grid>
-                    </DataTemplate>
-                </ListView.ItemTemplate>
-            </ListView>
-
-            <Border
-                Grid.Row="1"
-                Padding="20"
-                HorizontalAlignment="Stretch"
-                VerticalAlignment="Center"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Visibility="{x:Bind RecentsEmptyVisibility, Mode=OneWay}">
-                <StackPanel HorizontalAlignment="Center" Spacing="6">
-                    <TextBlock
-                        HorizontalAlignment="Center"
-                        FontFamily="{StaticResource GlyphFontFamily}"
-                        FontSize="22"
-                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                        Text="&#xE81C;" />
-                    <TextBlock
-                        HorizontalAlignment="Center"
-                        FontSize="13"
-                        FontWeight="SemiBold"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="No recent shows" />
-                    <TextBlock
-                        HorizontalAlignment="Center"
-                        FontSize="12"
-                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                        Text="Shows you open will appear here for quick access."
-                        TextAlignment="Center"
-                        TextWrapping="Wrap" />
-                </StackPanel>
-            </Border>
+                            Text="Or drop a .fineq show or audio files anywhere."
+                            TextAlignment="Center"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
         </Grid>
 
         <!-- Non-blocking feedback banners -->
         <StackPanel
-            Grid.ColumnSpan="2"
             Margin="16,0,16,18"
             HorizontalAlignment="Center"
             VerticalAlignment="Bottom"
@@ -332,7 +512,6 @@
         <!-- Drop target highlight -->
         <Rectangle
             x:Name="DropOverlay"
-            Grid.ColumnSpan="2"
             Margin="8"
             IsHitTestVisible="False"
             RadiusX="10"

@@ -12,9 +12,13 @@ using FineQ.Windows.Platform;
 using FineQ.Windows.Services;
 using FineQ.Windows.ViewModels;
 using FineQ.Windows.Views;
+using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using uniffi.fineq_ffi;
 using Velopack;
+using Windows.Graphics;
 
 namespace FineQ_WinUI;
 
@@ -49,6 +53,11 @@ public partial class App : Application
     private bool _shutdownStarted;
     private bool _shellReady;
     private bool _lastEngineFaulted;
+    private bool _openingMainWindow;
+    private bool _transitioningToMainWindow;
+    private WelcomeWindow? _welcomeWindow;
+    private MainWindow? _mainWindow;
+    private Window? _settingsWindow;
     private Window? _crashReportWindow;
     private Window? _errorWindow;
 
@@ -159,7 +168,7 @@ public partial class App : Application
 
             // WinUIEx.SplashScreen shows LaunchSplashWindow, awaits OnLoading()
             // (which calls ComposeCoreAsync), closes itself, and then delivers
-            // the constructed MainWindow here.
+            // the constructed WelcomeWindow here.
             var splash = new LaunchSplashWindow();
             splash.Completed += OnSplashCompleted;
         }
@@ -169,27 +178,34 @@ public partial class App : Application
         }
     }
 
-    private void OnSplashCompleted(object? sender, Window? mainWindow)
+    private void OnSplashCompleted(object? sender, Window? initialWindow)
     {
-        if (mainWindow is null)
+        if (initialWindow is null)
         {
-            ReportStartupFailure(new InvalidOperationException("Splash screen completed without creating the main window."));
+            ReportStartupFailure(new InvalidOperationException("Splash screen completed without creating the welcome window."));
             return;
         }
 
         try
         {
-            Window = mainWindow;
-            WindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(mainWindow);
+            Window = initialWindow;
+            WindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(initialWindow);
             UIDispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
 
-            mainWindow.Closed += OnMainWindowClosed;
-            if (mainWindow is MainWindow shell)
+            if (initialWindow is WelcomeWindow welcomeWindow)
             {
+                _welcomeWindow = welcomeWindow;
+                welcomeWindow.Closed += OnWelcomeWindowClosed;
+                welcomeWindow.PrepareWelcome();
+            }
+            else if (initialWindow is MainWindow shell)
+            {
+                _mainWindow = shell;
+                shell.Closed += OnMainWindowClosed;
                 shell.PrepareShell();
             }
 
-            mainWindow.Activate();
+            initialWindow.Activate();
 
             _shellReady = true;
             DrainPendingErrors();
@@ -203,7 +219,121 @@ public partial class App : Application
         }
     }
 
-    internal async Task ComposeCoreAsync(Action<string>? reportStatus = null)
+    private void RequestOpenMainWindow()
+    {
+        if (_shutdownStarted || _mainWindow is not null || _openingMainWindow)
+        {
+            return;
+        }
+
+        _openingMainWindow = true;
+        if (UIDispatcher is not null && !UIDispatcher.TryEnqueue(OpenMainWindow))
+        {
+            OpenMainWindow();
+        }
+    }
+
+    private void OpenMainWindow()
+    {
+        if (_shutdownStarted || _mainWindow is not null)
+        {
+            _openingMainWindow = false;
+            return;
+        }
+
+        try
+        {
+            var mainWindow = new MainWindow();
+            _mainWindow = mainWindow;
+            Window = mainWindow;
+            WindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(mainWindow);
+
+            mainWindow.Closed += OnMainWindowClosed;
+            mainWindow.PrepareShell();
+            mainWindow.Activate();
+
+            if (_welcomeWindow is { } welcome)
+            {
+                _transitioningToMainWindow = true;
+                welcome.Closed -= OnWelcomeWindowClosed;
+                _welcomeWindow = null;
+                welcome.Close();
+            }
+        }
+        catch (Exception error)
+        {
+            _openingMainWindow = false;
+            ReportStartupFailure(error);
+        }
+        finally
+        {
+            _openingMainWindow = false;
+        }
+    }
+
+    private void OnWelcomeWindowClosed(object sender, WindowEventArgs args)
+    {
+        if (ReferenceEquals(_welcomeWindow, sender))
+        {
+            _welcomeWindow = null;
+        }
+
+        if (!_transitioningToMainWindow && _mainWindow is null)
+        {
+            Shutdown();
+        }
+    }
+
+    private void OnShowSettingsRequested(object? sender, EventArgs e)
+    {
+        var workspace = Workspace;
+        if (workspace is null || _shutdownStarted)
+        {
+            return;
+        }
+
+        if (_settingsWindow is null)
+        {
+            var view = new SettingsView { DataContext = workspace };
+            var host = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+            host.Children.Add(view);
+
+            _settingsWindow = new Window
+            {
+                Title = "fineQ Settings",
+                Content = host,
+            };
+
+            if (MicaController.IsSupported())
+            {
+                _settingsWindow.SystemBackdrop = new MicaBackdrop();
+            }
+            else if (Current.Resources.TryGetValue(
+                         "ApplicationPageBackgroundThemeBrush",
+                         out var pageBg)
+                     && pageBg is Brush fallbackBrush)
+            {
+                host.Background = fallbackBrush;
+            }
+
+            WindowIconHelper.Apply(_settingsWindow);
+
+            try
+            {
+                _settingsWindow.AppWindow.Resize(new SizeInt32(760, 700));
+            }
+            catch (Exception)
+            {
+                // A resize failure must not stop Settings from opening.
+            }
+
+            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        }
+
+        _settingsWindow.Activate();
+    }
+
+    internal async Task ComposeCoreAsync(Action<string, double>? reportProgress = null)
     {
         if (_shutdownStarted)
         {
@@ -214,14 +344,14 @@ public partial class App : Application
         // synchronous engine construction runs on the UI thread.
         await Task.Delay(30);
 
-        reportStatus?.Invoke("Initializing diagnostics…");
+        reportProgress?.Invoke("Initializing diagnostics…", 15);
         // Starts the local heartbeat and detects a previous run that never shut
         // down. Nothing is uploaded unless the operator has already opted in.
         CrashReporter.Current.Initialize();
         BugSplatCrashService.TryInitialize();
         AppLog.Info("APP_START");
 
-        reportStatus?.Invoke("Starting audio engine…");
+        reportProgress?.Invoke("Starting audio engine…", 40);
         // The sink is created first because the live core owns it for its
         // lifetime. It queues output work and never calls back into Core from
         // Enqueue().
@@ -234,7 +364,7 @@ public partial class App : Application
         // the first cue can start.
         Sink.AttachCore(Core);
 
-        reportStatus?.Invoke("Scanning devices…");
+        reportProgress?.Invoke("Scanning devices…", 75);
         // Seed the OSC loopback guard from the engine's saved listener
         // settings, then report the current devices. AttachCore() already
         // reports devices once; the explicit call keeps startup correct if that
@@ -244,7 +374,7 @@ public partial class App : Application
         Sink.ConfigureOscListener(startupSnapshot.OscEnabled, startupSnapshot.OscListenPort);
         Sink.ReportDevices();
 
-        reportStatus?.Invoke("Loading workspace…");
+        reportProgress?.Invoke("Loading workspace…", 95);
 
         // The dialog, picker and clipboard services read App statics at call
         // time, so they need no arguments. The dispatcher wraps the UI queue.
@@ -256,6 +386,7 @@ public partial class App : Application
         Workspace = new WorkspaceViewModel(Core, Sink, dispatcher, Dialogs, Pickers, Clipboard);
         Workspace.PropertyChanged += OnWorkspacePropertyChanged;
         Workspace.FailureReported += OnWorkspaceFailure;
+        Workspace.ShowSettingsRequested += OnShowSettingsRequested;
 
         // The visible startup surface is Welcome: no cue list, no transport,
         // until the operator creates a show, opens one or drops a file.
@@ -300,12 +431,20 @@ public partial class App : Application
 
         try
         {
+            _settingsWindow?.Close();
+            _settingsWindow = null;
+            if (_welcomeWindow is { } welcome)
+            {
+                welcome.Closed -= OnWelcomeWindowClosed;
+                _welcomeWindow = null;
+                welcome.Close();
+            }
             _crashReportWindow?.Close();
             _errorWindow?.Close();
         }
         catch (Exception error)
         {
-            Debug.WriteLine($"Could not close the report windows: {error}");
+            Debug.WriteLine($"Could not close the auxiliary windows: {error}");
         }
 
         try
@@ -314,6 +453,7 @@ public partial class App : Application
             {
                 Workspace.PropertyChanged -= OnWorkspacePropertyChanged;
                 Workspace.FailureReported -= OnWorkspaceFailure;
+                Workspace.ShowSettingsRequested -= OnShowSettingsRequested;
             }
         }
         catch (Exception error)
@@ -496,6 +636,16 @@ public partial class App : Application
 
     private void OnWorkspacePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(WorkspaceViewModel.ShowsWelcome))
+        {
+            if (Workspace?.ShowsWelcome == false)
+            {
+                RequestOpenMainWindow();
+            }
+
+            return;
+        }
+
         if (e.PropertyName is not nameof(WorkspaceViewModel.Snapshot))
         {
             return;

@@ -8,12 +8,11 @@
       * Divider
       * CueToolsBar                   cue-kind and transport-cue toolbox strip
       * Divider
-      * WelcomeView                   pre-show surface when Workspace.ShowsWelcome
       * CueListView + InspectorView   show surface, cue list above a divider and inspector
 
     The shell views are created in code by PrepareShell() rather than declared
-    here. WinUIEx.SplashScreen composes the core and workspace before MainWindow
-    activates, so the views always see a valid App.Workspace when built.
+    here. App creates MainWindow only after WelcomeWindow hands off a show, so
+    the views always see a valid App.Workspace when built.
 -->
 <Page
     x:Class="FineQ_WinUI.MainPage"
@@ -121,13 +120,6 @@
                 Visibility="{x:Bind IsShowVisible, Mode=OneWay}" />
 
             <Grid Grid.Row="5">
-                <ContentControl
-                    x:Name="WelcomeHost"
-                    HorizontalContentAlignment="Stretch"
-                    VerticalContentAlignment="Stretch"
-                    IsTabStop="False"
-                    Visibility="{x:Bind Workspace.ShowsWelcome, Mode=OneWay}" />
-
                 <Grid x:Name="ShowRoot" Visibility="{x:Bind IsShowVisible, Mode=OneWay}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="2*" MinHeight="96" />
