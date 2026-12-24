@@ -47,6 +47,19 @@
                 VerticalContentAlignment="Stretch"
                 IsTabStop="False" />
 
+            <!-- Compact targets for onboarding tails; full-row hosts are too wide
+                 for TeachingTip to keep a centered tail inside the window. -->
+            <Border
+                x:Name="TransportOnboardingAnchor"
+                Grid.Row="0"
+                Width="160"
+                Height="34"
+                Margin="160,10,0,0"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Top"
+                Background="Transparent"
+                IsHitTestVisible="False" />
+
             <!-- Inline notices, matching the macOS shell's notice stack. -->
             <StackPanel
                 Grid.Row="1"
@@ -118,6 +131,18 @@
                 Visibility="{x:Bind IsShowVisible, Mode=OneWay}" />
 
             <Border
+                x:Name="CueToolsOnboardingAnchor"
+                Grid.Row="3"
+                Width="160"
+                Height="34"
+                Margin="160,4,0,0"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Top"
+                Background="Transparent"
+                IsHitTestVisible="False"
+                Visibility="{x:Bind IsShowVisible, Mode=OneWay}" />
+
+            <Border
                 Grid.Row="4"
                 Height="1"
                 Margin="0"
@@ -138,6 +163,17 @@
                         HorizontalContentAlignment="Stretch"
                         VerticalContentAlignment="Stretch"
                         IsTabStop="False" />
+
+                    <Border
+                        x:Name="CueListOnboardingAnchor"
+                        Grid.Row="0"
+                        Width="160"
+                        Height="28"
+                        Margin="160,0,0,0"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        Background="Transparent"
+                        IsHitTestVisible="False" />
 
                     <!-- A draggable full-width splitter resizes the cue list and inspector. -->
                     <local:SplitterBorder
@@ -165,6 +201,17 @@
                         HorizontalContentAlignment="Stretch"
                         VerticalContentAlignment="Stretch"
                         IsTabStop="False" />
+
+                    <Border
+                        x:Name="InspectorOnboardingAnchor"
+                        Grid.Row="2"
+                        Width="160"
+                        Height="28"
+                        Margin="160,10,0,0"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        Background="Transparent"
+                        IsHitTestVisible="False" />
                 </Grid>
             </Grid>
         </Grid>

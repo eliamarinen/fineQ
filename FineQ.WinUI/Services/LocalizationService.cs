@@ -23,7 +23,12 @@ public sealed class LocalizationService
 {
     public const string AutoCode = "auto";
 
-    public static LocalizationService Instance { get; } = new();
+    // Declared before Instance: static initializers run in textual order, and the
+    // Instance constructor calls ResolveEffectiveCode, which reads AvailableCodes.
+    private static readonly HashSet<string> AvailableCodes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "en", "hu", "zh", "es", "fr", "de", "pt", "ru", "ja", "ko", "ar", "hi",
+    };
 
     public static IReadOnlyList<AppLanguage> SupportedLanguages { get; } = new[]
     {
@@ -42,10 +47,7 @@ public sealed class LocalizationService
         new AppLanguage("hi", "हिन्दी (Hindi)"),
     };
 
-    private static readonly HashSet<string> AvailableCodes = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "en", "hu", "zh", "es", "fr", "de", "pt", "ru", "ja", "ko", "ar", "hi",
-    };
+    public static LocalizationService Instance { get; } = new();
 
     private readonly Dictionary<string, string> _english = new(StringComparer.Ordinal);
     private Dictionary<string, string> _active = new(StringComparer.Ordinal);

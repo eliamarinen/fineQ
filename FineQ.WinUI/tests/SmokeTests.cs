@@ -37,6 +37,7 @@ internal static class Program
 
         var tests = new (string Name, Action Body)[]
         {
+            ("Localization initializes on first access", LocalizationInitializes),
             ("Core.Live constructs with a stub OutputSink", LiveCoreConstructs),
             ("Snapshot/LiveState and transport calls work", SnapshotAndTransport),
             ("AddControlCue creates every preset action", AddControlCuePresets),
@@ -81,6 +82,13 @@ internal static class Program
 
         Console.WriteLine("RESULT: PASS (no QLab, audio hardware or MIDI hardware was used)");
         return 0;
+    }
+
+    private static void LocalizationInitializes()
+    {
+        AssertEx.Equal("Next", L.T("common.next"), "English fallback did not load");
+        AssertEx.NotBlank(LocalizationService.Instance.EffectiveCode, "no effective language was resolved");
+        AssertEx.True(LocalizationService.SupportedLanguages.Count > 1, "no languages are listed");
     }
 
     private static void LiveCoreConstructs()

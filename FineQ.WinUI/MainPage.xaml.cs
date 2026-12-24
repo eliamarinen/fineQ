@@ -57,6 +57,7 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
     private double _inspectorDragStartY;
     private double _inspectorDragStartHeight;
     private int _onboardingStep = -1;
+    private int _pendingOnboardingStep = -1;
     private bool _onboardingActive;
     private bool _onboardingTransitioning;
 
@@ -917,6 +918,7 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
         }
 
         _onboardingActive = true;
+        _pendingOnboardingStep = -1;
         _onboardingStep = 0;
         ShowOnboardingStep(0);
     }
@@ -953,19 +955,19 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
                         OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Center;
                         break;
                     case 1:
-                        OnboardingTip.Target = TransportHost;
+                        OnboardingTip.Target = TransportOnboardingAnchor;
                         OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Bottom;
                         break;
                     case 2:
-                        OnboardingTip.Target = CueToolsHost;
+                        OnboardingTip.Target = CueToolsOnboardingAnchor;
                         OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Bottom;
                         break;
                     case 3:
-                        OnboardingTip.Target = CueListHost;
-                        OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Top;
+                        OnboardingTip.Target = CueListOnboardingAnchor;
+                        OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Bottom;
                         break;
                     default:
-                        OnboardingTip.Target = InspectorHost;
+                        OnboardingTip.Target = InspectorOnboardingAnchor;
                         OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Top;
                         break;
                 }
@@ -985,8 +987,9 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
 
             OnboardingTip.IsOpen = true;
         }
-        catch (Exception)
+        catch (Exception error)
         {
+            AppLog.Error("ONBOARDING_FAILED", error.ToString());
             _onboardingActive = false;
             _onboardingStep = -1;
         }
@@ -996,13 +999,18 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
         }
     }
 
+    private void QueueOnboardingStep(int next)
+    {
+        _onboardingTransitioning = true;
+        _pendingOnboardingStep = next;
+        OnboardingTip.IsOpen = false;
+    }
+
     private async void OnOnboardingActionClick(TeachingTip sender, object args)
     {
         if (_onboardingStep < OnboardingStepCount)
         {
-            sender.IsOpen = false;
-            var next = _onboardingStep + 1;
-            DispatcherQueue.TryEnqueue(() => ShowOnboardingStep(next));
+            QueueOnboardingStep(_onboardingStep + 1);
             return;
         }
 
@@ -1026,16 +1034,23 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
     {
         if (_onboardingStep > 0)
         {
-            OnboardingTip.IsOpen = false;
-            var prev = _onboardingStep - 1;
-            DispatcherQueue.TryEnqueue(() => ShowOnboardingStep(prev));
+            QueueOnboardingStep(_onboardingStep - 1);
         }
     }
 
     private void OnOnboardingClosed(TeachingTip sender, TeachingTipClosedEventArgs args)
     {
+        if (_pendingOnboardingStep >= 0)
+        {
+            var next = _pendingOnboardingStep;
+            _pendingOnboardingStep = -1;
+            DispatcherQueue.TryEnqueue(() => ShowOnboardingStep(next));
+            return;
+        }
+
         if (_onboardingTransitioning)
         {
+            _onboardingTransitioning = false;
             return;
         }
 
@@ -1049,6 +1064,7 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
     {
         _onboardingActive = false;
         _onboardingStep = -1;
+        _pendingOnboardingStep = -1;
         OnboardingTip.IsOpen = false;
         OnboardingService.MarkCompleted();
     }
