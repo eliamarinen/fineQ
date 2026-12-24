@@ -207,11 +207,6 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
                 "Couldn’t dismiss the recovery notice: " + exception.Message,
                 "INVALID_OPERATION");
         }
-
-        if (!welcome)
-        {
-            MaybeStartOnboarding();
-        }
     }
 
     private void UpdateWindowTitle()

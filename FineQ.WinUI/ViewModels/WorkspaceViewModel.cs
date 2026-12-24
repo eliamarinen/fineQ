@@ -2112,12 +2112,12 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         }
 
         var idSet = new HashSet<string>(ids, StringComparer.Ordinal);
-        var rows = Rows.Where(row => idSet.Contains(row.Cue.Id)).ToList();
+        var rows = Cues.Where(row => idSet.Contains(row.Cue.Id)).ToList();
         ReplaceSelection(rows);
         _selectedCue = rows.FirstOrDefault();
+        _editingCue = _selectedCue?.Cue;
         OnPropertyChanged(nameof(SelectedCue));
         OnPropertyChanged(nameof(HasSelection));
-        Editor.Load(_selectedCue?.Cue, ShowMode);
     }
 
     internal int AddFadeCuesForAudio(IReadOnlyList<string> audioCueIds, BulkFadeOptions options)

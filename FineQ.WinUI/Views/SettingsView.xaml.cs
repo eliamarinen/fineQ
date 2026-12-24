@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
 using FineQ.Windows.Platform;
+using FineQ.Windows.Services;
 using FineQ.Windows.ViewModels;
 
 namespace FineQ.Windows.Views;
