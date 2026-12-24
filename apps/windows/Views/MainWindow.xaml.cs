@@ -28,8 +28,19 @@ namespace FineQ.Windows.Views;
 /// </remarks>
 public partial class MainWindow : Fluent.RibbonWindow
 {
+    public static readonly DependencyProperty RememberTabAcrossCuesProperty = DependencyProperty.Register(
+        nameof(RememberTabAcrossCues),
+        typeof(bool),
+        typeof(MainWindow),
+        new PropertyMetadata(true, OnRememberTabAcrossCuesChanged));
+
     private readonly CueEditorView _cueEditor = new();
+    private readonly RibbonPreferences _ribbonPreferences = new();
     private bool _closeConfirmed;
+    private bool _firstLaunchPromptShown;
+    private bool _applyingContextualTabs;
+    private string? _lastCueId;
+    private string? _lastContextualTabKey;
     private WorkspaceViewModel? _subscribedWorkspace;
     private Window? _settingsWindow;
     private Window? _warningsWindow;
@@ -37,9 +48,30 @@ public partial class MainWindow : Fluent.RibbonWindow
     public MainWindow()
     {
         InitializeComponent();
+        RememberTabAcrossCues = _ribbonPreferences.RememberTabAcrossCues;
         HostCueEditorTabs();
         _cueEditor.EditorTabsUpdated += OnEditorTabsUpdated;
+        MainRibbon.SelectedTabChanged += OnRibbonTabChanged;
+        Loaded += OnMainWindowLoaded;
         DataContextChanged += OnDataContextChanged;
+    }
+
+    public bool RememberTabAcrossCues
+    {
+        get => (bool)GetValue(RememberTabAcrossCuesProperty);
+        set => SetValue(RememberTabAcrossCuesProperty, value);
+    }
+
+    private static void OnRememberTabAcrossCuesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is MainWindow window && e.NewValue is bool remember)
+        {
+            window._ribbonPreferences.RememberTabAcrossCues = remember;
+            if (window._ribbonPreferences.HasCompletedFirstLaunchPrompt)
+            {
+                window._ribbonPreferences.Save();
+            }
+        }
     }
 
     private void HostCueEditorTabs()
@@ -130,58 +162,226 @@ public partial class MainWindow : Fluent.RibbonWindow
         }
     }
 
-    private void UpdateContextualCueTarget()
+    private void OnMainWindowLoaded(object sender, RoutedEventArgs e)
     {
-        if (_subscribedWorkspace is null)
+        if (_firstLaunchPromptShown || _ribbonPreferences.HasCompletedFirstLaunchPrompt)
         {
-            _cueEditor.Cue = null;
-            _cueEditor.IsReadOnly = false;
-            ApplyContextualTabState();
             return;
         }
 
-        _cueEditor.Cue = _subscribedWorkspace.EditingCue ?? _subscribedWorkspace.SelectedCue?.Cue;
-        _cueEditor.IsReadOnly = _subscribedWorkspace.ShowMode;
-        ApplyContextualTabState();
+        _firstLaunchPromptShown = true;
+        Dispatcher.BeginInvoke(new Action(ShowFirstLaunchRibbonPrompt));
     }
 
-    private void OnEditorTabsUpdated(object? sender, EventArgs e) => ApplyContextualTabState();
+    private void ShowFirstLaunchRibbonPrompt()
+    {
+        var dialog = new Window
+        {
+            Title = "Ribbon Behavior",
+            Owner = this,
+            Width = 460,
+            SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = false,
+        };
 
-    private void ApplyContextualTabState()
+        if (TryFindResource("FineQWindowStyle") is Style windowStyle)
+        {
+            dialog.Style = windowStyle;
+        }
+
+        var root = new StackPanel { Margin = new Thickness(22) };
+
+        root.Children.Add(new TextBlock
+        {
+            Text = "Remember your ribbon tab when switching cues?",
+            FontSize = 16,
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        root.Children.Add(new TextBlock
+        {
+            Text = "When you select a cue, its editor pages appear as contextual tabs under Cue Tools. " +
+                   "Choose whether switching to another cue keeps the same tab open (for example, staying on Levels or Triggers) or returns to Home.",
+            Margin = new Thickness(0, 10, 0, 14),
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.85,
+        });
+
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+        };
+
+        var resetButton = new Button
+        {
+            Content = "Reset to Home",
+            MinWidth = 112,
+            Margin = new Thickness(0, 0, 8, 0),
+        };
+
+        var rememberButton = new Button
+        {
+            Content = "Remember Tab",
+            MinWidth = 118,
+            IsDefault = true,
+        };
+
+        void ApplyChoice(bool remember)
+        {
+            _ribbonPreferences.RememberTabAcrossCues = remember;
+            _ribbonPreferences.HasCompletedFirstLaunchPrompt = true;
+            _ribbonPreferences.Save();
+            RememberTabAcrossCues = remember;
+            dialog.Close();
+        }
+
+        resetButton.Click += (_, _) => ApplyChoice(false);
+        rememberButton.Click += (_, _) => ApplyChoice(true);
+
+        actions.Children.Add(resetButton);
+        actions.Children.Add(rememberButton);
+        root.Children.Add(actions);
+
+        root.Children.Add(new TextBlock
+        {
+            Text = "You can change this anytime under View → Remember Tab.",
+            FontSize = 11,
+            Opacity = 0.65,
+            Margin = new Thickness(0, 12, 0, 0),
+        });
+
+        dialog.Content = root;
+        dialog.ShowDialog();
+    }
+
+    private void OnRibbonTabChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_applyingContextualTabs)
+        {
+            return;
+        }
+
+        _lastContextualTabKey = GetContextualTabKey(MainRibbon.SelectedTabItem);
+    }
+
+    private string? GetContextualTabKey(Fluent.RibbonTabItem? tab)
+    {
+        if (ReferenceEquals(tab, BasicsRibbonTab)) return "Basics";
+        if (ReferenceEquals(tab, TriggersRibbonTab)) return "Triggers";
+        if (ReferenceEquals(tab, AudioIoRibbonTab)) return "I/O";
+        if (ReferenceEquals(tab, AudioTimeRibbonTab)) return "Time & Loops";
+        if (ReferenceEquals(tab, AudioLevelsRibbonTab)) return "Levels";
+        if (ReferenceEquals(tab, FadeCurveRibbonTab)) return "Curve";
+        if (ReferenceEquals(tab, FadeLevelsRibbonTab)) return "Levels";
+        if (ReferenceEquals(tab, GroupModeRibbonTab)) return "Mode";
+        if (ReferenceEquals(tab, GroupPlaylistRibbonTab)) return "Playlist";
+        if (ReferenceEquals(tab, GroupTimelineRibbonTab)) return "Timeline";
+        if (ReferenceEquals(tab, SettingsRibbonTab)) return "Settings";
+        return null;
+    }
+
+    private Fluent.RibbonTabItem? FindVisibleContextualTab(string key) => key switch
+    {
+        "Basics" when BasicsRibbonTab.Visibility == Visibility.Visible => BasicsRibbonTab,
+        "Triggers" when TriggersRibbonTab.Visibility == Visibility.Visible => TriggersRibbonTab,
+        "I/O" when AudioIoRibbonTab.Visibility == Visibility.Visible => AudioIoRibbonTab,
+        "Time & Loops" when AudioTimeRibbonTab.Visibility == Visibility.Visible => AudioTimeRibbonTab,
+        "Levels" when AudioLevelsRibbonTab.Visibility == Visibility.Visible => AudioLevelsRibbonTab,
+        "Levels" when FadeLevelsRibbonTab.Visibility == Visibility.Visible => FadeLevelsRibbonTab,
+        "Curve" when FadeCurveRibbonTab.Visibility == Visibility.Visible => FadeCurveRibbonTab,
+        "Mode" when GroupModeRibbonTab.Visibility == Visibility.Visible => GroupModeRibbonTab,
+        "Playlist" when GroupPlaylistRibbonTab.Visibility == Visibility.Visible => GroupPlaylistRibbonTab,
+        "Timeline" when GroupTimelineRibbonTab.Visibility == Visibility.Visible => GroupTimelineRibbonTab,
+        "Settings" when SettingsRibbonTab.Visibility == Visibility.Visible => SettingsRibbonTab,
+        _ => null,
+    };
+
+    private void UpdateContextualCueTarget()
+    {
+        var nextCue = _subscribedWorkspace is null
+            ? null
+            : _subscribedWorkspace.EditingCue ?? _subscribedWorkspace.SelectedCue?.Cue;
+        var nextCueId = nextCue?.Id;
+        var cueChanged = !string.Equals(nextCueId, _lastCueId, StringComparison.Ordinal);
+        _lastCueId = nextCueId;
+
+        _cueEditor.Cue = nextCue;
+        _cueEditor.IsReadOnly = _subscribedWorkspace?.ShowMode ?? false;
+        ApplyContextualTabState(cueChanged);
+    }
+
+    private void OnEditorTabsUpdated(object? sender, EventArgs e) => ApplyContextualTabState(cueChanged: false);
+
+    private void ApplyContextualTabState(bool cueChanged)
     {
         var state = _cueEditor.GetTabState();
         var dataContext = _cueEditor.EditorDataContext;
 
-        BasicsHost.DataContext = dataContext;
-        TriggersHost.DataContext = dataContext;
-        AudioIoHost.DataContext = dataContext;
-        AudioTimeHost.DataContext = dataContext;
-        AudioLevelsHost.DataContext = dataContext;
-        FadeCurveHost.DataContext = dataContext;
-        FadeLevelsHost.DataContext = dataContext;
-        GroupModeHost.DataContext = dataContext;
-        GroupPlaylistHost.DataContext = dataContext;
-        GroupTimelineHost.DataContext = dataContext;
-        SettingsHost.DataContext = dataContext;
-
-        CueToolsGroup.Visibility = state.HasCue ? Visibility.Visible : Visibility.Collapsed;
-        BasicsRibbonTab.Visibility = state.Basics ? Visibility.Visible : Visibility.Collapsed;
-        TriggersRibbonTab.Visibility = state.Triggers ? Visibility.Visible : Visibility.Collapsed;
-        AudioIoRibbonTab.Visibility = state.AudioIo ? Visibility.Visible : Visibility.Collapsed;
-        AudioTimeRibbonTab.Visibility = state.AudioTime ? Visibility.Visible : Visibility.Collapsed;
-        AudioLevelsRibbonTab.Visibility = state.AudioLevels ? Visibility.Visible : Visibility.Collapsed;
-        FadeCurveRibbonTab.Visibility = state.FadeCurve ? Visibility.Visible : Visibility.Collapsed;
-        FadeLevelsRibbonTab.Visibility = state.FadeLevels ? Visibility.Visible : Visibility.Collapsed;
-        GroupModeRibbonTab.Visibility = state.GroupMode ? Visibility.Visible : Visibility.Collapsed;
-        GroupPlaylistRibbonTab.Visibility = state.GroupPlaylist ? Visibility.Visible : Visibility.Collapsed;
-        GroupTimelineRibbonTab.Visibility = state.GroupTimeline ? Visibility.Visible : Visibility.Collapsed;
-        GroupTimelineRibbonTab.Header = state.GroupTimelineHeader;
-        SettingsRibbonTab.Visibility = state.Settings ? Visibility.Visible : Visibility.Collapsed;
-
-        if (MainRibbon.SelectedTabItem is Fluent.RibbonTabItem selected
-            && selected.Visibility != Visibility.Visible)
+        _applyingContextualTabs = true;
+        try
         {
-            MainRibbon.SelectedTabItem = HomeRibbonTab;
+            BasicsHost.DataContext = dataContext;
+            TriggersHost.DataContext = dataContext;
+            AudioIoHost.DataContext = dataContext;
+            AudioTimeHost.DataContext = dataContext;
+            AudioLevelsHost.DataContext = dataContext;
+            FadeCurveHost.DataContext = dataContext;
+            FadeLevelsHost.DataContext = dataContext;
+            GroupModeHost.DataContext = dataContext;
+            GroupPlaylistHost.DataContext = dataContext;
+            GroupTimelineHost.DataContext = dataContext;
+            SettingsHost.DataContext = dataContext;
+
+            CueToolsGroup.Visibility = state.HasCue ? Visibility.Visible : Visibility.Collapsed;
+            BasicsRibbonTab.Visibility = state.Basics ? Visibility.Visible : Visibility.Collapsed;
+            TriggersRibbonTab.Visibility = state.Triggers ? Visibility.Visible : Visibility.Collapsed;
+            AudioIoRibbonTab.Visibility = state.AudioIo ? Visibility.Visible : Visibility.Collapsed;
+            AudioTimeRibbonTab.Visibility = state.AudioTime ? Visibility.Visible : Visibility.Collapsed;
+            AudioLevelsRibbonTab.Visibility = state.AudioLevels ? Visibility.Visible : Visibility.Collapsed;
+            FadeCurveRibbonTab.Visibility = state.FadeCurve ? Visibility.Visible : Visibility.Collapsed;
+            FadeLevelsRibbonTab.Visibility = state.FadeLevels ? Visibility.Visible : Visibility.Collapsed;
+            GroupModeRibbonTab.Visibility = state.GroupMode ? Visibility.Visible : Visibility.Collapsed;
+            GroupPlaylistRibbonTab.Visibility = state.GroupPlaylist ? Visibility.Visible : Visibility.Collapsed;
+            GroupTimelineRibbonTab.Visibility = state.GroupTimeline ? Visibility.Visible : Visibility.Collapsed;
+            GroupTimelineRibbonTab.Header = state.GroupTimelineHeader;
+            SettingsRibbonTab.Visibility = state.Settings ? Visibility.Visible : Visibility.Collapsed;
+
+            if (!state.HasCue)
+            {
+                if (GetContextualTabKey(MainRibbon.SelectedTabItem) is not null)
+                {
+                    MainRibbon.SelectedTabItem = HomeRibbonTab;
+                }
+            }
+            else if (cueChanged)
+            {
+                if (RememberTabAcrossCues && _lastContextualTabKey is not null)
+                {
+                    MainRibbon.SelectedTabItem =
+                        FindVisibleContextualTab(_lastContextualTabKey) ?? BasicsRibbonTab;
+                }
+                else if (!RememberTabAcrossCues && GetContextualTabKey(MainRibbon.SelectedTabItem) is not null)
+                {
+                    MainRibbon.SelectedTabItem = HomeRibbonTab;
+                    _lastContextualTabKey = null;
+                }
+            }
+            else if (MainRibbon.SelectedTabItem is Fluent.RibbonTabItem selected
+                     && selected.Visibility != Visibility.Visible)
+            {
+                MainRibbon.SelectedTabItem =
+                    RememberTabAcrossCues && _lastContextualTabKey is not null
+                        ? FindVisibleContextualTab(_lastContextualTabKey) ?? BasicsRibbonTab
+                        : HomeRibbonTab;
+            }
+        }
+        finally
+        {
+            _applyingContextualTabs = false;
         }
     }
 
@@ -633,6 +833,8 @@ public partial class MainWindow : Fluent.RibbonWindow
     {
         AttachWorkspace(null);
         _cueEditor.EditorTabsUpdated -= OnEditorTabsUpdated;
+        MainRibbon.SelectedTabChanged -= OnRibbonTabChanged;
+        Loaded -= OnMainWindowLoaded;
         _settingsWindow?.Close();
         _warningsWindow?.Close();
         _settingsWindow = null;

@@ -587,6 +587,17 @@
                     </Fluent:ToggleButton>
                 </Fluent:RibbonGroupBox>
 
+                <Fluent:RibbonGroupBox Header="Ribbon">
+                    <Fluent:ToggleButton Header="Remember Tab"
+                                         Size="Large"
+                                         IsChecked="{Binding RememberTabAcrossCues, ElementName=MainShellWindow, Mode=TwoWay}"
+                                         ToolTip="Remember the active contextual ribbon tab when switching between cues">
+                        <Fluent:ToggleButton.LargeIcon>
+                            <TextBlock Style="{StaticResource RibbonGlyphLarge}" Text="{StaticResource IconHistory}" />
+                        </Fluent:ToggleButton.LargeIcon>
+                    </Fluent:ToggleButton>
+                </Fluent:RibbonGroupBox>
+
                 <Fluent:RibbonGroupBox Header="Diagnostics">
                     <Fluent:Button Header="Warnings"
                                    Size="Large"
