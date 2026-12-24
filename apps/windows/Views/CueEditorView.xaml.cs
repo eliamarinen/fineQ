@@ -119,10 +119,89 @@ public partial class CueEditorView : UserControl
         NameBox.SelectAll();
     }
 
+    public event EventHandler? EditorTabsUpdated;
+
+    public object? EditorDataContext => ContentRoot.DataContext;
+
+    public bool HasCue => _editor is not null;
+
+    internal void SetWorkspace(WorkspaceViewModel? workspace)
+    {
+        if (ReferenceEquals(_workspace, workspace))
+        {
+            RebuildEditor();
+            return;
+        }
+
+        _workspace = workspace;
+        RebuildEditor();
+    }
+
+    public CueEditorTabState GetTabState()
+    {
+        if (_editor is null)
+        {
+            return CueEditorTabState.Empty;
+        }
+
+        var kind = _editor.Kind;
+        var isAudio = kind == KindDto.Audio;
+        var isFade = kind == KindDto.Fade;
+        var isGroup = kind == KindDto.Group;
+        var isMessage = kind is KindDto.Control or KindDto.Network or KindDto.Midi;
+        var mode = _editor.GroupMode;
+
+        return new CueEditorTabState(
+            HasCue: true,
+            Basics: true,
+            Triggers: true,
+            AudioIo: isAudio,
+            AudioTime: isAudio,
+            AudioLevels: isAudio,
+            FadeCurve: isFade,
+            FadeLevels: isFade,
+            GroupMode: isGroup,
+            GroupPlaylist: isGroup && mode == GroupModeDto.Playlist,
+            GroupTimeline: isGroup && mode != GroupModeDto.Playlist,
+            GroupTimelineHeader: mode == GroupModeDto.Timeline ? "Timeline" : "Children",
+            Settings: isMessage);
+    }
+
+    public UIElement? DetachTabContent(string tabName)
+    {
+        var tab = tabName switch
+        {
+            nameof(BasicsTab) => BasicsTab,
+            nameof(TriggersTab) => TriggersTab,
+            nameof(AudioIoTab) => AudioIoTab,
+            nameof(AudioTimeTab) => AudioTimeTab,
+            nameof(AudioLevelsTab) => AudioLevelsTab,
+            nameof(FadeCurveTab) => FadeCurveTab,
+            nameof(FadeLevelsTab) => FadeLevelsTab,
+            nameof(GroupModeTab) => GroupModeTab,
+            nameof(GroupPlaylistTab) => GroupPlaylistTab,
+            nameof(GroupTimelineTab) => GroupTimelineTab,
+            nameof(SettingsTab) => SettingsTab,
+            _ => null,
+        };
+
+        if (tab?.Content is not UIElement content)
+        {
+            return null;
+        }
+
+        tab.Content = null;
+        return content;
+    }
+
     private void RebuildEditor()
     {
         if (_workspace is null)
         {
+            DetachEditor();
+            ContentRoot.DataContext = null;
+            ContentRoot.Visibility = Visibility.Collapsed;
+            EditorTabsUpdated?.Invoke(this, EventArgs.Empty);
             return;
         }
 
@@ -132,6 +211,7 @@ public partial class CueEditorView : UserControl
             DetachEditor();
             ContentRoot.DataContext = null;
             ContentRoot.Visibility = Visibility.Collapsed;
+            EditorTabsUpdated?.Invoke(this, EventArgs.Empty);
             return;
         }
 
@@ -141,6 +221,7 @@ public partial class CueEditorView : UserControl
         {
             _editor.ReloadFrom(cue);
             _editor.IsReadOnly = IsReadOnly;
+            EditorTabsUpdated?.Invoke(this, EventArgs.Empty);
             return;
         }
 
@@ -170,6 +251,7 @@ public partial class CueEditorView : UserControl
     {
         if (_editor is null)
         {
+            EditorTabsUpdated?.Invoke(this, EventArgs.Empty);
             return;
         }
 
@@ -201,6 +283,8 @@ public partial class CueEditorView : UserControl
         {
             Tabs.SelectedItem = BasicsTab;
         }
+
+        EditorTabsUpdated?.Invoke(this, EventArgs.Empty);
     }
 
     private void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -297,6 +381,37 @@ public partial class CueEditorView : UserControl
             _ => null,
         };
     }
+}
+
+public sealed record CueEditorTabState(
+    bool HasCue,
+    bool Basics,
+    bool Triggers,
+    bool AudioIo,
+    bool AudioTime,
+    bool AudioLevels,
+    bool FadeCurve,
+    bool FadeLevels,
+    bool GroupMode,
+    bool GroupPlaylist,
+    bool GroupTimeline,
+    string GroupTimelineHeader,
+    bool Settings)
+{
+    public static CueEditorTabState Empty { get; } = new(
+        HasCue: false,
+        Basics: false,
+        Triggers: false,
+        AudioIo: false,
+        AudioTime: false,
+        AudioLevels: false,
+        FadeCurve: false,
+        FadeLevels: false,
+        GroupMode: false,
+        GroupPlaylist: false,
+        GroupTimeline: false,
+        GroupTimelineHeader: "Timeline",
+        Settings: false);
 }
 
 #region Converters

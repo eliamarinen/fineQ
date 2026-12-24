@@ -15,8 +15,9 @@ using FineQ.Windows.ViewModels;
 namespace FineQ.Windows.Views;
 
 /// <summary>
-/// Shell window: Fluent.Ribbon chrome, welcome/show content and kept inspector. The DataContext is set by
-/// App to the shared <see cref="WorkspaceViewModel"/>; this window never creates one.
+/// Shell window: Fluent.Ribbon chrome, welcome/show content, and Cue Tools contextual tabs.
+/// The DataContext is set by App to the shared <see cref="WorkspaceViewModel"/>; this window
+/// never creates one.
 /// </summary>
 /// <remarks>
 /// Operator keys are matched through <see cref="WorkspaceViewModel.Keyboard"/> and executed as
@@ -27,12 +28,7 @@ namespace FineQ.Windows.Views;
 /// </remarks>
 public partial class MainWindow : Fluent.RibbonWindow
 {
-    public static readonly DependencyProperty IsInspectorVisibleProperty = DependencyProperty.Register(
-        nameof(IsInspectorVisible),
-        typeof(bool),
-        typeof(MainWindow),
-        new PropertyMetadata(true));
-
+    private readonly CueEditorView _cueEditor = new();
     private bool _closeConfirmed;
     private WorkspaceViewModel? _subscribedWorkspace;
     private Window? _settingsWindow;
@@ -41,13 +37,24 @@ public partial class MainWindow : Fluent.RibbonWindow
     public MainWindow()
     {
         InitializeComponent();
+        HostCueEditorTabs();
+        _cueEditor.EditorTabsUpdated += OnEditorTabsUpdated;
         DataContextChanged += OnDataContextChanged;
     }
 
-    public bool IsInspectorVisible
+    private void HostCueEditorTabs()
     {
-        get => (bool)GetValue(IsInspectorVisibleProperty);
-        set => SetValue(IsInspectorVisibleProperty, value);
+        BasicsHost.Content = _cueEditor.DetachTabContent("BasicsTab");
+        TriggersHost.Content = _cueEditor.DetachTabContent("TriggersTab");
+        AudioIoHost.Content = _cueEditor.DetachTabContent("AudioIoTab");
+        AudioTimeHost.Content = _cueEditor.DetachTabContent("AudioTimeTab");
+        AudioLevelsHost.Content = _cueEditor.DetachTabContent("AudioLevelsTab");
+        FadeCurveHost.Content = _cueEditor.DetachTabContent("FadeCurveTab");
+        FadeLevelsHost.Content = _cueEditor.DetachTabContent("FadeLevelsTab");
+        GroupModeHost.Content = _cueEditor.DetachTabContent("GroupModeTab");
+        GroupPlaylistHost.Content = _cueEditor.DetachTabContent("GroupPlaylistTab");
+        GroupTimelineHost.Content = _cueEditor.DetachTabContent("GroupTimelineTab");
+        SettingsHost.Content = _cueEditor.DetachTabContent("SettingsTab");
     }
 
     private void OnCloseBackstageClick(object sender, RoutedEventArgs e)
@@ -73,6 +80,7 @@ public partial class MainWindow : Fluent.RibbonWindow
     {
         if (ReferenceEquals(_subscribedWorkspace, workspace))
         {
+            UpdateContextualCueTarget();
             return;
         }
 
@@ -81,6 +89,7 @@ public partial class MainWindow : Fluent.RibbonWindow
         {
             previous.ShowSettingsRequested -= OnShowSettingsRequested;
             previous.ShowWarningsRequested -= OnShowWarningsRequested;
+            previous.PropertyChanged -= OnWorkspacePropertyChanged;
         }
 
         _subscribedWorkspace = workspace;
@@ -88,7 +97,11 @@ public partial class MainWindow : Fluent.RibbonWindow
         {
             workspace.ShowSettingsRequested += OnShowSettingsRequested;
             workspace.ShowWarningsRequested += OnShowWarningsRequested;
+            workspace.PropertyChanged += OnWorkspacePropertyChanged;
         }
+
+        _cueEditor.SetWorkspace(workspace);
+        UpdateContextualCueTarget();
 
         // The warnings list is a snapshot; rebuild it for the new show on the next request.
         _warningsWindow?.Close();
@@ -101,6 +114,74 @@ public partial class MainWindow : Fluent.RibbonWindow
             {
                 settingsContent.DataContext = workspace;
             }
+        }
+    }
+
+    private void OnWorkspacePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        var name = e.PropertyName;
+        if (string.IsNullOrEmpty(name)
+            || name == nameof(WorkspaceViewModel.SelectedCue)
+            || name == nameof(WorkspaceViewModel.EditingCue)
+            || name == nameof(WorkspaceViewModel.Snapshot)
+            || name == nameof(WorkspaceViewModel.ShowMode))
+        {
+            UpdateContextualCueTarget();
+        }
+    }
+
+    private void UpdateContextualCueTarget()
+    {
+        if (_subscribedWorkspace is null)
+        {
+            _cueEditor.Cue = null;
+            _cueEditor.IsReadOnly = false;
+            ApplyContextualTabState();
+            return;
+        }
+
+        _cueEditor.Cue = _subscribedWorkspace.EditingCue ?? _subscribedWorkspace.SelectedCue?.Cue;
+        _cueEditor.IsReadOnly = _subscribedWorkspace.ShowMode;
+        ApplyContextualTabState();
+    }
+
+    private void OnEditorTabsUpdated(object? sender, EventArgs e) => ApplyContextualTabState();
+
+    private void ApplyContextualTabState()
+    {
+        var state = _cueEditor.GetTabState();
+        var dataContext = _cueEditor.EditorDataContext;
+
+        BasicsHost.DataContext = dataContext;
+        TriggersHost.DataContext = dataContext;
+        AudioIoHost.DataContext = dataContext;
+        AudioTimeHost.DataContext = dataContext;
+        AudioLevelsHost.DataContext = dataContext;
+        FadeCurveHost.DataContext = dataContext;
+        FadeLevelsHost.DataContext = dataContext;
+        GroupModeHost.DataContext = dataContext;
+        GroupPlaylistHost.DataContext = dataContext;
+        GroupTimelineHost.DataContext = dataContext;
+        SettingsHost.DataContext = dataContext;
+
+        CueToolsGroup.Visibility = state.HasCue ? Visibility.Visible : Visibility.Collapsed;
+        BasicsRibbonTab.Visibility = state.Basics ? Visibility.Visible : Visibility.Collapsed;
+        TriggersRibbonTab.Visibility = state.Triggers ? Visibility.Visible : Visibility.Collapsed;
+        AudioIoRibbonTab.Visibility = state.AudioIo ? Visibility.Visible : Visibility.Collapsed;
+        AudioTimeRibbonTab.Visibility = state.AudioTime ? Visibility.Visible : Visibility.Collapsed;
+        AudioLevelsRibbonTab.Visibility = state.AudioLevels ? Visibility.Visible : Visibility.Collapsed;
+        FadeCurveRibbonTab.Visibility = state.FadeCurve ? Visibility.Visible : Visibility.Collapsed;
+        FadeLevelsRibbonTab.Visibility = state.FadeLevels ? Visibility.Visible : Visibility.Collapsed;
+        GroupModeRibbonTab.Visibility = state.GroupMode ? Visibility.Visible : Visibility.Collapsed;
+        GroupPlaylistRibbonTab.Visibility = state.GroupPlaylist ? Visibility.Visible : Visibility.Collapsed;
+        GroupTimelineRibbonTab.Visibility = state.GroupTimeline ? Visibility.Visible : Visibility.Collapsed;
+        GroupTimelineRibbonTab.Header = state.GroupTimelineHeader;
+        SettingsRibbonTab.Visibility = state.Settings ? Visibility.Visible : Visibility.Collapsed;
+
+        if (MainRibbon.SelectedTabItem is Fluent.RibbonTabItem selected
+            && selected.Visibility != Visibility.Visible)
+        {
+            MainRibbon.SelectedTabItem = HomeRibbonTab;
         }
     }
 
@@ -551,6 +632,7 @@ public partial class MainWindow : Fluent.RibbonWindow
     private void OnWindowClosed(object? sender, EventArgs e)
     {
         AttachWorkspace(null);
+        _cueEditor.EditorTabsUpdated -= OnEditorTabsUpdated;
         _settingsWindow?.Close();
         _warningsWindow?.Close();
         _settingsWindow = null;

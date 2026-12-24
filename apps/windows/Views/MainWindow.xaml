@@ -109,24 +109,11 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="InspectorVisibleStyle" TargetType="FrameworkElement">
-            <Setter Property="Visibility" Value="Visible" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding IsInspectorVisible, ElementName=MainShellWindow}" Value="False">
-                    <Setter Property="Visibility" Value="Collapsed" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-
-        <Style x:Key="InspectorRowStyle" TargetType="RowDefinition">
-            <Setter Property="Height" Value="2*" />
-            <Setter Property="MinHeight" Value="200" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding IsInspectorVisible, ElementName=MainShellWindow}" Value="False">
-                    <Setter Property="Height" Value="0" />
-                    <Setter Property="MinHeight" Value="0" />
-                </DataTrigger>
-            </Style.Triggers>
+        <Style x:Key="ContextualEditorHostStyle" TargetType="ContentControl">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="MaxHeight" Value="240" />
+            <Setter Property="MinWidth" Value="640" />
         </Style>
     </Fluent:RibbonWindow.Resources>
 
@@ -143,11 +130,21 @@
         <!-- ===============================================================
              Fluent.Ribbon Header (hidden on the pre-show Welcome screen)
              =============================================================== -->
-        <Fluent:Ribbon DockPanel.Dock="Top"
+        <Fluent:Ribbon x:Name="MainRibbon"
+                       DockPanel.Dock="Top"
                        Style="{StaticResource RibbonVisibleStyle}"
                        AutomaticStateManagement="False"
                        CanCustomizeQuickAccessToolBar="False"
                        CanQuickAccessLocationChanging="False">
+
+            <!-- Contextual tab group shown when a cue is selected -->
+            <Fluent:Ribbon.ContextualGroups>
+                <Fluent:RibbonContextualTabGroup x:Name="CueToolsGroup"
+                                                 Header="Cue Tools"
+                                                 Visibility="Collapsed"
+                                                 Background="#FF0A84FF"
+                                                 BorderBrush="#FF0A84FF" />
+            </Fluent:Ribbon.ContextualGroups>
 
             <!-- Quick Access Toolbar -->
             <Fluent:Ribbon.QuickAccessItems>
@@ -268,7 +265,7 @@
             </Fluent:Ribbon.Menu>
 
             <!-- HOME TAB: Primary operator controls -->
-            <Fluent:RibbonTabItem Header="Home">
+            <Fluent:RibbonTabItem x:Name="HomeRibbonTab" Header="Home">
                 <Fluent:RibbonGroupBox Header="Playback">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Style="{StaticResource RibbonGoButton}"
@@ -554,17 +551,9 @@
                 </Fluent:RibbonGroupBox>
             </Fluent:RibbonTabItem>
 
-            <!-- VIEW TAB: Inspector visibility and diagnostics -->
+            <!-- VIEW TAB: Show Mode and diagnostics -->
             <Fluent:RibbonTabItem Header="View">
-                <Fluent:RibbonGroupBox Header="Layout">
-                    <Fluent:ToggleButton Header="Inspector"
-                                         Size="Large"
-                                         IsChecked="{Binding IsInspectorVisible, ElementName=MainShellWindow, Mode=TwoWay}"
-                                         ToolTip="Show or hide the bottom cue inspector">
-                        <Fluent:ToggleButton.LargeIcon>
-                            <TextBlock Style="{StaticResource RibbonGlyphLarge}" Text="{StaticResource IconInspector}" />
-                        </Fluent:ToggleButton.LargeIcon>
-                    </Fluent:ToggleButton>
+                <Fluent:RibbonGroupBox Header="Performance">
                     <Fluent:ToggleButton Header="Show Mode"
                                          Size="Large"
                                          IsChecked="{Binding ShowMode, Mode=OneWay}"
@@ -590,6 +579,108 @@
                             <TextBlock Style="{StaticResource RibbonGlyphLarge}" Text="{StaticResource IconSettings}" />
                         </Fluent:Button.LargeIcon>
                     </Fluent:Button>
+                </Fluent:RibbonGroupBox>
+            </Fluent:RibbonTabItem>
+
+            <!-- ===========================================================
+                 CONTEXTUAL TABS: every former CueEditorView / Inspector page
+                 =========================================================== -->
+            <Fluent:RibbonTabItem x:Name="BasicsRibbonTab"
+                                  Header="Basics"
+                                  Group="{Binding ElementName=CueToolsGroup}"
+                                  Visibility="Collapsed">
+                <Fluent:RibbonGroupBox Header="Basics">
+                    <ContentControl x:Name="BasicsHost" Style="{StaticResource ContextualEditorHostStyle}" />
+                </Fluent:RibbonGroupBox>
+            </Fluent:RibbonTabItem>
+
+            <Fluent:RibbonTabItem x:Name="TriggersRibbonTab"
+                                  Header="Triggers"
+                                  Group="{Binding ElementName=CueToolsGroup}"
+                                  Visibility="Collapsed">
+                <Fluent:RibbonGroupBox Header="Triggers">
+                    <ContentControl x:Name="TriggersHost" Style="{StaticResource ContextualEditorHostStyle}" />
+                </Fluent:RibbonGroupBox>
+            </Fluent:RibbonTabItem>
+
+            <Fluent:RibbonTabItem x:Name="AudioIoRibbonTab"
+                                  Header="I/O"
+                                  Group="{Binding ElementName=CueToolsGroup}"
+                                  Visibility="Collapsed">
+                <Fluent:RibbonGroupBox Header="Audio I/O">
+                    <ContentControl x:Name="AudioIoHost" Style="{StaticResource ContextualEditorHostStyle}" />
+                </Fluent:RibbonGroupBox>
+            </Fluent:RibbonTabItem>
+
+            <Fluent:RibbonTabItem x:Name="AudioTimeRibbonTab"
+                                  Header="Time &amp; Loops"
+                                  Group="{Binding ElementName=CueToolsGroup}"
+                                  Visibility="Collapsed">
+                <Fluent:RibbonGroupBox Header="Time &amp; Loops">
+                    <ContentControl x:Name="AudioTimeHost" Style="{StaticResource ContextualEditorHostStyle}" />
+                </Fluent:RibbonGroupBox>
+            </Fluent:RibbonTabItem>
+
+            <Fluent:RibbonTabItem x:Name="AudioLevelsRibbonTab"
+                                  Header="Levels"
+                                  Group="{Binding ElementName=CueToolsGroup}"
+                                  Visibility="Collapsed">
+                <Fluent:RibbonGroupBox Header="Audio Levels">
+                    <ContentControl x:Name="AudioLevelsHost" Style="{StaticResource ContextualEditorHostStyle}" />
+                </Fluent:RibbonGroupBox>
+            </Fluent:RibbonTabItem>
+
+            <Fluent:RibbonTabItem x:Name="FadeCurveRibbonTab"
+                                  Header="Curve"
+                                  Group="{Binding ElementName=CueToolsGroup}"
+                                  Visibility="Collapsed">
+                <Fluent:RibbonGroupBox Header="Fade Curve">
+                    <ContentControl x:Name="FadeCurveHost" Style="{StaticResource ContextualEditorHostStyle}" />
+                </Fluent:RibbonGroupBox>
+            </Fluent:RibbonTabItem>
+
+            <Fluent:RibbonTabItem x:Name="FadeLevelsRibbonTab"
+                                  Header="Levels"
+                                  Group="{Binding ElementName=CueToolsGroup}"
+                                  Visibility="Collapsed">
+                <Fluent:RibbonGroupBox Header="Fade Levels">
+                    <ContentControl x:Name="FadeLevelsHost" Style="{StaticResource ContextualEditorHostStyle}" />
+                </Fluent:RibbonGroupBox>
+            </Fluent:RibbonTabItem>
+
+            <Fluent:RibbonTabItem x:Name="GroupModeRibbonTab"
+                                  Header="Mode"
+                                  Group="{Binding ElementName=CueToolsGroup}"
+                                  Visibility="Collapsed">
+                <Fluent:RibbonGroupBox Header="Group Mode">
+                    <ContentControl x:Name="GroupModeHost" Style="{StaticResource ContextualEditorHostStyle}" />
+                </Fluent:RibbonGroupBox>
+            </Fluent:RibbonTabItem>
+
+            <Fluent:RibbonTabItem x:Name="GroupPlaylistRibbonTab"
+                                  Header="Playlist"
+                                  Group="{Binding ElementName=CueToolsGroup}"
+                                  Visibility="Collapsed">
+                <Fluent:RibbonGroupBox Header="Playlist">
+                    <ContentControl x:Name="GroupPlaylistHost" Style="{StaticResource ContextualEditorHostStyle}" />
+                </Fluent:RibbonGroupBox>
+            </Fluent:RibbonTabItem>
+
+            <Fluent:RibbonTabItem x:Name="GroupTimelineRibbonTab"
+                                  Header="Timeline"
+                                  Group="{Binding ElementName=CueToolsGroup}"
+                                  Visibility="Collapsed">
+                <Fluent:RibbonGroupBox Header="Children">
+                    <ContentControl x:Name="GroupTimelineHost" Style="{StaticResource ContextualEditorHostStyle}" />
+                </Fluent:RibbonGroupBox>
+            </Fluent:RibbonTabItem>
+
+            <Fluent:RibbonTabItem x:Name="SettingsRibbonTab"
+                                  Header="Settings"
+                                  Group="{Binding ElementName=CueToolsGroup}"
+                                  Visibility="Collapsed">
+                <Fluent:RibbonGroupBox Header="Settings">
+                    <ContentControl x:Name="SettingsHost" Style="{StaticResource ContextualEditorHostStyle}" />
                 </Fluent:RibbonGroupBox>
             </Fluent:RibbonTabItem>
         </Fluent:Ribbon>
@@ -640,15 +731,16 @@
         </Fluent:StatusBar>
 
         <!-- ===============================================================
-             Main Workspace: Welcome screen OR Cue List + kept Inspector
+             Main Workspace: Welcome screen OR full-height Cue List
+             (Inspector removed; cue pages appear as contextual ribbon tabs)
              =============================================================== -->
         <Grid>
             <views:WelcomeView
                 Visibility="{Binding ShowsWelcome, Converter={StaticResource BoolToVisibility}}" />
 
-            <Grid>
-                <Grid.Style>
-                    <Style TargetType="Grid">
+            <views:CueListView>
+                <views:CueListView.Style>
+                    <Style TargetType="{x:Type views:CueListView}">
                         <Setter Property="Visibility" Value="Collapsed" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding ShowsWelcome}" Value="False">
@@ -656,28 +748,8 @@
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
-                </Grid.Style>
-
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="3*" MinHeight="160" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Style="{StaticResource InspectorRowStyle}" />
-                </Grid.RowDefinitions>
-
-                <views:CueListView Grid.Row="0" />
-
-                <GridSplitter Grid.Row="1"
-                              Height="5"
-                              HorizontalAlignment="Stretch"
-                              VerticalAlignment="Center"
-                              ResizeBehavior="PreviousAndNext"
-                              ResizeDirection="Rows"
-                              Background="{DynamicResource DividerBrush}"
-                              Style="{StaticResource InspectorVisibleStyle}" />
-
-                <views:InspectorView Grid.Row="2"
-                                     Style="{StaticResource InspectorVisibleStyle}" />
-            </Grid>
+                </views:CueListView.Style>
+            </views:CueListView>
         </Grid>
     </DockPanel>
 </Fluent:RibbonWindow>
