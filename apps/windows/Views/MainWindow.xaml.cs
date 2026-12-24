@@ -15,7 +15,7 @@ using FineQ.Windows.ViewModels;
 namespace FineQ.Windows.Views;
 
 /// <summary>
-/// Shell window: transport, welcome/show content and inspector. The DataContext is set by
+/// Shell window: Fluent.Ribbon chrome, welcome/show content and kept inspector. The DataContext is set by
 /// App to the shared <see cref="WorkspaceViewModel"/>; this window never creates one.
 /// </summary>
 /// <remarks>
@@ -25,8 +25,14 @@ namespace FineQ.Windows.Views;
 /// The shell also hosts the Settings and Warnings auxiliary windows requested by the shared
 /// view model; both bind back to the same workspace instance.
 /// </remarks>
-public partial class MainWindow : Window
+public partial class MainWindow : Fluent.RibbonWindow
 {
+    public static readonly DependencyProperty IsInspectorVisibleProperty = DependencyProperty.Register(
+        nameof(IsInspectorVisible),
+        typeof(bool),
+        typeof(MainWindow),
+        new PropertyMetadata(true));
+
     private bool _closeConfirmed;
     private WorkspaceViewModel? _subscribedWorkspace;
     private Window? _settingsWindow;
@@ -36,6 +42,28 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+    }
+
+    public bool IsInspectorVisible
+    {
+        get => (bool)GetValue(IsInspectorVisibleProperty);
+        set => SetValue(IsInspectorVisibleProperty, value);
+    }
+
+    private void OnCloseBackstageClick(object sender, RoutedEventArgs e)
+    {
+        if (FileBackstage is not null)
+        {
+            FileBackstage.IsOpen = false;
+        }
+    }
+
+    private void OnDuplicateCue(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is WorkspaceViewModel workspace)
+        {
+            workspace.DuplicateCue();
+        }
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)

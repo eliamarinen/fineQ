@@ -41,6 +41,8 @@
   <ItemGroup>
     <!-- Windows audio playback, WASAPI devices and MIDI output for the platform layer. -->
     <PackageReference Include="NAudio" Version="2.2.1" />
+    <!-- Experimental Office-style Ribbon UI for WPF. -->
+    <PackageReference Include="Fluent.Ribbon" Version="11.0.2" />
     <!-- Bootstrap and auto-update. Pin the package to the same version as the vpk CLI
          used by .github/workflows/windows-release.yml; mismatched versions can fail
          to bootstrap or read the update feed. -->

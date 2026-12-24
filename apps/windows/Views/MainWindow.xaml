@@ -1,71 +1,613 @@
-<Window x:Class="FineQ.Windows.Views.MainWindow"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:views="clr-namespace:FineQ.Windows.Views"
-        Width="1180"
-        Height="760"
-        MinWidth="880"
-        MinHeight="560"
-        WindowStartupLocation="CenterScreen"
-        WindowStyle="SingleBorderWindow"
-        ResizeMode="CanResize"
-        Style="{StaticResource FineQWindowStyle}"
-        Icon="/Assets/fineq.ico"
-        Closing="OnWindowClosing"
-        Closed="OnWindowClosed">
+<Fluent:RibbonWindow x:Class="FineQ.Windows.Views.MainWindow"
+                     x:Name="MainShellWindow"
+                     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                     xmlns:Fluent="urn:fluent-ribbon"
+                     xmlns:views="clr-namespace:FineQ.Windows.Views"
+                     Width="1220"
+                     Height="800"
+                     MinWidth="880"
+                     MinHeight="560"
+                     WindowStartupLocation="CenterScreen"
+                     ResizeMode="CanResize"
+                     Background="{DynamicResource WindowBackgroundBrush}"
+                     Foreground="{DynamicResource TextPrimaryBrush}"
+                     FontFamily="{DynamicResource UiFontFamily}"
+                     Icon="/Assets/fineq.ico"
+                     Closing="OnWindowClosing"
+                     Closed="OnWindowClosed">
 
     <!--
-        DataContext is supplied by App (WorkspaceViewModel). This window and every child
-        view inherit it; no view creates its own state store.
+        Experimental Fluent.Ribbon shell. DataContext is supplied by App (WorkspaceViewModel).
+        The CueListView and InspectorView stay in the main split area below the ribbon so the
+        inspector remains immediately accessible while editing.
     -->
 
-    <Window.Resources>
+    <Fluent:RibbonWindow.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <views:DirtyTitleConverter x:Key="DirtyTitleConverter" />
-    </Window.Resources>
+
+        <Style x:Key="RibbonGlyphSmall" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource SegoeMdl2FontFamily}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+
+        <Style x:Key="RibbonGlyphLarge" TargetType="TextBlock" BasedOn="{StaticResource RibbonGlyphSmall}">
+            <Setter Property="FontSize" Value="22" />
+        </Style>
+
+        <Style x:Key="RibbonGoButton" TargetType="Button">
+            <Setter Property="Width" Value="74" />
+            <Setter Property="Height" Value="64" />
+            <Setter Property="Margin" Value="2,2,6,2" />
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="3" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Opacity" Value="0.9" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Opacity" Value="0.78" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Chrome" Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding GoBlocked}" Value="True">
+                    <Setter Property="BorderBrush" Value="#FFD13438" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsPanicking}" Value="True">
+                    <Setter Property="BorderBrush" Value="#FFD13438" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="RibbonStandbyCard" TargetType="Border">
+            <Setter Property="MinWidth" Value="150" />
+            <Setter Property="MaxWidth" Value="230" />
+            <Setter Property="Height" Value="64" />
+            <Setter Property="Margin" Value="0,2,8,2" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+        </Style>
+
+        <Style x:Key="RibbonVisibleStyle" TargetType="Fluent:Ribbon">
+            <Setter Property="Visibility" Value="Visible" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ShowsWelcome}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="InspectorVisibleStyle" TargetType="FrameworkElement">
+            <Setter Property="Visibility" Value="Visible" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsInspectorVisible, ElementName=MainShellWindow}" Value="False">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="InspectorRowStyle" TargetType="RowDefinition">
+            <Setter Property="Height" Value="2*" />
+            <Setter Property="MinHeight" Value="200" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsInspectorVisible, ElementName=MainShellWindow}" Value="False">
+                    <Setter Property="Height" Value="0" />
+                    <Setter Property="MinHeight" Value="0" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Fluent:RibbonWindow.Resources>
 
     <!-- Native title bar shows the show title plus a trailing "*" while IsDirty. -->
-    <Window.Title>
+    <Fluent:RibbonWindow.Title>
         <MultiBinding Converter="{StaticResource DirtyTitleConverter}">
             <Binding Path="Title" />
             <Binding Path="IsDirty" />
         </MultiBinding>
-    </Window.Title>
+    </Fluent:RibbonWindow.Title>
 
     <DockPanel LastChildFill="True">
 
-        <views:TransportBar DockPanel.Dock="Top">
-            <views:TransportBar.Style>
-                <Style TargetType="{x:Type views:TransportBar}">
-                    <Style.Triggers>
-                        <!-- The welcome screen is pre-show: no transport until a show exists. -->
-                        <DataTrigger Binding="{Binding ShowsWelcome}" Value="True">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </views:TransportBar.Style>
-        </views:TransportBar>
+        <!-- ===============================================================
+             Fluent.Ribbon Header (hidden on the pre-show Welcome screen)
+             =============================================================== -->
+        <Fluent:Ribbon DockPanel.Dock="Top"
+                       Style="{StaticResource RibbonVisibleStyle}"
+                       AutomaticStateManagement="False"
+                       CanCustomizeQuickAccessToolBar="False"
+                       CanQuickAccessLocationChanging="False">
 
-        <Border DockPanel.Dock="Bottom"
-                BorderThickness="0,1,0,0"
-                BorderBrush="{DynamicResource DividerBrush}"
-                Background="{DynamicResource SurfaceBrush}"
-                Height="24">
-            <Grid Margin="8,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+            <!-- Quick Access Toolbar -->
+            <Fluent:Ribbon.QuickAccessItems>
+                <Fluent:QuickAccessMenuItem IsChecked="True">
+                    <Fluent:Button Header="New"
+                                   Command="{Binding NewCommand}"
+                                   ToolTip="New Show">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconNew}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                </Fluent:QuickAccessMenuItem>
+                <Fluent:QuickAccessMenuItem IsChecked="True">
+                    <Fluent:Button Header="Open"
+                                   Command="{Binding OpenCommand}"
+                                   ToolTip="Open Show…">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconOpen}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                </Fluent:QuickAccessMenuItem>
+                <Fluent:QuickAccessMenuItem IsChecked="True">
+                    <Fluent:Button Header="Save"
+                                   Command="{Binding SaveCommand}"
+                                   ToolTip="Save Show">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconSave}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                </Fluent:QuickAccessMenuItem>
+                <Fluent:QuickAccessMenuItem IsChecked="True">
+                    <Fluent:Button Header="Warnings"
+                                   Command="{Binding ShowWarningsCommand}"
+                                   ToolTip="Cue Warnings">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconWarning}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                </Fluent:QuickAccessMenuItem>
+            </Fluent:Ribbon.QuickAccessItems>
 
-                <TextBlock Grid.Column="0"
-                           Text="{Binding OutputError}"
+            <!-- File Backstage Menu -->
+            <Fluent:Ribbon.Menu>
+                <Fluent:Backstage x:Name="FileBackstage" Header="File">
+                    <Fluent:BackstageTabControl>
+                        <Fluent:Button Header="New Show"
+                                       Command="{Binding NewCommand}"
+                                       Click="OnCloseBackstageClick">
+                            <Fluent:Button.Icon>
+                                <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconNew}" />
+                            </Fluent:Button.Icon>
+                        </Fluent:Button>
+                        <Fluent:Button Header="Open Show…"
+                                       Command="{Binding OpenCommand}"
+                                       Click="OnCloseBackstageClick">
+                            <Fluent:Button.Icon>
+                                <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconOpen}" />
+                            </Fluent:Button.Icon>
+                        </Fluent:Button>
+                        <Fluent:Button Header="Save"
+                                       Command="{Binding SaveCommand}"
+                                       Click="OnCloseBackstageClick">
+                            <Fluent:Button.Icon>
+                                <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconSave}" />
+                            </Fluent:Button.Icon>
+                        </Fluent:Button>
+
+                        <Fluent:SeparatorTabItem />
+
+                        <Fluent:BackstageTabItem Header="Recent Shows">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="28,24">
+                                <StackPanel MaxWidth="680">
+                                    <TextBlock Text="Recent Shows"
+                                               FontSize="22"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,0,16" />
+                                    <ItemsControl ItemsSource="{Binding RecentShowEntries}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button HorizontalContentAlignment="Left"
+                                                        Padding="12,10"
+                                                        Margin="0,0,0,6"
+                                                        Command="{Binding DataContext.OpenRecentCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding Path}"
+                                                        Click="OnCloseBackstageClick">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding DisplayName}"
+                                                                   FontSize="14"
+                                                                   FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding Path}"
+                                                                   FontSize="11"
+                                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Fluent:BackstageTabItem>
+
+                        <Fluent:BackstageTabItem Header="Settings">
+                            <views:SettingsView />
+                        </Fluent:BackstageTabItem>
+
+                        <Fluent:SeparatorTabItem />
+
+                        <Fluent:Button Header="Cue Warnings"
+                                       Command="{Binding ShowWarningsCommand}"
+                                       Click="OnCloseBackstageClick">
+                            <Fluent:Button.Icon>
+                                <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconWarning}" />
+                            </Fluent:Button.Icon>
+                        </Fluent:Button>
+                    </Fluent:BackstageTabControl>
+                </Fluent:Backstage>
+            </Fluent:Ribbon.Menu>
+
+            <!-- HOME TAB: Primary operator controls -->
+            <Fluent:RibbonTabItem Header="Home">
+                <Fluent:RibbonGroupBox Header="Playback">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource RibbonGoButton}"
+                                Command="{Binding GoCommand}"
+                                Content="GO"
+                                ToolTip="GO: start the cue on standby"
+                                AutomationProperties.Name="GO" />
+                        <Border Style="{StaticResource RibbonStandbyCard}"
+                                ToolTip="Cue currently on standby"
+                                AutomationProperties.Name="Standby cue">
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="STANDBY"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                    <TextBlock Text="{Binding Standby.Number, TargetNullValue=''}"
+                                               FontFamily="{DynamicResource MonoFontFamily}"
+                                               FontSize="13"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,6,0"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Standby.Name, TargetNullValue='No cue on standby'}"
+                                               FontSize="12"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <Fluent:Button Header="Stop All"
+                                   Size="Large"
+                                   Command="{Binding StopAllCommand}"
+                                   ToolTip="Stop All: immediate stop of every running cue">
+                        <Fluent:Button.LargeIcon>
+                            <TextBlock Style="{StaticResource RibbonGlyphLarge}" Text="{StaticResource IconTransportStop}" />
+                        </Fluent:Button.LargeIcon>
+                    </Fluent:Button>
+
+                    <Fluent:Button Header="Panic"
+                                   Size="Large"
+                                   Command="{Binding PanicCommand}"
+                                   Foreground="#FFFF6B6B"
+                                   ToolTip="Panic: fade everything out, then hard stop on a second press">
+                        <Fluent:Button.LargeIcon>
+                            <TextBlock Style="{StaticResource RibbonGlyphLarge}" Text="{StaticResource IconWarning}" Foreground="#FFFF6B6B" />
+                        </Fluent:Button.LargeIcon>
+                    </Fluent:Button>
+
+                    <Fluent:Button Header="Pause All"
+                                   Size="Middle"
+                                   Command="{Binding PauseAllCommand}"
+                                   ToolTip="Pause All running cues">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconTransportPause}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Resume All"
+                                   Size="Middle"
+                                   Command="{Binding ResumeAllCommand}"
+                                   ToolTip="Resume All paused cues">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconTransportStart}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Reset All"
+                                   Size="Middle"
+                                   Command="{Binding ResetAllCommand}"
+                                   ToolTip="Reset All cues">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconTransportReset}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                </Fluent:RibbonGroupBox>
+
+                <Fluent:RibbonGroupBox Header="Selected Cue">
+                    <Fluent:Button Header="Start"
+                                   Size="Middle"
+                                   Command="{Binding StartSelectedCommand}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconTransportStart}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Pause"
+                                   Size="Middle"
+                                   Command="{Binding PauseSelectedCommand}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconTransportPause}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Stop"
+                                   Size="Middle"
+                                   Command="{Binding StopSelectedCommand}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconTransportStop}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Preview"
+                                   Size="Middle"
+                                   Command="{Binding PreviewCommand}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconAudition}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Audition"
+                                   Size="Middle"
+                                   Command="{Binding AuditionCommand}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconHeadphone}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Set Standby"
+                                   Size="Middle"
+                                   Command="{Binding SetStandbyCommand}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconStatusStandby}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                </Fluent:RibbonGroupBox>
+
+                <Fluent:RibbonGroupBox Header="Edit">
+                    <Fluent:Button Header="Edit Name"
+                                   Size="Middle"
+                                   Command="{Binding EditSelectedCommand}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconEdit}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Duplicate"
+                                   Size="Middle"
+                                   Click="OnDuplicateCue">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconAdd}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Delete"
+                                   Size="Middle"
+                                   Command="{Binding DeleteSelectedCommand}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconDelete}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Move Up"
+                                   Size="Middle"
+                                   Command="{Binding MoveCueUpCommand}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconChevronUp}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Move Down"
+                                   Size="Middle"
+                                   Command="{Binding MoveCueDownCommand}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconChevronDown}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                </Fluent:RibbonGroupBox>
+
+                <Fluent:RibbonGroupBox Header="Show">
+                    <Fluent:ToggleButton Header="Show Mode"
+                                         Size="Large"
+                                         IsChecked="{Binding ShowMode, Mode=OneWay}"
+                                         Command="{Binding ToggleShowModeCommand}"
+                                         ToolTip="Show Mode: hide editing affordances during a performance">
+                        <Fluent:ToggleButton.LargeIcon>
+                            <TextBlock Style="{StaticResource RibbonGlyphLarge}" Text="{StaticResource IconShowMode}" />
+                        </Fluent:ToggleButton.LargeIcon>
+                    </Fluent:ToggleButton>
+                    <Fluent:Button Header="Warnings"
+                                   Size="Large"
+                                   Command="{Binding ShowWarningsCommand}"
+                                   ToolTip="Inspect broken cues and warnings">
+                        <Fluent:Button.LargeIcon>
+                            <TextBlock Style="{StaticResource RibbonGlyphLarge}" Text="{StaticResource IconWarning}" />
+                        </Fluent:Button.LargeIcon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Settings"
+                                   Size="Large"
+                                   Command="{Binding ShowSettingsCommand}"
+                                   ToolTip="Open Show Settings">
+                        <Fluent:Button.LargeIcon>
+                            <TextBlock Style="{StaticResource RibbonGlyphLarge}" Text="{StaticResource IconSettings}" />
+                        </Fluent:Button.LargeIcon>
+                    </Fluent:Button>
+                </Fluent:RibbonGroupBox>
+            </Fluent:RibbonTabItem>
+
+            <!-- INSERT TAB: Cue creation -->
+            <Fluent:RibbonTabItem Header="Insert">
+                <Fluent:RibbonGroupBox Header="Transport Cues">
+                    <Fluent:Button Header="Start"
+                                   Size="Middle"
+                                   Command="{Binding AddTransportCueCommand}"
+                                   CommandParameter="{x:Static views:TransportCueParameters.Start}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconTransportStart}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Stop"
+                                   Size="Middle"
+                                   Command="{Binding AddTransportCueCommand}"
+                                   CommandParameter="{x:Static views:TransportCueParameters.Stop}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconTransportStop}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Pause"
+                                   Size="Middle"
+                                   Command="{Binding AddTransportCueCommand}"
+                                   CommandParameter="{x:Static views:TransportCueParameters.Pause}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconTransportPause}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Load"
+                                   Size="Middle"
+                                   Command="{Binding AddTransportCueCommand}"
+                                   CommandParameter="{x:Static views:TransportCueParameters.Load}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconTransportLoad}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Reset"
+                                   Size="Middle"
+                                   Command="{Binding AddTransportCueCommand}"
+                                   CommandParameter="{x:Static views:TransportCueParameters.Reset}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconTransportReset}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Go To"
+                                   Size="Middle"
+                                   Command="{Binding AddTransportCueCommand}"
+                                   CommandParameter="{x:Static views:TransportCueParameters.GoTo}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconTransportGoTo}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Arm"
+                                   Size="Middle"
+                                   Command="{Binding AddTransportCueCommand}"
+                                   CommandParameter="{x:Static views:TransportCueParameters.Arm}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconTransportArm}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Disarm"
+                                   Size="Middle"
+                                   Command="{Binding AddTransportCueCommand}"
+                                   CommandParameter="{x:Static views:TransportCueParameters.Disarm}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconTransportDisarm}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Devamp"
+                                   Size="Middle"
+                                   Command="{Binding AddTransportCueCommand}"
+                                   CommandParameter="{x:Static views:TransportCueParameters.Devamp}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconTransportDevamp}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Target"
+                                   Size="Middle"
+                                   Command="{Binding AddTransportCueCommand}"
+                                   CommandParameter="{x:Static views:TransportCueParameters.Target}">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconTransportTarget}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                </Fluent:RibbonGroupBox>
+
+                <Fluent:RibbonGroupBox Header="Control">
+                    <Fluent:Button Header="Control Cue"
+                                   Size="Large"
+                                   Command="{Binding AddCueCommand}"
+                                   CommandParameter="{x:Static views:CueKindParameters.Control}">
+                        <Fluent:Button.LargeIcon>
+                            <TextBlock Style="{StaticResource RibbonGlyphLarge}" Text="{StaticResource IconTransportControl}" />
+                        </Fluent:Button.LargeIcon>
+                    </Fluent:Button>
+                </Fluent:RibbonGroupBox>
+            </Fluent:RibbonTabItem>
+
+            <!-- VIEW TAB: Inspector visibility and diagnostics -->
+            <Fluent:RibbonTabItem Header="View">
+                <Fluent:RibbonGroupBox Header="Layout">
+                    <Fluent:ToggleButton Header="Inspector"
+                                         Size="Large"
+                                         IsChecked="{Binding IsInspectorVisible, ElementName=MainShellWindow, Mode=TwoWay}"
+                                         ToolTip="Show or hide the bottom cue inspector">
+                        <Fluent:ToggleButton.LargeIcon>
+                            <TextBlock Style="{StaticResource RibbonGlyphLarge}" Text="{StaticResource IconInspector}" />
+                        </Fluent:ToggleButton.LargeIcon>
+                    </Fluent:ToggleButton>
+                    <Fluent:ToggleButton Header="Show Mode"
+                                         Size="Large"
+                                         IsChecked="{Binding ShowMode, Mode=OneWay}"
+                                         Command="{Binding ToggleShowModeCommand}">
+                        <Fluent:ToggleButton.LargeIcon>
+                            <TextBlock Style="{StaticResource RibbonGlyphLarge}" Text="{StaticResource IconShowMode}" />
+                        </Fluent:ToggleButton.LargeIcon>
+                    </Fluent:ToggleButton>
+                </Fluent:RibbonGroupBox>
+
+                <Fluent:RibbonGroupBox Header="Diagnostics">
+                    <Fluent:Button Header="Warnings"
+                                   Size="Large"
+                                   Command="{Binding ShowWarningsCommand}">
+                        <Fluent:Button.LargeIcon>
+                            <TextBlock Style="{StaticResource RibbonGlyphLarge}" Text="{StaticResource IconWarning}" />
+                        </Fluent:Button.LargeIcon>
+                    </Fluent:Button>
+                    <Fluent:Button Header="Settings"
+                                   Size="Large"
+                                   Command="{Binding ShowSettingsCommand}">
+                        <Fluent:Button.LargeIcon>
+                            <TextBlock Style="{StaticResource RibbonGlyphLarge}" Text="{StaticResource IconSettings}" />
+                        </Fluent:Button.LargeIcon>
+                    </Fluent:Button>
+                </Fluent:RibbonGroupBox>
+            </Fluent:RibbonTabItem>
+        </Fluent:Ribbon>
+
+        <!-- ===============================================================
+             Status Bar
+             =============================================================== -->
+        <Fluent:StatusBar DockPanel.Dock="Bottom" Height="26">
+            <Fluent:StatusBarItem HorizontalAlignment="Left" Margin="8,0,0,0">
+                <TextBlock Text="{Binding OutputError}"
                            ToolTip="{Binding OutputError}"
                            Foreground="{DynamicResource ErrorBrush}"
                            TextTrimming="CharacterEllipsis"
                            VerticalAlignment="Center" />
+            </Fluent:StatusBarItem>
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <Fluent:StatusBarItem HorizontalAlignment="Right" Margin="0,0,12,0">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="Unsaved changes" Foreground="{DynamicResource WarningBrush}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
@@ -94,9 +636,12 @@
                         </TextBlock.Style>
                     </TextBlock>
                 </StackPanel>
-            </Grid>
-        </Border>
+            </Fluent:StatusBarItem>
+        </Fluent:StatusBar>
 
+        <!-- ===============================================================
+             Main Workspace: Welcome screen OR Cue List + kept Inspector
+             =============================================================== -->
         <Grid>
             <views:WelcomeView
                 Visibility="{Binding ShowsWelcome, Converter={StaticResource BoolToVisibility}}" />
@@ -116,7 +661,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="3*" MinHeight="160" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="2*" MinHeight="200" />
+                    <RowDefinition Style="{StaticResource InspectorRowStyle}" />
                 </Grid.RowDefinitions>
 
                 <views:CueListView Grid.Row="0" />
@@ -127,10 +672,12 @@
                               VerticalAlignment="Center"
                               ResizeBehavior="PreviousAndNext"
                               ResizeDirection="Rows"
-                              Background="Transparent" />
+                              Background="{DynamicResource DividerBrush}"
+                              Style="{StaticResource InspectorVisibleStyle}" />
 
-                <views:InspectorView Grid.Row="2" />
+                <views:InspectorView Grid.Row="2"
+                                     Style="{StaticResource InspectorVisibleStyle}" />
             </Grid>
         </Grid>
     </DockPanel>
-</Window>
+</Fluent:RibbonWindow>
