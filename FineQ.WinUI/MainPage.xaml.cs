@@ -876,26 +876,42 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
             return;
         }
 
+        if (!IsLoaded)
+        {
+            Loaded -= OnLoadedForOnboarding;
+            Loaded += OnLoadedForOnboarding;
+            return;
+        }
+
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (!_onboardingActive && IsShowVisible && !OnboardingService.IsCompleted())
+            if (!_onboardingActive && IsLoaded && XamlRoot is not null && IsShowVisible && !OnboardingService.IsCompleted())
             {
                 StartOnboarding();
             }
         });
     }
 
+    private void OnLoadedForOnboarding(object sender, RoutedEventArgs e)
+    {
+        Loaded -= OnLoadedForOnboarding;
+        MaybeStartOnboarding();
+    }
+
     private void OnReplayOnboardingRequested(object? sender, EventArgs e)
     {
         DispatcherQueue.TryEnqueue(() =>
         {
-            StartOnboarding();
+            if (IsLoaded && XamlRoot is not null)
+            {
+                StartOnboarding();
+            }
         });
     }
 
     private void StartOnboarding()
     {
-        if (!IsShowVisible)
+        if (!IsShowVisible || !IsLoaded || XamlRoot is null)
         {
             return;
         }
@@ -907,60 +923,77 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
 
     private void ShowOnboardingStep(int step)
     {
-        _onboardingStep = step;
-        _onboardingTransitioning = true;
-
-        if (step < OnboardingStepCount)
+        try
         {
-            var n = step + 1;
-            OnboardingProgressText.Text = L.F("onboarding.step_progress", n, OnboardingStepCount);
-            OnboardingProgressText.Visibility = Visibility.Visible;
-            OnboardingTip.Title = L.T($"onboarding.step{n}_title");
-            OnboardingBodyText.Text = L.T($"onboarding.step{n}_body");
-            OnboardingTip.ActionButtonContent = L.T("common.next");
-            OnboardingTip.CloseButtonContent = L.T("onboarding.skip");
-            OnboardingBackButton.Content = L.T("common.back");
-            OnboardingBackButton.Visibility = step > 0 ? Visibility.Visible : Visibility.Collapsed;
-
-            switch (step)
+            if (!IsLoaded || XamlRoot is null)
             {
-                case 0:
-                    OnboardingTip.Target = CueListHost;
-                    OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Center;
-                    break;
-                case 1:
-                    OnboardingTip.Target = TransportHost;
-                    OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Bottom;
-                    break;
-                case 2:
-                    OnboardingTip.Target = CueToolsHost;
-                    OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Bottom;
-                    break;
-                case 3:
-                    OnboardingTip.Target = CueListHost;
-                    OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Top;
-                    break;
-                default:
-                    OnboardingTip.Target = InspectorHost;
-                    OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Top;
-                    break;
+                return;
             }
-        }
-        else
-        {
-            // Final choice popover: ask whether the user wants to learn more.
-            OnboardingProgressText.Visibility = Visibility.Collapsed;
-            OnboardingBackButton.Visibility = Visibility.Collapsed;
-            OnboardingTip.Target = null;
-            OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Center;
-            OnboardingTip.Title = L.T("onboarding.done_title");
-            OnboardingBodyText.Text = L.T("onboarding.done_body");
-            OnboardingTip.ActionButtonContent = L.T("onboarding.done_learn_more");
-            OnboardingTip.CloseButtonContent = L.T("onboarding.done_finish");
-        }
 
-        OnboardingTip.IsOpen = true;
-        _onboardingTransitioning = false;
+            _onboardingStep = step;
+            _onboardingTransitioning = true;
+
+            if (step < OnboardingStepCount)
+            {
+                var n = step + 1;
+                OnboardingProgressText.Text = L.F("onboarding.step_progress", n, OnboardingStepCount);
+                OnboardingProgressText.Visibility = Visibility.Visible;
+                OnboardingTip.Title = L.T($"onboarding.step{n}_title");
+                OnboardingBodyText.Text = L.T($"onboarding.step{n}_body");
+                OnboardingTip.ActionButtonContent = L.T("common.next");
+                OnboardingTip.CloseButtonContent = L.T("onboarding.skip");
+                OnboardingBackButton.Content = L.T("common.back");
+                OnboardingBackButton.Visibility = step > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+                switch (step)
+                {
+                    case 0:
+                        // WinUI 3 Center placement is only valid on non-targeted TeachingTips.
+                        OnboardingTip.Target = null;
+                        OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Center;
+                        break;
+                    case 1:
+                        OnboardingTip.Target = TransportHost;
+                        OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Bottom;
+                        break;
+                    case 2:
+                        OnboardingTip.Target = CueToolsHost;
+                        OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Bottom;
+                        break;
+                    case 3:
+                        OnboardingTip.Target = CueListHost;
+                        OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Top;
+                        break;
+                    default:
+                        OnboardingTip.Target = InspectorHost;
+                        OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Top;
+                        break;
+                }
+            }
+            else
+            {
+                // Final choice popover: ask whether the user wants to learn more.
+                OnboardingProgressText.Visibility = Visibility.Collapsed;
+                OnboardingBackButton.Visibility = Visibility.Collapsed;
+                OnboardingTip.Target = null;
+                OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Center;
+                OnboardingTip.Title = L.T("onboarding.done_title");
+                OnboardingBodyText.Text = L.T("onboarding.done_body");
+                OnboardingTip.ActionButtonContent = L.T("onboarding.done_learn_more");
+                OnboardingTip.CloseButtonContent = L.T("onboarding.done_finish");
+            }
+
+            OnboardingTip.IsOpen = true;
+        }
+        catch (Exception)
+        {
+            _onboardingActive = false;
+            _onboardingStep = -1;
+        }
+        finally
+        {
+            _onboardingTransitioning = false;
+        }
     }
 
     private async void OnOnboardingActionClick(TeachingTip sender, object args)

@@ -1068,6 +1068,20 @@ public partial class App : Application
     {
         try
         {
+            var dir = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "fineQ");
+            System.IO.Directory.CreateDirectory(dir);
+            System.IO.File.WriteAllText(
+                System.IO.Path.Combine(dir, "last-startup-error.txt"),
+                $"{DateTime.UtcNow:O}{Environment.NewLine}{error}{Environment.NewLine}");
+        }
+        catch (Exception)
+        {
+        }
+
+        try
+        {
             CrashReporter.Current.CaptureException(error, "crash", "STARTUP_FAILED", "other");
             AppLog.Error("STARTUP_FAILED");
         }
