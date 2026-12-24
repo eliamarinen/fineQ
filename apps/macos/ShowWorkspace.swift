@@ -30,6 +30,7 @@ enum WorkspaceSheet: String, Identifiable {
     case warnings
     case settings
     case musicueImport
+    case bulkFade
 
     var id: String { rawValue }
 }
@@ -568,6 +569,70 @@ final class ShowWorkspace: ObservableObject {
     }
 
     /// Adds a cue after `id` (or at the end) and selects it. Show Mode blocks editing.
+    // MARK: - Bulk actions
+
+    func selectAllCues() {
+        let ids = Set(snapshot.cues.map(\.id))
+        selectCueIDs(ids)
+    }
+
+    func selectCues(kind: KindDto) {
+        let ids = Set(snapshot.cues.filter { $0.kind == kind }.map(\.id))
+        selectCueIDs(ids)
+    }
+
+    private func selectCueIDs(_ ids: Set<String>) {
+        guard !ids.isEmpty else {
+            selectedCueIDs = []
+            selectedCueID = nil
+            return
+        }
+        for id in ids {
+            ensureAncestorsExpanded(for: id)
+        }
+        selectedCueIDs = ids
+        if let first = snapshot.cues.first(where: { ids.contains($0.id) })?.id {
+            selectedCueID = first
+        }
+    }
+
+    func addFadeCuesForAudio(_ audioCueIDs: [String], options: BulkFadeOptions) {
+        guard !showMode, !audioCueIDs.isEmpty else { return }
+        let targetSet = Set(audioCueIDs)
+        // Reverse order ensures each Fade cue lands right after its Audio cue without shifting earlier indices.
+        let orderedTargets = snapshot.cues
+            .filter { $0.kind == .audio && targetSet.contains($0.id) }
+            .reversed()
+
+        var createdIDs: Set<String> = []
+        for audio in orderedTargets {
+            if let parentID = audio.parentId {
+                collapsedGroupIDs.remove(parentID)
+            }
+            guard let fadeID = addCue(.fade, after: audio.id) else { continue }
+            guard let created = snapshot.cues.first(where: { $0.id == fadeID }) else { continue }
+            let trimmedPrefix = options.namePrefix.trimmingCharacters(in: .whitespacesAndNewlines)
+            let fadeName = trimmedPrefix.isEmpty ? audio.name : "\(trimmedPrefix) — \(audio.name)"
+            var updated = created
+            updated.name = fadeName
+            updated.targetCueId = audio.id
+            updated.durationSecs = max(0.0, options.durationSecs)
+            updated.fadeToDb = options.fadeToDb
+            updated.curve = options.curve
+            updated.relative = options.relative
+            updated.stopTargetWhenDone = options.stopTargetWhenDone
+            updated.preWaitSecs = max(0.0, options.preWaitSecs)
+            updated.postWaitSecs = max(0.0, options.postWaitSecs)
+            updated.continueMode = options.continueMode
+            update(updated)
+            createdIDs.insert(fadeID)
+        }
+
+        if !createdIDs.isEmpty {
+            selectCueIDs(createdIDs)
+        }
+    }
+
     @discardableResult
     func addCue(_ kind: KindDto, after id: String? = nil) -> String? {
         guard !showMode else { return nil }

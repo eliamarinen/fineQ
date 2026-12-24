@@ -451,11 +451,17 @@ public sealed partial class CueListView : UserControl
             AddSeparator(flyout);
         }
 
-        var expandAll = new MenuFlyoutItem { Text = "Expand All Groups" };
+        if (!workspace.ShowMode && workspace.Snapshot.Cues.Length > 0)
+        {
+            flyout.Items.Add(BuildBulkSubmenu(workspace));
+            AddSeparator(flyout);
+        }
+
+        var expandAll = new MenuFlyoutItem { Text = FineQ.Windows.Services.L.T("cuelist.expand_all_groups") };
         expandAll.Click += (_, _) => Workspace?.ExpandAllGroups();
         flyout.Items.Add(expandAll);
 
-        var collapseAll = new MenuFlyoutItem { Text = "Collapse All Groups" };
+        var collapseAll = new MenuFlyoutItem { Text = FineQ.Windows.Services.L.T("cuelist.collapse_all_groups") };
         collapseAll.Click += (_, _) => Workspace?.CollapseAllGroups();
         flyout.Items.Add(collapseAll);
 
@@ -594,6 +600,11 @@ public sealed partial class CueListView : UserControl
 
         flyout.Items.Add(transport);
 
+        if (!workspace.ShowMode)
+        {
+            flyout.Items.Add(BuildBulkSubmenu(workspace));
+        }
+
         AddSeparator(flyout);
 
         AddCommand(flyout, "Pause Cue", workspace.PauseSelectedCommand);
@@ -604,6 +615,46 @@ public sealed partial class CueListView : UserControl
         AddCommand(flyout, "Delete Cue", workspace.DeleteSelectedCommand);
 
         return flyout;
+    }
+
+    private MenuFlyoutSubItem BuildBulkSubmenu(WorkspaceViewModel workspace)
+    {
+        var bulk = new MenuFlyoutSubItem { Text = FineQ.Windows.Services.L.T("bulk.menu") };
+
+        var selectAudio = new MenuFlyoutItem { Text = FineQ.Windows.Services.L.T("bulk.select_all_audio") };
+        selectAudio.Click += (_, _) => Workspace?.SelectCuesByKind(KindDto.Audio);
+        bulk.Items.Add(selectAudio);
+
+        var selectFade = new MenuFlyoutItem { Text = FineQ.Windows.Services.L.T("bulk.select_all_fade") };
+        selectFade.Click += (_, _) => Workspace?.SelectCuesByKind(KindDto.Fade);
+        bulk.Items.Add(selectFade);
+
+        var selectGroup = new MenuFlyoutItem { Text = FineQ.Windows.Services.L.T("bulk.select_all_group") };
+        selectGroup.Click += (_, _) => Workspace?.SelectCuesByKind(KindDto.Group);
+        bulk.Items.Add(selectGroup);
+
+        var selectAll = new MenuFlyoutItem { Text = FineQ.Windows.Services.L.T("bulk.select_all_cues") };
+        selectAll.Click += (_, _) => Workspace?.SelectAllCues();
+        bulk.Items.Add(selectAll);
+
+        bulk.Items.Add(new MenuFlyoutSeparator());
+
+        var hasAudio = workspace.Snapshot.Cues.Any(c => c.Kind == KindDto.Audio);
+        var addFades = new MenuFlyoutItem
+        {
+            Text = FineQ.Windows.Services.L.T("bulk.add_fade_cues"),
+            IsEnabled = !workspace.ShowMode && hasAudio,
+        };
+        addFades.Click += async (_, _) =>
+        {
+            if (Workspace is { ShowMode: false } target && XamlRoot is not null)
+            {
+                await BulkFadeDialog.ShowAsync(XamlRoot, target);
+            }
+        };
+        bulk.Items.Add(addFades);
+
+        return bulk;
     }
 
     private static readonly (string Text, KindDto Kind)[] CueKinds =

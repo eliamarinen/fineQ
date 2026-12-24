@@ -23,7 +23,12 @@
     xmlns:local="using:FineQ_WinUI"
     mc:Ignorable="d">
 
-    <Grid x:Name="RootLayout">
+    <Grid
+        x:Name="RootLayout"
+        AllowDrop="True"
+        DragOver="OnRootDragOver"
+        DragLeave="OnRootDragLeave"
+        Drop="OnRootDrop">
 
         <Grid x:Name="ShellRoot" Visibility="Collapsed">
             <Grid.RowDefinitions>
@@ -163,5 +168,59 @@
                 </Grid>
             </Grid>
         </Grid>
+
+        <!-- Full-window drag-and-drop banner for audio files -->
+        <Border
+            x:Name="DropAudioOverlay"
+            Margin="12"
+            Background="#CC16181D"
+            BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
+            BorderThickness="2"
+            CornerRadius="12"
+            IsHitTestVisible="False"
+            Visibility="Collapsed">
+            <StackPanel
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="8">
+                <FontIcon
+                    FontSize="36"
+                    Foreground="{ThemeResource TextPrimaryBrush}"
+                    Glyph="&#xE8D6;" />
+                <TextBlock
+                    x:Name="DropAudioOverlayText"
+                    FontSize="16"
+                    FontWeight="SemiBold"
+                    Foreground="{ThemeResource TextPrimaryBrush}"
+                    Text="Drop audio files to add Audio cues" />
+            </StackPanel>
+        </Border>
+
+        <!-- Windows-only guided onboarding popover using native TeachingTip -->
+        <TeachingTip
+            x:Name="OnboardingTip"
+            IsLightDismissEnabled="False"
+            ActionButtonClick="OnOnboardingActionClick"
+            CloseButtonClick="OnOnboardingCloseClick"
+            Closed="OnOnboardingClosed">
+            <StackPanel Spacing="6" Margin="0,4,0,0">
+                <TextBlock
+                    x:Name="OnboardingProgressText"
+                    FontSize="11"
+                    Opacity="0.7"
+                    Foreground="{ThemeResource TextSecondaryBrush}" />
+                <TextBlock
+                    x:Name="OnboardingBodyText"
+                    TextWrapping="Wrap"
+                    Foreground="{ThemeResource TextPrimaryBrush}" />
+                <Button
+                    x:Name="OnboardingBackButton"
+                    Margin="0,6,0,0"
+                    Padding="8,2"
+                    HorizontalAlignment="Left"
+                    Click="OnOnboardingBackClick"
+                    Style="{StaticResource FineQButtonStyle}" />
+            </StackPanel>
+        </TeachingTip>
     </Grid>
 </Page>

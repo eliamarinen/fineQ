@@ -394,6 +394,9 @@ struct CueActions: View {
         let running = workspace.snapshot.running.first { $0.cueId == id }
         Group {
             TransportCueMenu(workspace: workspace, keyboard: keyboard, afterID: id, shortcuts: shortcuts)
+            if !workspace.showMode {
+                BulkCueMenu(workspace: workspace)
+            }
             Divider()
             Group {
                 if let id {
@@ -581,6 +584,10 @@ private struct CueListView: View {
         .ignoresSafeArea(.container, edges: .top)
         .background(CueWindowChrome(edited: workspace.hasUnsavedChanges))
         .navigationTitle("\(workspace.displayTitle) — Main Cue List")
+        .dropDestination(for: URL.self) { urls, _ in
+            guard !workspace.showMode else { return false }
+            return workspace.handleDroppedItems(urls, source: .cueList)
+        } isTargeted: { _ in }
         // Exactly one sheet modifier: stacked `.sheet` modifiers are unsupported by SwiftUI
         // and can present the wrong (or a restored) sheet while the scene is re-created.
         .sheet(item: $workspace.presentedSheet) { sheet in
@@ -604,6 +611,8 @@ private struct CueListView: View {
                 if let url = workspace.musicueImportURL {
                     MusicueImportSheet(workspace: workspace, sourceURL: url)
                 }
+            case .bulkFade:
+                BulkFadeSheet(workspace: workspace)
             }
         }
         .onChange(of: workspace.snapshot.engineFaulted) { faulted in

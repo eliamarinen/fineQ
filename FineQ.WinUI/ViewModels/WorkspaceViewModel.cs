@@ -2069,6 +2069,130 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         Refresh();
     }
 
+    // MARK: - Bulk actions (selection and batch fade cues)
+
+    public void SelectAllCues()
+    {
+        var ids = _snapshot.Cues.Select(c => c.Id).ToArray();
+        SelectCueIds(ids);
+    }
+
+    public void SelectCuesByKind(KindDto kind)
+    {
+        var ids = _snapshot.Cues
+            .Where(c => c.Kind == kind)
+            .Select(c => c.Id)
+            .ToArray();
+        SelectCueIds(ids);
+    }
+
+    private void SelectCueIds(IReadOnlyList<string> ids)
+    {
+        if (ids.Count == 0)
+        {
+            ReplaceSelection(Array.Empty<CueRowViewModel>());
+            _selectedCue = null;
+            OnPropertyChanged(nameof(SelectedCue));
+            OnPropertyChanged(nameof(HasSelection));
+            return;
+        }
+
+        var expandedAny = false;
+        foreach (var id in ids)
+        {
+            if (EnsureAncestorsExpanded(id))
+            {
+                expandedAny = true;
+            }
+        }
+
+        if (expandedAny)
+        {
+            Refresh();
+        }
+
+        var idSet = new HashSet<string>(ids, StringComparer.Ordinal);
+        var rows = Rows.Where(row => idSet.Contains(row.Cue.Id)).ToList();
+        ReplaceSelection(rows);
+        _selectedCue = rows.FirstOrDefault();
+        OnPropertyChanged(nameof(SelectedCue));
+        OnPropertyChanged(nameof(HasSelection));
+        Editor.Load(_selectedCue?.Cue, ShowMode);
+    }
+
+    internal int AddFadeCuesForAudio(IReadOnlyList<string> audioCueIds, BulkFadeOptions options)
+    {
+        if (ShowMode || audioCueIds.Count == 0)
+        {
+            return 0;
+        }
+
+        var targetSet = new HashSet<string>(audioCueIds, StringComparer.Ordinal);
+        // Process in reverse show order so inserting a Fade cue immediately after an Audio cue
+        // never shifts the position of earlier Audio cues.
+        var orderedTargets = _snapshot.Cues
+            .Where(c => c.Kind == KindDto.Audio && targetSet.Contains(c.Id))
+            .Reverse()
+            .ToList();
+
+        if (orderedTargets.Count == 0)
+        {
+            return 0;
+        }
+
+        var createdIds = new List<string>(orderedTargets.Count);
+        foreach (var audio in orderedTargets)
+        {
+            if (!string.IsNullOrEmpty(audio.ParentId))
+            {
+                _collapsedGroupIds.Remove(audio.ParentId);
+            }
+
+            if (!_service.TryRun(core => core.AddCue(KindDto.Fade, audio.Id), out var fadeId)
+                || string.IsNullOrEmpty(fadeId))
+            {
+                continue;
+            }
+
+            var fadeName = string.IsNullOrWhiteSpace(options.NamePrefix)
+                ? audio.Name
+                : $"{options.NamePrefix.Trim()} — {audio.Name}";
+
+            if (_service.TryRun(core => core.Snapshot(), out var snap))
+            {
+                var created = snap.Cues.FirstOrDefault(c => c.Id == fadeId);
+                if (created is not null)
+                {
+                    var updated = created with
+                    {
+                        Name = fadeName,
+                        TargetCueId = audio.Id,
+                        DurationSecs = Math.Max(0.0, options.DurationSecs),
+                        FadeToDb = options.FadeToDb,
+                        Curve = options.Curve,
+                        Relative = options.Relative,
+                        StopTargetWhenDone = options.StopTargetWhenDone,
+                        PreWaitSecs = Math.Max(0.0, options.PreWaitSecs),
+                        PostWaitSecs = Math.Max(0.0, options.PostWaitSecs),
+                        ContinueMode = options.ContinueMode,
+                    };
+                    _service.TryRun(core => core.UpdateCue(updated));
+                }
+            }
+
+            createdIds.Add(fadeId);
+        }
+
+        Refresh();
+        if (createdIds.Count > 0)
+        {
+            createdIds.Reverse();
+            SelectCueIds(createdIds);
+        }
+
+        return createdIds.Count;
+    }
+
     // MARK: - Direct cue actions (row context menus and keyboard agent)
 
     public void SelectCue(string cueId) => SelectCueById(cueId);
@@ -3511,3 +3635,15 @@ internal sealed class WorkspaceViewModel : ObservableObject, IDisposable
         }
     }
 }
+
+/// <summary>Configuration applied when creating Fade cues in bulk after Audio cues.</summary>
+internal sealed record BulkFadeOptions(
+    double DurationSecs,
+    float FadeToDb,
+    CurveDto Curve,
+    bool Relative,
+    bool StopTargetWhenDone,
+    double PreWaitSecs,
+    double PostWaitSecs,
+    ContinueDto ContinueMode,
+    string NamePrefix);

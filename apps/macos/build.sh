@@ -19,6 +19,8 @@ mkdir -p "$bundle/MacOS" "$bundle/Resources"
 cp apps/macos/fineq.icns "$bundle/Resources/fineq.icns"
 # The launch screen draws the transparent mark directly from the source PNG.
 cp apps/macos/fineq.icon/Assets/icon.png "$bundle/Resources/icon.png"
+mkdir -p "$bundle/Resources/Locales"
+cp locales/*.json "$bundle/Resources/Locales/"
 xcrun swiftc -target "$(uname -m)-apple-macosx13.0" \
     -Xcc "-fmodule-map-file=$bindings/fineq_ffiFFI.modulemap" \
     "$bindings/fineq_ffi.swift" apps/macos/*.swift apps/macos/CueList/*.swift "$library.a" \

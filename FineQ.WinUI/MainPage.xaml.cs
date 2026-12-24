@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using FineQ.Windows.Services;
 using FineQ.Windows.ViewModels;
 using FineQ.Windows.Views;
 using Microsoft.UI.Input;
@@ -12,6 +13,10 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using uniffi.fineq_ffi;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Graphics;
+using Windows.Storage;
+using Windows.System;
 
 namespace FineQ_WinUI;
 
@@ -51,6 +56,9 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
     private bool _inspectorDragging;
     private double _inspectorDragStartY;
     private double _inspectorDragStartHeight;
+    private int _onboardingStep = -1;
+    private bool _onboardingActive;
+    private bool _onboardingTransitioning;
 
     public MainPage()
     {
@@ -112,11 +120,16 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
         workspace.SelectCuePromptRequested += OnSelectCuePromptRequested;
         workspace.MovePlayheadPromptRequested += OnMovePlayheadPromptRequested;
 
+        LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
+        OnboardingService.ReplayRequested += OnReplayOnboardingRequested;
+
         _shellPrepared = true;
         ShellRoot.Visibility = Visibility.Visible;
 
+        ApplyLocalizedStrings();
         UpdateWindowTitle();
         RefreshNotices();
+        MaybeStartOnboarding();
     }
 
     /// <summary>
@@ -136,6 +149,9 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
             workspace.SelectCuePromptRequested -= OnSelectCuePromptRequested;
             workspace.MovePlayheadPromptRequested -= OnMovePlayheadPromptRequested;
         }
+
+        LocalizationService.Instance.LanguageChanged -= OnLanguageChanged;
+        OnboardingService.ReplayRequested -= OnReplayOnboardingRequested;
 
         _shellPrepared = false;
     }
@@ -190,6 +206,11 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
             workspace.ReportFailure(
                 "Couldn’t dismiss the recovery notice: " + exception.Message,
                 "INVALID_OPERATION");
+        }
+
+        if (!welcome)
+        {
+            MaybeStartOnboarding();
         }
     }
 
@@ -775,6 +796,233 @@ public sealed partial class MainPage : Page, INotifyPropertyChanged
     {
         ShowRoot.RowDefinitions[0].Height = new GridLength(2, GridUnitType.Star);
         e.Handled = true;
+    }
+
+    // MARK: - Localization
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        ApplyLocalizedStrings();
+        if (_onboardingActive && _onboardingStep >= 0)
+        {
+            ShowOnboardingStep(_onboardingStep);
+        }
+    }
+
+    private void ApplyLocalizedStrings()
+    {
+        FlowDirection = LocalizationService.Instance.IsRightToLeft
+            ? FlowDirection.RightToLeft
+            : FlowDirection.LeftToRight;
+        DropAudioOverlayText.Text = L.T("cuelist.drop_overlay");
+    }
+
+    // MARK: - Root window audio drag-and-drop
+
+    private void OnRootDragOver(object sender, DragEventArgs e)
+    {
+        var workspace = App.Workspace;
+        if (workspace is null || workspace.ShowMode || !e.DataView.Contains(StandardDataFormats.StorageItems))
+        {
+            return;
+        }
+
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.DragUIOverride.Caption = L.T("cuelist.drop_overlay");
+        e.DragUIOverride.IsCaptionVisible = true;
+        e.DragUIOverride.IsContentVisible = true;
+        DropAudioOverlay.Visibility = Visibility.Visible;
+    }
+
+    private void OnRootDragLeave(object sender, DragEventArgs e)
+    {
+        DropAudioOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private async void OnRootDrop(object sender, DragEventArgs e)
+    {
+        DropAudioOverlay.Visibility = Visibility.Collapsed;
+        var workspace = App.Workspace;
+        if (workspace is null || workspace.ShowMode || !e.DataView.Contains(StandardDataFormats.StorageItems))
+        {
+            return;
+        }
+
+        e.Handled = true;
+        IReadOnlyList<IStorageItem> items;
+        try
+        {
+            items = await e.DataView.GetStorageItemsAsync();
+        }
+        catch (Exception)
+        {
+            return;
+        }
+
+        var paths = items
+            .Select(item => item.Path)
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Select(path => path!)
+            .ToArray();
+        if (paths.Length > 0)
+        {
+            workspace.ImportFiles(paths);
+        }
+    }
+
+    // MARK: - Windows-only onboarding popovers
+
+    private const int OnboardingStepCount = 5;
+
+    private void MaybeStartOnboarding()
+    {
+        if (!_shellPrepared || _onboardingActive || !IsShowVisible || OnboardingService.IsCompleted())
+        {
+            return;
+        }
+
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_onboardingActive && IsShowVisible && !OnboardingService.IsCompleted())
+            {
+                StartOnboarding();
+            }
+        });
+    }
+
+    private void OnReplayOnboardingRequested(object? sender, EventArgs e)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            StartOnboarding();
+        });
+    }
+
+    private void StartOnboarding()
+    {
+        if (!IsShowVisible)
+        {
+            return;
+        }
+
+        _onboardingActive = true;
+        _onboardingStep = 0;
+        ShowOnboardingStep(0);
+    }
+
+    private void ShowOnboardingStep(int step)
+    {
+        _onboardingStep = step;
+        _onboardingTransitioning = true;
+
+        if (step < OnboardingStepCount)
+        {
+            var n = step + 1;
+            OnboardingProgressText.Text = L.F("onboarding.step_progress", n, OnboardingStepCount);
+            OnboardingProgressText.Visibility = Visibility.Visible;
+            OnboardingTip.Title = L.T($"onboarding.step{n}_title");
+            OnboardingBodyText.Text = L.T($"onboarding.step{n}_body");
+            OnboardingTip.ActionButtonContent = L.T("common.next");
+            OnboardingTip.CloseButtonContent = L.T("onboarding.skip");
+            OnboardingBackButton.Content = L.T("common.back");
+            OnboardingBackButton.Visibility = step > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            switch (step)
+            {
+                case 0:
+                    OnboardingTip.Target = CueListHost;
+                    OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Center;
+                    break;
+                case 1:
+                    OnboardingTip.Target = TransportHost;
+                    OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Bottom;
+                    break;
+                case 2:
+                    OnboardingTip.Target = CueToolsHost;
+                    OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Bottom;
+                    break;
+                case 3:
+                    OnboardingTip.Target = CueListHost;
+                    OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Top;
+                    break;
+                default:
+                    OnboardingTip.Target = InspectorHost;
+                    OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Top;
+                    break;
+            }
+        }
+        else
+        {
+            // Final choice popover: ask whether the user wants to learn more.
+            OnboardingProgressText.Visibility = Visibility.Collapsed;
+            OnboardingBackButton.Visibility = Visibility.Collapsed;
+            OnboardingTip.Target = null;
+            OnboardingTip.PreferredPlacement = TeachingTipPlacementMode.Center;
+            OnboardingTip.Title = L.T("onboarding.done_title");
+            OnboardingBodyText.Text = L.T("onboarding.done_body");
+            OnboardingTip.ActionButtonContent = L.T("onboarding.done_learn_more");
+            OnboardingTip.CloseButtonContent = L.T("onboarding.done_finish");
+        }
+
+        OnboardingTip.IsOpen = true;
+        _onboardingTransitioning = false;
+    }
+
+    private async void OnOnboardingActionClick(TeachingTip sender, object args)
+    {
+        if (_onboardingStep < OnboardingStepCount)
+        {
+            sender.IsOpen = false;
+            var next = _onboardingStep + 1;
+            DispatcherQueue.TryEnqueue(() => ShowOnboardingStep(next));
+            return;
+        }
+
+        // User chose "Learn more" on the final popover.
+        FinishOnboarding();
+        try
+        {
+            await Launcher.LaunchUriAsync(new Uri(OnboardingService.DocsUrl));
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private void OnOnboardingCloseClick(TeachingTip sender, object args)
+    {
+        FinishOnboarding();
+    }
+
+    private void OnOnboardingBackClick(object sender, RoutedEventArgs e)
+    {
+        if (_onboardingStep > 0)
+        {
+            OnboardingTip.IsOpen = false;
+            var prev = _onboardingStep - 1;
+            DispatcherQueue.TryEnqueue(() => ShowOnboardingStep(prev));
+        }
+    }
+
+    private void OnOnboardingClosed(TeachingTip sender, TeachingTipClosedEventArgs args)
+    {
+        if (_onboardingTransitioning)
+        {
+            return;
+        }
+
+        if (_onboardingActive && args.Reason == TeachingTipCloseReason.CloseButton)
+        {
+            FinishOnboarding();
+        }
+    }
+
+    private void FinishOnboarding()
+    {
+        _onboardingActive = false;
+        _onboardingStep = -1;
+        OnboardingTip.IsOpen = false;
+        OnboardingService.MarkCompleted();
     }
 
     private void Notify([CallerMemberName] string? propertyName = null)

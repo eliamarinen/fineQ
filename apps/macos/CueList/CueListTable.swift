@@ -23,12 +23,42 @@ extension UTType {
     static let fineQCueIDs = UTType(exportedAs: "com.fineq.cue-ids")
 }
 
+/// Shared Bulk actions submenu for selecting cues by kind and batch-creating Fade cues.
+@MainActor
+struct BulkCueMenu: View {
+    @ObservedObject var workspace: ShowWorkspace
+
+    var body: some View {
+        let hasAudio = workspace.snapshot.cues.contains { $0.kind == .audio }
+        Menu(L.t("bulk.menu")) {
+            Button(L.t("bulk.select_all_audio")) {
+                workspace.selectCues(kind: .audio)
+            }
+            Button(L.t("bulk.select_all_fade")) {
+                workspace.selectCues(kind: .fade)
+            }
+            Button(L.t("bulk.select_all_group")) {
+                workspace.selectCues(kind: .group)
+            }
+            Button(L.t("bulk.select_all_cues")) {
+                workspace.selectAllCues()
+            }
+            Divider()
+            Button(L.t("bulk.add_fade_cues")) {
+                workspace.presentedSheet = .bulkFade
+            }
+            .disabled(workspace.showMode || !hasAudio)
+        }
+    }
+}
+
 /// The cue table and its cells. Lives outside the app shell so the window, toolbox and
 /// inspector can change without touching row rendering or drag/drop rules.
 @MainActor
 struct CueListTable: View {
     @ObservedObject var workspace: ShowWorkspace
     @ObservedObject var keyboard: KeyboardBindings
+    @ObservedObject private var localization = LocalizationService.shared
     @Binding var selection: Set<String>
     var showsRemaining: Bool
     var fontSize: CGFloat
@@ -53,12 +83,12 @@ struct CueListTable: View {
                 .font(.system(size: 28))
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
-            Text("No cues yet")
+            Text(L.t("cuelist.empty_title"))
                 .font(.headline)
                 .foregroundStyle(.secondary)
             Text(workspace.showMode
-                 ? "Exit Show Mode to add cues."
-                 : "Use the toolbar above, right-click here, or drop audio files to add cues.")
+                 ? L.t("cuelist.empty_show_mode")
+                 : L.t("cuelist.empty_subtitle"))
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
@@ -229,6 +259,9 @@ struct CueListTable: View {
     @ViewBuilder
     private var emptyContextMenu: some View {
         TransportCueMenu(workspace: workspace, keyboard: keyboard, afterID: nil)
+        if !workspace.snapshot.cues.isEmpty {
+            BulkCueMenu(workspace: workspace)
+        }
         Divider()
         ForEach(CueKindGroup.all, id: \.self) { kind in
             Button("Add \(kind.icon.title) Cue") {
@@ -237,31 +270,32 @@ struct CueListTable: View {
         }
         if workspace.snapshot.cues.contains(where: \.isGroup) {
             Divider()
-            Button("Expand All Groups") { workspace.expandAllGroups() }
-            Button("Collapse All Groups") { workspace.collapseAllGroups() }
+            Button(L.t("cuelist.expand_all_groups")) { workspace.expandAllGroups() }
+            Button(L.t("cuelist.collapse_all_groups")) { workspace.collapseAllGroups() }
         }
     }
 
     @ViewBuilder
     private func multiCueActions(_ ids: Set<String>) -> some View {
         let primary = primaryID(in: ids)
-        Button("Group \(ids.count) Selected Cues") {
+        Button(L.f("cuelist.group_n_selected", String(ids.count))) {
             workspace.groupSelection()
         }
         .disabled(!workspace.snapshot.running.isEmpty)
         if workspace.snapshot.cues.contains(where: { ids.contains($0.id) && $0.parentId != nil }) {
-            Button("Move Out of Group") {
+            Button(L.t("cuelist.move_out_of_group")) {
                 workspace.moveOutOfGroup(ids)
             }
             .disabled(!workspace.snapshot.running.isEmpty)
         }
+        BulkCueMenu(workspace: workspace)
         Divider()
         Button("Delete \(ids.count) Cues", role: .destructive) {
             workspace.deleteCues(ids)
         }
         .disabled(!workspace.snapshot.running.isEmpty)
-        Button("Move Cues Up") { workspace.nudgeSelection(up: true) }
-        Button("Move Cues Down") { workspace.nudgeSelection(up: false) }
+        Button(L.t("cuelist.move_up")) { workspace.nudgeSelection(up: true) }
+        Button(L.t("cuelist.move_down")) { workspace.nudgeSelection(up: false) }
         Divider()
         Button("Set Primary Cue as Standby") {
             workspace.standby(primary)

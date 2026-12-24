@@ -48,22 +48,85 @@ public sealed partial class SettingsView : UserControl
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        LocalizationService.Instance.LanguageChanged -= OnLanguageChanged;
+        LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
         AttachToDataContext();
         LoadEverything();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        LocalizationService.Instance.LanguageChanged -= OnLanguageChanged;
         DetachFromDataContext();
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        ApplyLocalizedStrings();
+        RefreshLanguageOptions();
     }
 
     private void LoadEverything()
     {
+        RefreshLanguageOptions();
+        ApplyLocalizedStrings();
         KeyboardSettings.KeyBindings = _viewModel?.Keyboard;
         EnableMidiControls();
         RefreshAuditionDevices();
         LoadFromSnapshot(force: true);
         ReportConsent.Refresh();
+    }
+
+    private void RefreshLanguageOptions()
+    {
+        var loc = LocalizationService.Instance;
+        var items = LocalizationService.SupportedLanguages
+            .Select(lang => new LanguageOption(lang.Code, loc.DisplayNameFor(lang)))
+            .ToList();
+        var prevLoading = _loading;
+        _loading = true;
+        try
+        {
+            LanguageCombo.ItemsSource = items;
+            LanguageCombo.SelectedValue = loc.SelectedCode;
+        }
+        finally
+        {
+            _loading = prevLoading;
+        }
+    }
+
+    private void ApplyLocalizedStrings()
+    {
+        HeaderTitle.Text = L.T("settings.title");
+        GeneralTabItem.Header = L.T("settings.tab_general");
+        ShowTabItem.Header = L.T("settings.tab_show");
+        KeyboardTabItem.Header = L.T("settings.tab_keyboard");
+        PrivacyTabItem.Header = L.T("settings.tab_privacy");
+        LanguageExpander.Header = L.T("settings.language_section");
+        LanguageLabelText.Text = L.T("lang.label");
+        LanguageHintText.Text = L.T("settings.language_hint");
+        OnboardingExpander.Header = L.T("settings.onboarding_section");
+        OnboardingHintText.Text = L.T("settings.onboarding_hint");
+        ReplayOnboardingButton.Content = L.T("settings.replay_onboarding");
+    }
+
+    private void OnLanguageSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || LanguageCombo.SelectedValue is not string code)
+        {
+            return;
+        }
+
+        if (!string.Equals(code, LocalizationService.Instance.SelectedCode, StringComparison.OrdinalIgnoreCase))
+        {
+            LocalizationService.Instance.SetLanguage(code);
+        }
+    }
+
+    private void OnReplayOnboardingClick(object sender, RoutedEventArgs e)
+    {
+        OnboardingService.RequestReplay();
     }
 
     private void AttachToDataContext()
@@ -452,6 +515,20 @@ public sealed class AuditionDeviceOption
     }
 
     public string Key { get; }
+
+    public string Label { get; }
+}
+
+/// <summary>Display row for the UI language picker.</summary>
+public sealed class LanguageOption
+{
+    public LanguageOption(string code, string label)
+    {
+        Code = code;
+        Label = label;
+    }
+
+    public string Code { get; }
 
     public string Label { get; }
 }

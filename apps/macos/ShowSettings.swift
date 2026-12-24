@@ -9,6 +9,7 @@ import SwiftUI
 struct ShowSettingsView: View {
     @ObservedObject var workspace: ShowWorkspace
     @ObservedObject var keyboard: KeyboardBindings
+    @ObservedObject private var localization = LocalizationService.shared
     @Environment(\.dismiss) private var dismiss
 
     @State private var devices: [String: String] = [:]
@@ -25,10 +26,10 @@ struct ShowSettingsView: View {
         let panicKey = keyboard.display(for: .panic) ?? "Panic"
         VStack(spacing: 0) {
             HStack {
-                Label("Show Settings", systemImage: "gearshape")
+                Label(L.t("settings.title"), systemImage: "gearshape")
                     .font(.headline)
                 Spacer()
-                Button("Done") { dismiss() }
+                Button(L.t("common.done")) { dismiss() }
                     .keyboardShortcut(.defaultAction)
             }
             .padding(.horizontal, 16)
@@ -36,7 +37,26 @@ struct ShowSettingsView: View {
             Divider()
 
             Form {
-                Section("Transport") {
+                Section(L.t("settings.language_section")) {
+                    Picker(
+                        L.t("lang.label"),
+                        selection: Binding(
+                            get: { localization.selectedCode },
+                            set: { localization.setLanguage($0) }
+                        )
+                    ) {
+                        ForEach(LocalizationService.supportedLanguages) { language in
+                            Text(localization.displayName(for: language))
+                                .tag(language.code)
+                        }
+                    }
+                    Text(L.t("settings.language_hint"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Section(L.t("settings.transport_section")) {
                     LabeledContent("Minimum time between GO") {
                         HStack(spacing: 6) {
                             TextField(

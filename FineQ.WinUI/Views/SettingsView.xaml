@@ -65,8 +65,72 @@
             IsAddTabButtonVisible="False"
             TabWidthMode="SizeToContent">
 
+            <!-- General settings (Language + Onboarding) -->
+            <TabViewItem x:Name="GeneralTabItem" Header="General" IsClosable="False">
+                <ScrollViewer Padding="4,10,10,4" VerticalScrollBarVisibility="Auto">
+                    <StackPanel MaxWidth="640" HorizontalAlignment="Left" Spacing="12">
+                        <Expander
+                            x:Name="LanguageExpander"
+                            Header="Language"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch"
+                            IsExpanded="True">
+                            <StackPanel Margin="0,8,0,4" Spacing="8">
+                                <Grid Margin="0,5">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="230" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        x:Name="LanguageLabelText"
+                                        Grid.Column="0"
+                                        Style="{StaticResource FieldLabelStyle}"
+                                        Text="Language" />
+                                    <ComboBox
+                                        x:Name="LanguageCombo"
+                                        Grid.Column="1"
+                                        MinWidth="260"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="Language"
+                                        DisplayMemberPath="Label"
+                                        SelectedValuePath="Code"
+                                        SelectionChanged="OnLanguageSelectionChanged" />
+                                </Grid>
+                                <TextBlock
+                                    x:Name="LanguageHintText"
+                                    Style="{StaticResource HintTextStyle}"
+                                    Text="Changes apply right away across menus, toolbars, dialogs, and onboarding."
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Expander>
+
+                        <Expander
+                            x:Name="OnboardingExpander"
+                            Header="Onboarding"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch"
+                            IsExpanded="True">
+                            <StackPanel Margin="0,8,0,4" Spacing="8">
+                                <TextBlock
+                                    x:Name="OnboardingHintText"
+                                    Style="{StaticResource HintTextStyle}"
+                                    Text="Replay the guided popover tour covering the main controls and workflows."
+                                    TextWrapping="Wrap" />
+                                <Button
+                                    x:Name="ReplayOnboardingButton"
+                                    HorizontalAlignment="Left"
+                                    Click="OnReplayOnboardingClick"
+                                    Content="Replay Onboarding Tour"
+                                    Style="{StaticResource FineQButtonStyle}" />
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabViewItem>
+
             <!-- Show settings -->
-            <TabViewItem Header="Show" IsClosable="False">
+            <TabViewItem x:Name="ShowTabItem" Header="Show" IsClosable="False">
                 <ScrollViewer Padding="4,10,10,4" VerticalScrollBarVisibility="Auto">
                     <StackPanel MaxWidth="640" HorizontalAlignment="Left" Spacing="12">
                         <Expander
@@ -278,12 +342,12 @@
             </TabViewItem>
 
             <!-- Keyboard -->
-            <TabViewItem Header="Keyboard" IsClosable="False">
+            <TabViewItem x:Name="KeyboardTabItem" Header="Keyboard" IsClosable="False">
                 <views:KeyboardSettingsView x:Name="KeyboardSettings" />
             </TabViewItem>
 
             <!-- Privacy -->
-            <TabViewItem Header="Privacy" IsClosable="False">
+            <TabViewItem x:Name="PrivacyTabItem" Header="Privacy" IsClosable="False">
                 <views:ReportConsentView x:Name="ReportConsent" />
             </TabViewItem>
         </TabView>
