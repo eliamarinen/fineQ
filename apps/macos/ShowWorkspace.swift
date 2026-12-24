@@ -610,21 +610,20 @@ final class ShowWorkspace: ObservableObject {
                 collapsedGroupIDs.remove(parentID)
             }
             guard let fadeID = addCue(.fade, after: audio.id) else { continue }
-            guard let created = snapshot.cues.first(where: { $0.id == fadeID }) else { continue }
             let trimmedPrefix = options.namePrefix.trimmingCharacters(in: .whitespacesAndNewlines)
             let fadeName = trimmedPrefix.isEmpty ? audio.name : "\(trimmedPrefix) — \(audio.name)"
-            var updated = created
-            updated.name = fadeName
-            updated.targetCueId = audio.id
-            updated.durationSecs = max(0.0, options.durationSecs)
-            updated.fadeToDb = options.fadeToDb
-            updated.curve = options.curve
-            updated.relative = options.relative
-            updated.stopTargetWhenDone = options.stopTargetWhenDone
-            updated.preWaitSecs = max(0.0, options.preWaitSecs)
-            updated.postWaitSecs = max(0.0, options.postWaitSecs)
-            updated.continueMode = options.continueMode
-            update(updated)
+            updateEditable(fadeID) { updated in
+                updated.name = fadeName
+                updated.targetCueId = audio.id
+                updated.durationSecs = max(0.0, options.durationSecs)
+                updated.fadeToDb = options.fadeToDb
+                updated.curve = options.curve
+                updated.relative = options.relative
+                updated.stopTargetWhenDone = options.stopTargetWhenDone
+                updated.preWaitSecs = max(0.0, options.preWaitSecs)
+                updated.postWaitSecs = max(0.0, options.postWaitSecs)
+                updated.continueMode = options.continueMode
+            }
             createdIDs.insert(fadeID)
         }
 
