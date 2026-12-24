@@ -1,0 +1,71 @@
+name: Windows Fluent.Ribbon experimental build
+
+on:
+  push:
+    branches:
+      - experiment/fluent-ribbon
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUST_TARGET: 'x86_64-pc-windows-msvc'
+  APP_PROJECT: 'apps/windows/FineQ.csproj'
+  PUBLISH_DIR: 'apps/windows/publish'
+
+jobs:
+  build:
+    name: Build WPF Fluent.Ribbon app (win-x64)
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Set up Rust with MSVC target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Build fineq-ffi
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked --release -p fineq-ffi --target "$RUST_TARGET"
+
+      - name: Publish WPF Fluent.Ribbon app
+        shell: bash
+        run: |
+          set -euo pipefail
+          native_dll="target/$RUST_TARGET/release/fineq_ffi.dll"
+          test -f "$native_dll"
+
+          native_path="$PWD/$native_dll"
+          if command -v cygpath >/dev/null 2>&1; then
+            native_path="$(cygpath -w "$native_path")"
+          fi
+
+          dotnet publish "$APP_PROJECT" \
+            -c Release \
+            -r win-x64 \
+            --self-contained true \
+            -p:FineqNativeLibrary="$native_path" \
+            -o "$PUBLISH_DIR"
+
+          cp "$native_dll" "$PUBLISH_DIR/fineq_ffi.dll"
+          test -f "$PUBLISH_DIR/FineQ.exe"
+          test -f "$PUBLISH_DIR/fineq_ffi.dll"
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fineq-fluent-ribbon-win-x64
+          path: ${{ env.PUBLISH_DIR }}
+          if-no-files-found: error
