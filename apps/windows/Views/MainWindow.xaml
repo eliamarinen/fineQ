@@ -135,7 +135,7 @@
                        Style="{StaticResource RibbonVisibleStyle}"
                        AutomaticStateManagement="False"
                        CanCustomizeQuickAccessToolBar="False"
-                       CanQuickAccessLocationChanging="False">
+                       CanQuickAccessLocationChanging="True">
 
             <!-- Contextual tab group shown when a cue is selected -->
             <Fluent:Ribbon.ContextualGroups>
@@ -146,8 +146,23 @@
                                                  BorderBrush="#FF0A84FF" />
             </Fluent:Ribbon.ContextualGroups>
 
-            <!-- Quick Access Toolbar -->
+            <!-- Quick Access Toolbar: GO, Stop All, Panic stay visible on every tab -->
             <Fluent:Ribbon.QuickAccessItems>
+                <Fluent:QuickAccessMenuItem IsChecked="True">
+                    <Fluent:Button Header="GO"
+                                   Command="{Binding GoCommand}"
+                                   ToolTip="GO: start the cue on standby">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}"
+                                       Text="{StaticResource IconTransportStart}"
+                                       Foreground="{DynamicResource AccentBrush}" />
+                        </Fluent:Button.Icon>
+                    </Fluent:Button>
+                </Fluent:QuickAccessMenuItem>
+                <Fluent:QuickAccessMenuItem IsChecked="True"
+                                            Target="{Binding ElementName=StopAllRibbonButton}" />
+                <Fluent:QuickAccessMenuItem IsChecked="True"
+                                            Target="{Binding ElementName=PanicRibbonButton}" />
                 <Fluent:QuickAccessMenuItem IsChecked="True">
                     <Fluent:Button Header="New"
                                    Command="{Binding NewCommand}"
@@ -297,20 +312,28 @@
                         </Border>
                     </StackPanel>
 
-                    <Fluent:Button Header="Stop All"
+                    <Fluent:Button x:Name="StopAllRibbonButton"
+                                   Header="Stop All"
                                    Size="Large"
                                    Command="{Binding StopAllCommand}"
                                    ToolTip="Stop All: immediate stop of every running cue">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconTransportStop}" />
+                        </Fluent:Button.Icon>
                         <Fluent:Button.LargeIcon>
                             <TextBlock Style="{StaticResource RibbonGlyphLarge}" Text="{StaticResource IconTransportStop}" />
                         </Fluent:Button.LargeIcon>
                     </Fluent:Button>
 
-                    <Fluent:Button Header="Panic"
+                    <Fluent:Button x:Name="PanicRibbonButton"
+                                   Header="Panic"
                                    Size="Large"
                                    Command="{Binding PanicCommand}"
                                    Foreground="#FFFF6B6B"
                                    ToolTip="Panic: fade everything out, then hard stop on a second press">
+                        <Fluent:Button.Icon>
+                            <TextBlock Style="{StaticResource RibbonGlyphSmall}" Text="{StaticResource IconWarning}" Foreground="#FFFF6B6B" />
+                        </Fluent:Button.Icon>
                         <Fluent:Button.LargeIcon>
                             <TextBlock Style="{StaticResource RibbonGlyphLarge}" Text="{StaticResource IconWarning}" Foreground="#FFFF6B6B" />
                         </Fluent:Button.LargeIcon>
@@ -690,11 +713,31 @@
              =============================================================== -->
         <Fluent:StatusBar DockPanel.Dock="Bottom" Height="26">
             <Fluent:StatusBarItem HorizontalAlignment="Left" Margin="8,0,0,0">
-                <TextBlock Text="{Binding OutputError}"
-                           ToolTip="{Binding OutputError}"
-                           Foreground="{DynamicResource ErrorBrush}"
-                           TextTrimming="CharacterEllipsis"
-                           VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="STANDBY"
+                               FontSize="10"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,6,0" />
+                    <TextBlock Text="{Binding Standby.Number, TargetNullValue=''}"
+                               FontFamily="{DynamicResource MonoFontFamily}"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center"
+                               Margin="0,0,6,0" />
+                    <TextBlock Text="{Binding Standby.Name, TargetNullValue='No cue on standby'}"
+                               FontSize="11"
+                               TextTrimming="CharacterEllipsis"
+                               MaxWidth="260"
+                               VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding OutputError}"
+                               ToolTip="{Binding OutputError}"
+                               Foreground="{DynamicResource ErrorBrush}"
+                               TextTrimming="CharacterEllipsis"
+                               Margin="16,0,0,0"
+                               VerticalAlignment="Center" />
+                </StackPanel>
             </Fluent:StatusBarItem>
 
             <Fluent:StatusBarItem HorizontalAlignment="Right" Margin="0,0,12,0">
